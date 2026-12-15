@@ -138,6 +138,17 @@ export default async function BuscarPage({
     return qs ? `/buscar?${qs}` : "/buscar";
   };
 
+  const formKey = JSON.stringify({
+    q,
+    segmento,
+    categoria,
+    ean,
+    uf,
+    cep,
+    restricted,
+    attributes,
+  });
+
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -165,6 +176,7 @@ export default async function BuscarPage({
       </div>
 
       <form
+        key={formKey}
         method="GET"
         action="/buscar"
         className="space-y-4 rounded-xl border bg-card p-4"
