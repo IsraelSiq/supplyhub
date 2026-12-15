@@ -13,7 +13,7 @@ export const navItems = [
 
 export function SiteHeaderView({ viewer }: { viewer: HeaderViewer | null }) {
   return (
-    <header className="border-b bg-background/95 backdrop-blur">
+    <header className="relative z-10 border-b bg-background/95 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4">
         <Link href="/" className="flex items-center gap-2 font-semibold">
           <Boxes className="size-5 text-primary" />
