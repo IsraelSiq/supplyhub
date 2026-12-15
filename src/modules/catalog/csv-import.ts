@@ -568,6 +568,7 @@ export async function importOffersFromCsv(
     .select({
       id: canonicalProducts.id,
       name: canonicalProducts.name,
+      brand: canonicalProducts.brand,
       categoryId: canonicalProducts.categoryId,
       gtinEan: canonicalProducts.gtinEan,
       baseUnit: canonicalProducts.baseUnit,
@@ -576,6 +577,7 @@ export async function importOffersFromCsv(
 
   type IndexedProduct = {
     id: string;
+    brand: string | null;
     gtinEan: string | null;
     baseUnit: BaseUnit;
   };
@@ -603,6 +605,7 @@ export async function importOffersFromCsv(
   for (const prod of existingProducts) {
     indexProduct(prod.categoryId, prod.name, {
       id: prod.id,
+      brand: prod.brand,
       gtinEan: prod.gtinEan,
       baseUnit: prod.baseUnit,
     });
@@ -652,9 +655,12 @@ export async function importOffersFromCsv(
         ) ?? []
       ).filter(
         (candidate) =>
-          !row.gtinEan ||
-          !candidate.gtinEan ||
-          candidate.gtinEan === row.gtinEan,
+          (!row.gtinEan ||
+            !candidate.gtinEan ||
+            candidate.gtinEan === row.gtinEan) &&
+          (!row.brand ||
+            !candidate.brand ||
+            normalizeName(candidate.brand) === normalizeName(row.brand)),
       );
       matchedProduct =
         (row.baseUnitProvided
@@ -712,6 +718,7 @@ export async function importOffersFromCsv(
       if (!matchedProduct && categoryId) {
         indexProduct(categoryId, row.productName, {
           id: `dry-run-${row.rowNumber}`,
+          brand: row.brand,
           gtinEan: row.gtinEan,
           baseUnit: row.baseUnit,
         });
@@ -747,6 +754,7 @@ export async function importOffersFromCsv(
           productId = inserted.id;
           createdProduct = {
             id: inserted.id,
+            brand: row.brand,
             gtinEan: row.gtinEan,
             baseUnit: row.baseUnit,
           };
