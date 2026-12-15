@@ -14,12 +14,18 @@ export const navItems = [
 export function SiteHeaderView({ viewer }: { viewer: HeaderViewer | null }) {
   return (
     <header className="border-b bg-background/95 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4">
-        <Link href="/" className="flex items-center gap-2 font-semibold">
+      <div className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2 lg:gap-x-6">
+        <Link
+          href="/"
+          className="flex shrink-0 items-center gap-2 font-semibold"
+        >
           <Boxes className="size-5 text-primary" />
           SupplyHub
         </Link>
-        <nav className="hidden flex-1 items-center gap-4 text-sm text-muted-foreground md:flex">
+        <nav
+          aria-label="Navegação principal"
+          className="hidden flex-1 items-center gap-4 text-sm text-muted-foreground lg:flex"
+        >
           {navItems.map((item) => (
             <Link
               key={item.href}
@@ -48,16 +54,21 @@ export function SiteHeaderView({ viewer }: { viewer: HeaderViewer | null }) {
           )}
         </div>
       </div>
-      <nav className="flex gap-4 overflow-x-auto border-t px-4 py-2 text-sm whitespace-nowrap text-muted-foreground md:hidden">
-        {navItems.map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            className="hover:text-foreground"
-          >
-            {item.label}
-          </Link>
-        ))}
+      <nav
+        aria-label="Navegação principal"
+        className="border-t text-sm text-muted-foreground lg:hidden"
+      >
+        <div className="mx-auto grid max-w-6xl grid-cols-2 px-2 py-1 sm:grid-cols-4">
+          {navItems.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="rounded-md px-2 py-2 hover:bg-muted hover:text-foreground"
+            >
+              {item.label}
+            </Link>
+          ))}
+        </div>
       </nav>
     </header>
   );
