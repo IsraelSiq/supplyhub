@@ -78,7 +78,12 @@ const emptyDocuments = (): DocumentCounts => ({
 
 export async function listOrganizationsForModeration(
   db: Database,
-  filters: { status?: OrganizationStatus; query?: string } = {},
+  filters: {
+    status?: OrganizationStatus;
+    query?: string;
+    limit?: number;
+    offset?: number;
+  } = {},
 ): Promise<ModerationRow[]> {
   const conditions: SQL[] = [];
   if (filters.status) conditions.push(eq(organizations.status, filters.status));
@@ -113,8 +118,10 @@ export async function listOrganizationsForModeration(
     .orderBy(
       sql`case ${organizations.status} when 'PENDING' then 0 when 'SUSPENDED' then 1 else 2 end`,
       desc(organizations.createdAt),
+      organizations.id,
     )
-    .limit(200);
+    .limit(filters.limit ?? 50)
+    .offset(filters.offset ?? 0);
   if (rows.length === 0) return [];
 
   const ids = rows.map((row) => row.id);

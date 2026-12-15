@@ -120,6 +120,16 @@ describe.skipIf(!managementUrl)("painel /admin", () => {
       documents: { PENDING: 1, APPROVED: 0 },
       verification: { label: "Aguardando moderação" },
     });
+    const pages = [0, 1, 2].map((offset) =>
+      listOrganizationsForModeration(getDb(), {
+        status: "PENDING",
+        limit: 1,
+        offset,
+      }),
+    );
+    expect((await Promise.all(pages)).flat().map((row) => row.id)).toEqual(
+      pending.map((row) => row.id),
+    );
     expect(
       await listOrganizationsForModeration(getDb(), {
         query: supplierRow.cnpj.slice(0, 6),

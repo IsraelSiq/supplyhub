@@ -13,6 +13,8 @@ import { ModerationTable } from "./moderation-table";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Moderação de empresas · Admin · SupplyHub" };
 
+const PAGE_SIZE = 50;
+
 const STATUS_FILTERS: { value: OrganizationStatus | ""; label: string }[] = [
   { value: "", label: "Todas" },
   { value: "PENDING", label: ORGANIZATION_STATUS_LABELS.PENDING },
@@ -23,7 +25,7 @@ const STATUS_FILTERS: { value: OrganizationStatus | ""; label: string }[] = [
 export default async function AdminEmpresasPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; q?: string }>;
+  searchParams: Promise<{ status?: string; q?: string; page?: string }>;
 }) {
   const guard = await adminGuard();
   if ("denied" in guard) return guard.denied;
@@ -35,11 +37,26 @@ export default async function AdminEmpresasPage({
     ? (params.status as OrganizationStatus)
     : undefined;
   const query = params.q?.slice(0, 120) ?? "";
+  const page = Math.max(1, Math.floor(Number(params.page)) || 1);
+  const pageHref = (target: number) =>
+    `/admin/empresas?${new URLSearchParams({
+      ...(status && { status }),
+      ...(query && { q: query }),
+      page: String(target),
+    })}`;
 
   let rows: ModerationRow[] = [];
   let dbError = false;
+  let hasNext = false;
   try {
-    rows = await listOrganizationsForModeration(getDb(), { status, query });
+    rows = await listOrganizationsForModeration(getDb(), {
+      status,
+      query,
+      limit: PAGE_SIZE + 1,
+      offset: (page - 1) * PAGE_SIZE,
+    });
+    hasNext = rows.length > PAGE_SIZE;
+    rows = rows.slice(0, PAGE_SIZE);
   } catch (error) {
     console.error("[admin/empresas]", error);
     dbError = true;
@@ -103,10 +120,34 @@ export default async function AdminEmpresasPage({
           Não foi possível conectar ao PostgreSQL para carregar as empresas.
         </div>
       ) : (
-        <ModerationTable
-          rows={rows}
-          currentOrganizationId={guard.viewer.organizationId}
-        />
+        <>
+          <ModerationTable
+            rows={rows}
+            currentOrganizationId={guard.viewer.organizationId}
+          />
+          {(page > 1 || hasNext) && (
+            <nav
+              aria-label="Paginação"
+              className="flex items-center justify-between text-sm"
+            >
+              {page > 1 ? (
+                <Link href={pageHref(page - 1)} className="hover:underline">
+                  ← Página anterior
+                </Link>
+              ) : (
+                <span />
+              )}
+              <span className="text-muted-foreground">Página {page}</span>
+              {hasNext ? (
+                <Link href={pageHref(page + 1)} className="hover:underline">
+                  Próxima página →
+                </Link>
+              ) : (
+                <span />
+              )}
+            </nav>
+          )}
+        </>
       )}
     </div>
   );
