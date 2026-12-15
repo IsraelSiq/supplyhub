@@ -625,7 +625,12 @@ export async function importOffersFromCsv(
     const row = item.data;
     const rowErrors: string[] = [];
 
+    let matchedProduct: IndexedProduct | undefined = row.gtinEan
+      ? productByEan.get(row.gtinEan)
+      : undefined;
+
     let categoryId: string | undefined;
+    let ambiguousCategoryError: string | null = null;
     if (row.categorySlug) {
       const candidates = categoriesBySlug.get(row.categorySlug) ?? [];
       if (row.segmentSlug) {
@@ -636,28 +641,25 @@ export async function importOffersFromCsv(
         categoryId = candidates[0].id;
       } else if (candidates.length > 1) {
         const segList = candidates.map((c) => c.segmentSlug).join(", ");
-        rowErrors.push(
-          `Categoria "${row.categorySlug}" existe em múltiplos segmentos (${segList}); informe a coluna segment_slug.`,
-        );
+        ambiguousCategoryError = `Categoria "${row.categorySlug}" existe em múltiplos segmentos (${segList}); informe a coluna segment_slug.`;
       }
     }
 
-    let matchedProduct: IndexedProduct | undefined = row.gtinEan
-      ? productByEan.get(row.gtinEan)
-      : undefined;
-
     if (!matchedProduct && categoryId && row.productName) {
-      const candidates =
+      const candidates = (
         productByCategoryAndName.get(
           `${categoryId}::${normalizeName(row.productName)}`,
-        ) ?? [];
-      // Only match by name + category when GTIN does not conflict with an existing product's GTIN.
-      matchedProduct = candidates.find(
+        ) ?? []
+      ).filter(
         (candidate) =>
           !row.gtinEan ||
           !candidate.gtinEan ||
           candidate.gtinEan === row.gtinEan,
       );
+      matchedProduct =
+        (row.baseUnitProvided
+          ? candidates.find((candidate) => candidate.baseUnit === row.baseUnit)
+          : undefined) ?? candidates[0];
     }
 
     if (
@@ -671,6 +673,9 @@ export async function importOffersFromCsv(
     }
 
     if (!matchedProduct) {
+      if (ambiguousCategoryError) {
+        rowErrors.push(ambiguousCategoryError);
+      }
       if (!row.productName) {
         rowErrors.push(
           "Produto não encontrado pelo GTIN/EAN; informe product_name para cadastrar.",
@@ -680,7 +685,7 @@ export async function importOffersFromCsv(
         rowErrors.push(
           "category_slug é obrigatório para cadastrar um novo produto canônico.",
         );
-      } else if (!categoryId && rowErrors.length === 0) {
+      } else if (!categoryId && !ambiguousCategoryError) {
         rowErrors.push(
           `Categoria "${row.categorySlug}" não encontrada no catálogo.`,
         );
@@ -704,6 +709,13 @@ export async function importOffersFromCsv(
     validRows++;
 
     if (dryRun) {
+      if (!matchedProduct && categoryId) {
+        indexProduct(categoryId, row.productName, {
+          id: `dry-run-${row.rowNumber}`,
+          gtinEan: row.gtinEan,
+          baseUnit: row.baseUnit,
+        });
+      }
       finalReports.push({
         ...item.report,
         status: "valid",
