@@ -35,6 +35,24 @@ afterEach(() => {
 });
 
 describe("SiteHeaderView", () => {
+  it("mantém os mesmos destinos na navegação de celular e desktop", () => {
+    render(<SiteHeaderView viewer={null} />);
+
+    const navigations = screen.getAllByRole("navigation", {
+      name: "Navegação principal",
+    });
+    expect(navigations).toHaveLength(2);
+    for (const navigation of navigations) {
+      const links = within(navigation).getAllByRole("link");
+      expect(links.map((link) => link.getAttribute("href"))).toEqual([
+        "/buscar",
+        "/segmentos",
+        "/cotacoes",
+        "/fornecedores",
+      ]);
+    }
+  });
+
   it("mostra login e cadastro para visitantes", () => {
     render(<SiteHeaderView viewer={null} />);
     expect(screen.getByRole("link", { name: "Entrar" })).toHaveAttribute(

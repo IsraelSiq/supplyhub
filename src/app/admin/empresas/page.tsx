@@ -97,14 +97,17 @@ export default async function AdminEmpresasPage({
             </Link>
           );
         })}
-        <form className="ml-auto flex gap-2" action="/admin/empresas">
+        <form
+          className="ml-auto flex w-full gap-2 sm:w-auto"
+          action="/admin/empresas"
+        >
           {status && <input type="hidden" name="status" value={status} />}
           <input
             name="q"
             defaultValue={query}
             placeholder="Razão social, fantasia ou CNPJ"
             aria-label="Buscar empresa"
-            className="h-8 w-64 rounded-lg border bg-background px-2.5 text-sm"
+            className="h-8 min-w-0 flex-1 rounded-lg border bg-background px-2.5 text-sm sm:w-64"
           />
           <button
             type="submit"
@@ -116,8 +119,11 @@ export default async function AdminEmpresasPage({
       </div>
 
       {dbError ? (
-        <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
-          Não foi possível conectar ao PostgreSQL para carregar as empresas.
+        <div
+          role="alert"
+          className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive"
+        >
+          Não foi possível carregar as empresas. Tente novamente em instantes.
         </div>
       ) : (
         <>
