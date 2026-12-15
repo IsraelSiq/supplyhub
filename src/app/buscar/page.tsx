@@ -1,73 +1,553 @@
 import Link from "next/link";
-import { ProductCard } from "@/components/product-card";
+import { MapPin, Search, SlidersHorizontal, Store } from "lucide-react";
+import { RestrictedBadge } from "@/components/restricted-badge";
+import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { seedSegments } from "@/db/seed-data";
-import { searchPreviewProducts } from "@/lib/catalog-preview";
+import { getDb } from "@/db";
+import { formatCents } from "@/lib/format";
+import {
+  BRAZILIAN_STATES,
+  buildCategoryTree,
+  searchCatalog,
+  type CatalogSearchResult,
+} from "@/modules/catalog";
 
+export const dynamic = "force-dynamic";
 export const metadata = { title: "Buscar produtos · SupplyHub" };
+
+type RawSearchParams = Record<string, string | string[] | undefined>;
+
+function firstParam(value: string | string[] | undefined): string {
+  if (Array.isArray(value)) return value[0] ?? "";
+  return value ?? "";
+}
+
+function formatNormalizedUnitPrice(
+  normalizedCents: number,
+  baseUnit: string,
+): string {
+  const reais = normalizedCents / 100;
+  const formatted = new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    minimumFractionDigits: reais < 0.1 ? 4 : 2,
+    maximumFractionDigits: reais < 0.1 ? 4 : 2,
+  }).format(reais);
+  return `${formatted}/${baseUnit.toLowerCase()}`;
+}
+
+function flattenTreeOptions<
+  T extends {
+    id: string;
+    slug: string;
+    name: string;
+    depth: number;
+    children: T[];
+  },
+>(nodes: T[]): Array<{ id: string; slug: string; label: string }> {
+  const out: Array<{ id: string; slug: string; label: string }> = [];
+  const walk = (list: T[]) => {
+    for (const node of list) {
+      const prefix = node.depth > 0 ? `${"— ".repeat(node.depth)}` : "";
+      out.push({
+        id: node.id,
+        slug: node.slug,
+        label: `${prefix}${node.name}`,
+      });
+      walk(node.children);
+    }
+  };
+  walk(nodes);
+  return out;
+}
 
 export default async function BuscarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; segmento?: string }>;
+  searchParams: Promise<RawSearchParams>;
 }) {
-  const { q = "", segmento } = await searchParams;
-  const results = searchPreviewProducts(q, segmento);
+  const params = await searchParams;
+  const q = firstParam(params.q).trim();
+  const segmento = firstParam(params.segmento || params.segment).trim();
+  const categoria = firstParam(params.categoria || params.category).trim();
+  const ean = firstParam(params.ean).trim();
+  const uf = firstParam(params.uf || params.state)
+    .trim()
+    .toUpperCase();
+  const cep = firstParam(params.cep).trim();
+  const restricaoRaw = firstParam(params.restricao || params.restricted).trim();
+  const restricted =
+    restricaoRaw === "restricted" || restricaoRaw === "unrestricted"
+      ? restricaoRaw
+      : "all";
+
+  const attributes: Record<string, string> = {};
+  for (const [key, value] of Object.entries(params)) {
+    if (key.startsWith("attr.")) {
+      const v = firstParam(value).trim();
+      if (v) attributes[key.slice(5)] = v;
+    }
+  }
+
+  let result: CatalogSearchResult | null = null;
+  let dbError: string | null = null;
+
+  try {
+    result = await searchCatalog(getDb(), {
+      q: q || undefined,
+      segmentSlug: segmento || undefined,
+      categorySlug: categoria || undefined,
+      ean: ean || undefined,
+      state: uf || undefined,
+      cep: cep || undefined,
+      restricted,
+      attributes,
+      limit: 50,
+    });
+  } catch (error) {
+    console.error("[buscar]", error);
+    dbError =
+      "Não foi possível consultar o catálogo no PostgreSQL. Verifique se o banco está em execução e migrado.";
+  }
+
+  const categoryTree = result
+    ? buildCategoryTree(result.facets.categories)
+    : [];
+  const categoryOptions = flattenTreeOptions(categoryTree);
+  const activeSchemaEntries = result
+    ? Object.entries(result.facets.activeCategorySchema)
+    : [];
+
+  const buildSegmentHref = (nextSegment?: string) => {
+    const sp = new URLSearchParams();
+    if (q) sp.set("q", q);
+    if (nextSegment) sp.set("segmento", nextSegment);
+    if (ean) sp.set("ean", ean);
+    if (uf) sp.set("uf", uf);
+    if (cep) sp.set("cep", cep);
+    if (restricted !== "all") sp.set("restricao", restricted);
+    const qs = sp.toString();
+    return qs ? `/buscar?${qs}` : "/buscar";
+  };
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-10">
-      <div className="space-y-2">
-        <h1 className="text-3xl font-bold">Buscar produtos</h1>
-        <p className="text-sm text-muted-foreground">
-          Prévia com o catálogo de exemplo. A busca completa (tolerante a erros,
-          filtros e EAN) chega no PR 5.
-        </p>
-      </div>
-      <form className="flex max-w-xl gap-2">
-        <Input
-          name="q"
-          defaultValue={q}
-          placeholder="O que você precisa cotar?"
-          aria-label="Buscar produtos"
-          className="h-10"
-        />
-        {segmento && <input type="hidden" name="segmento" value={segmento} />}
-        <button type="submit" className={buttonVariants() + " h-10 px-4"}>
-          Buscar
-        </button>
-      </form>
-      <div className="flex flex-wrap gap-2">
-        <Link
-          href={q ? `/buscar?q=${encodeURIComponent(q)}` : "/buscar"}
-          className={buttonVariants({
-            variant: segmento ? "outline" : "secondary",
-            size: "sm",
-          })}
-        >
-          Todos os segmentos
-        </Link>
-        {seedSegments.map((segment) => (
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-3xl font-bold tracking-tight">Buscar produtos</h1>
+          <p className="text-sm text-muted-foreground">
+            Busca multi-segmento com tolerância a erros de digitação, filtros
+            por atributos, EAN/GTIN e cobertura geográfica por UF/CEP.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
           <Link
-            key={segment.slug}
-            href={`/buscar?segmento=${segment.slug}${q ? `&q=${encodeURIComponent(q)}` : ""}`}
+            href="/fornecedores/catalogo"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            Catálogo do fornecedor
+          </Link>
+          <Link
+            href="/admin/categorias"
+            className={buttonVariants({ variant: "ghost", size: "sm" })}
+          >
+            Gerenciar categorias
+          </Link>
+        </div>
+      </div>
+
+      <form
+        method="GET"
+        action="/buscar"
+        className="space-y-4 rounded-xl border bg-card p-4"
+      >
+        <div className="grid gap-3 md:grid-cols-12">
+          <div className="md:col-span-5">
+            <label
+              htmlFor="buscar-q"
+              className="mb-1 block text-xs font-medium text-muted-foreground"
+            >
+              Produto, marca, apelido ou EAN
+            </label>
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
+              <Input
+                id="buscar-q"
+                name="q"
+                defaultValue={q}
+                placeholder="Ex.: vermifugo, luva nitrilica, papel A4..."
+                className="h-9 pl-8"
+              />
+            </div>
+          </div>
+
+          <div className="md:col-span-3">
+            <label
+              htmlFor="buscar-ean"
+              className="mb-1 block text-xs font-medium text-muted-foreground"
+            >
+              GTIN / EAN exato
+            </label>
+            <Input
+              id="buscar-ean"
+              name="ean"
+              defaultValue={ean}
+              placeholder="Ex.: 7891234567895"
+              className="h-9"
+            />
+          </div>
+
+          <div className="md:col-span-2">
+            <label
+              htmlFor="buscar-uf"
+              className="mb-1 block text-xs font-medium text-muted-foreground"
+            >
+              UF de entrega
+            </label>
+            <select
+              id="buscar-uf"
+              name="uf"
+              defaultValue={uf}
+              className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <option value="">Todas as UFs</option>
+              {BRAZILIAN_STATES.map((state) => (
+                <option key={state} value={state}>
+                  {state}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="md:col-span-2">
+            <label
+              htmlFor="buscar-cep"
+              className="mb-1 block text-xs font-medium text-muted-foreground"
+            >
+              CEP de entrega
+            </label>
+            <Input
+              id="buscar-cep"
+              name="cep"
+              defaultValue={cep}
+              placeholder="90450-000"
+              className="h-9"
+            />
+          </div>
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-12">
+          <div className="md:col-span-4">
+            <label
+              htmlFor="buscar-categoria"
+              className="mb-1 block text-xs font-medium text-muted-foreground"
+            >
+              Categoria
+            </label>
+            <select
+              id="buscar-categoria"
+              name="categoria"
+              defaultValue={categoria}
+              className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <option value="">Todas as categorias</option>
+              {categoryOptions.map((cat) => (
+                <option key={cat.id} value={cat.slug}>
+                  {cat.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="md:col-span-3">
+            <label
+              htmlFor="buscar-restricao"
+              className="mb-1 block text-xs font-medium text-muted-foreground"
+            >
+              Venda restrita
+            </label>
+            <select
+              id="buscar-restricao"
+              name="restricao"
+              defaultValue={restricted}
+              className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <option value="all">Todos os itens</option>
+              <option value="unrestricted">Apenas venda livre</option>
+              <option value="restricted">Apenas venda restrita</option>
+            </select>
+          </div>
+
+          {segmento && <input type="hidden" name="segmento" value={segmento} />}
+
+          <div className="flex items-end gap-2 md:col-span-5 md:justify-end">
+            <button type="submit" className={buttonVariants() + " h-9 px-4"}>
+              Aplicar filtros
+            </button>
+            <Link
+              href="/buscar"
+              className={buttonVariants({ variant: "outline" }) + " h-9 px-3"}
+            >
+              Limpar
+            </Link>
+          </div>
+        </div>
+
+        {activeSchemaEntries.length > 0 && (
+          <div className="space-y-2 border-t pt-3">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <SlidersHorizontal className="size-3.5" />
+              Filtros técnicos da categoria selecionada
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
+              {activeSchemaEntries.map(([key, field]) => {
+                const currentVal = attributes[key] ?? "";
+                const inputName = `attr.${key}`;
+                return (
+                  <div key={key}>
+                    <label
+                      htmlFor={`attr-${key}`}
+                      className="mb-1 block text-xs font-medium text-muted-foreground"
+                    >
+                      {field.label}
+                      {field.unit ? ` (${field.unit})` : ""}
+                    </label>
+                    {field.type === "select" && field.options ? (
+                      <select
+                        id={`attr-${key}`}
+                        name={inputName}
+                        defaultValue={currentVal}
+                        className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                      >
+                        <option value="">Qualquer</option>
+                        {field.options.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    ) : field.type === "boolean" ? (
+                      <select
+                        id={`attr-${key}`}
+                        name={inputName}
+                        defaultValue={currentVal}
+                        className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                      >
+                        <option value="">Qualquer</option>
+                        <option value="true">Sim</option>
+                        <option value="false">Não</option>
+                      </select>
+                    ) : (
+                      <Input
+                        id={`attr-${key}`}
+                        name={inputName}
+                        type={field.type === "number" ? "number" : "text"}
+                        defaultValue={currentVal}
+                        placeholder={`Filtrar por ${field.label.toLowerCase()}`}
+                        className="h-9"
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </form>
+
+      {result && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={buildSegmentHref(undefined)}
             className={buttonVariants({
-              variant: segmento === segment.slug ? "secondary" : "outline",
+              variant: segmento ? "outline" : "secondary",
               size: "sm",
             })}
           >
-            {segment.name}
+            Todos os segmentos
           </Link>
-        ))}
-      </div>
-      <p className="text-sm text-muted-foreground">
-        {results.length} produto(s) encontrado(s)
-      </p>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {results.map((product) => (
-          <ProductCard key={product.key} product={product} />
-        ))}
-      </div>
+          {result.facets.segments.map((segment) => (
+            <Link
+              key={segment.slug}
+              href={buildSegmentHref(segment.slug)}
+              className={buttonVariants({
+                variant: segmento === segment.slug ? "secondary" : "outline",
+                size: "sm",
+              })}
+            >
+              {segment.name}
+            </Link>
+          ))}
+        </div>
+      )}
+
+      {dbError ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Banco indisponível</CardTitle>
+            <CardDescription>{dbError}</CardDescription>
+          </CardHeader>
+        </Card>
+      ) : result ? (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+            <span>
+              <strong className="text-foreground">{result.total}</strong>{" "}
+              produto(s) encontrado(s)
+            </span>
+            {(result.appliedLocation.state || result.appliedLocation.cep) && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1 text-xs font-medium text-secondary-foreground">
+                <MapPin className="size-3.5" />
+                Cobertura aplicada:
+                {result.appliedLocation.state
+                  ? ` UF ${result.appliedLocation.state}`
+                  : ""}
+                {result.appliedLocation.cep
+                  ? ` · CEP ${result.appliedLocation.cep}`
+                  : ""}
+              </span>
+            )}
+          </div>
+
+          {result.items.length === 0 ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Nenhum produto encontrado</CardTitle>
+                <CardDescription>
+                  Tente ajustar o termo buscado, remover filtros de atributos ou
+                  ampliar a UF/CEP de entrega.
+                </CardDescription>
+              </CardHeader>
+            </Card>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {result.items.map((product) => (
+                <Card key={product.id} className="flex flex-col">
+                  <CardHeader className="pb-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <CardTitle className="text-base leading-snug">
+                          {product.name}
+                        </CardTitle>
+                        <CardDescription className="mt-0.5">
+                          {product.brand ? `${product.brand} · ` : ""}
+                          {product.categoryName}
+                        </CardDescription>
+                      </div>
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <Badge variant="secondary">{product.segmentName}</Badge>
+                      <Badge variant="outline">
+                        Unidade base: {product.baseUnit}
+                      </Badge>
+                      {product.gtinEan && (
+                        <Badge variant="outline">EAN: {product.gtinEan}</Badge>
+                      )}
+                      {product.restriction.restricted && (
+                        <RestrictedBadge
+                          requiredDocs={product.restriction.requiredDocs}
+                        />
+                      )}
+                    </div>
+                  </CardHeader>
+
+                  <CardContent className="flex flex-1 flex-col justify-between gap-3 pt-0">
+                    {Object.keys(product.attributes).length > 0 && (
+                      <dl className="grid grid-cols-2 gap-x-2 gap-y-1 rounded-lg bg-muted/50 p-2.5 text-xs">
+                        {Object.entries(product.attributes).map(([k, v]) => (
+                          <div key={k} className="truncate">
+                            <dt className="inline text-muted-foreground">
+                              {k}:{" "}
+                            </dt>
+                            <dd className="inline font-medium">{String(v)}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    )}
+
+                    <div className="space-y-2 border-t pt-2.5">
+                      <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+                        <span className="inline-flex items-center gap-1">
+                          <Store className="size-3.5" />
+                          {product.eligibleSupplierCount} fornecedor(es)
+                          elegível(is)
+                        </span>
+                      </div>
+
+                      {product.eligibleOffers.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">
+                          Nenhum fornecedor ativo cadastrado para esta região.
+                        </p>
+                      ) : (
+                        <ul className="space-y-1.5">
+                          {product.eligibleOffers.map((offer) => (
+                            <li
+                              key={offer.offerId}
+                              className="rounded-md border px-2.5 py-2 text-xs"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-medium text-foreground">
+                                  {offer.supplierName}
+                                  {offer.supplierState
+                                    ? ` (${offer.supplierState})`
+                                    : ""}
+                                </span>
+                                {offer.priceMode === "PUBLIC_PRICE" &&
+                                offer.referencePriceCents !== null ? (
+                                  <span className="font-semibold text-primary">
+                                    {formatCents(offer.referencePriceCents)}
+                                  </span>
+                                ) : (
+                                  <Badge variant="outline">Sob cotação</Badge>
+                                )}
+                              </div>
+                              <div className="mt-0.5 flex flex-wrap items-center justify-between gap-1 text-muted-foreground">
+                                <span>{offer.packLabel}</span>
+                                {offer.normalizedUnitPriceCents !== null && (
+                                  <span>
+                                    {formatNormalizedUnitPrice(
+                                      offer.normalizedUnitPriceCents,
+                                      product.baseUnit,
+                                    )}
+                                  </span>
+                                )}
+                              </div>
+                              {offer.tiers.length > 0 && (
+                                <div className="mt-1 flex flex-wrap gap-1 text-[11px] text-muted-foreground">
+                                  {offer.tiers.map((tier) => (
+                                    <span
+                                      key={tier.minQuantity}
+                                      className="rounded bg-secondary px-1.5 py-0.5"
+                                    >
+                                      {tier.minQuantity}
+                                      {tier.maxQuantity
+                                        ? `–${tier.maxQuantity}`
+                                        : "+"}
+                                      : {formatCents(tier.unitPriceCents)}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </>
+      ) : null}
     </div>
   );
 }
