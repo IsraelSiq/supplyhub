@@ -32,6 +32,7 @@ import type { NormalizedPriceTier, PriceTier } from "./price-tiers";
 import type { BaseUnit } from "./units";
 
 export type CatalogSearchParams = {
+  productId?: string;
   q?: string;
   segmentSlug?: string;
   categoryId?: string;
@@ -200,6 +201,10 @@ export async function searchCatalog(
     : undefined;
 
   const conditions: SQL[] = [];
+
+  if (params.productId) {
+    conditions.push(eq(canonicalProducts.id, params.productId));
+  }
 
   if (params.segmentSlug) {
     conditions.push(eq(segments.slug, params.segmentSlug));

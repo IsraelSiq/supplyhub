@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
 import { MapPin, Search, SlidersHorizontal, Store } from "lucide-react";
+import { CatalogQuoteLink } from "@/components/catalog-quote-link";
 import { RestrictedBadge } from "@/components/restricted-badge";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -13,12 +15,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { getDb } from "@/db";
 import { formatCents } from "@/lib/format";
+import { currentViewer, type Viewer } from "@/modules/auth-orgs/viewer";
 import {
   BRAZILIAN_STATES,
   buildCategoryTree,
   searchCatalog,
   type CatalogSearchResult,
 } from "@/modules/catalog";
+import { canRequestQuote } from "@/modules/rfq/access";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Buscar produtos · SupplyHub" };
@@ -119,6 +123,23 @@ export default async function BuscarPage({
     dbError =
       "Não foi possível carregar os resultados. Tente novamente em instantes.";
   }
+
+  let quoteBuyer: Viewer | null = null;
+  if (result?.items.length) {
+    try {
+      const viewer = await currentViewer();
+      if (canRequestQuote(viewer)) quoteBuyer = viewer;
+    } catch (error) {
+      unstable_rethrow(error);
+      console.error("[buscar:viewer]", error);
+    }
+  }
+
+  const detailLocation = new URLSearchParams();
+  if (uf) detailLocation.set("uf", uf);
+  if (cidade) detailLocation.set("cidade", cidade);
+  if (cep) detailLocation.set("cep", cep);
+  const detailQuery = detailLocation.size ? `?${detailLocation}` : "";
 
   const categoryTree = result
     ? buildCategoryTree(result.facets.categories)
@@ -455,12 +476,21 @@ export default async function BuscarPage({
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {result.items.map((product) => (
-                <Card key={product.id} className="flex flex-col">
+                <Card
+                  key={product.id}
+                  className="relative flex flex-col hover:ring-primary/50 focus-within:ring-primary"
+                >
                   <CardHeader className="pb-3">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <CardTitle className="text-base leading-snug">
-                          {product.name}
+                          <Link
+                            href={`/produtos/${product.id}${detailQuery}`}
+                            prefetch={false}
+                            className="after:absolute after:inset-0 after:content-[''] hover:underline"
+                          >
+                            {product.name}
+                          </Link>
                         </CardTitle>
                         <CardDescription className="mt-0.5">
                           {product.brand ? `${product.brand} · ` : ""}
@@ -561,10 +591,32 @@ export default async function BuscarPage({
                                   ))}
                                 </div>
                               )}
+                              {quoteBuyer &&
+                                quoteBuyer.organizationId !==
+                                  offer.supplierOrganizationId && (
+                                  <CatalogQuoteLink
+                                    productId={product.id}
+                                    supplier={offer}
+                                    delivery={result.appliedLocation}
+                                    className="relative z-10 mt-2"
+                                  />
+                                )}
                             </li>
                           ))}
                         </ul>
                       )}
+                      {quoteBuyer &&
+                        !product.eligibleOffers.some(
+                          (offer) =>
+                            offer.supplierOrganizationId !==
+                            quoteBuyer.organizationId,
+                        ) && (
+                          <CatalogQuoteLink
+                            productId={product.id}
+                            delivery={result.appliedLocation}
+                            className="relative z-10"
+                          />
+                        )}
                     </div>
                   </CardContent>
                 </Card>
