@@ -120,6 +120,8 @@ export function productTextSearch(q: string) {
   const nameNorm = sql`immutable_unaccent(lower(${canonicalProducts.name}))`;
   const brandNorm = sql`immutable_unaccent(lower(coalesce(${canonicalProducts.brand}, '')))`;
   const qNorm = sql`immutable_unaccent(lower(${q}))`;
+  const escapedQuery = q.replace(/[\\%_]/g, (char) => `\\${char}`);
+  const qLike = sql`immutable_unaccent(lower(${escapedQuery}))`;
 
   const aliasMatchSql = sql`
     EXISTS (
@@ -127,7 +129,7 @@ export function productTextSearch(q: string) {
       FROM product_aliases pa
       WHERE pa.product_id = ${canonicalProducts.id}
         AND (
-          immutable_unaccent(lower(pa.alias)) LIKE '%' || ${qNorm} || '%'
+          immutable_unaccent(lower(pa.alias)) LIKE '%' || ${qLike} || '%'
           OR word_similarity(${qNorm}, immutable_unaccent(lower(pa.alias))) >= 0.4
         )
     )
@@ -143,8 +145,8 @@ export function productTextSearch(q: string) {
   const match = sql`
     (
       ${tsvExpr} @@ ${tsqExpr}
-      OR ${nameNorm} LIKE '%' || ${qNorm} || '%'
-      OR ${brandNorm} LIKE '%' || ${qNorm} || '%'
+      OR ${nameNorm} LIKE '%' || ${qLike} || '%'
+      OR ${brandNorm} LIKE '%' || ${qLike} || '%'
       OR word_similarity(${qNorm}, ${nameNorm}) >= 0.35
       OR similarity(${qNorm}, ${nameNorm}) >= 0.25
       OR word_similarity(${qNorm}, ${brandNorm}) >= 0.5

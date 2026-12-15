@@ -7,6 +7,7 @@ import { organizations, supplierCoverageAreas } from "@/db/schema/auth-orgs";
 import {
   canonicalProducts,
   categories,
+  productAliases,
   segments,
   supplierOffers,
 } from "@/db/schema/catalog";
@@ -337,6 +338,54 @@ describe.skipIf(!hasDb)(
       expect(spPaper.items[0].eligibleOffers[0].normalizedUnitPriceCents).toBe(
         5,
       );
+    });
+
+    it("treats LIKE wildcards literally in names, brands and aliases", async () => {
+      const db = getDb();
+      const [aliasMatch, aliasMiss] = await db
+        .insert(canonicalProducts)
+        .values([
+          { name: "Oferta literal", categoryId: officeCatId },
+          { name: "Oferta diferente", categoryId: officeCatId },
+        ])
+        .returning({ id: canonicalProducts.id });
+      await db.insert(productAliases).values([
+        { productId: aliasMatch.id, alias: "Oferta Z842%71" },
+        { productId: aliasMiss.id, alias: "Oferta Z84271" },
+      ]);
+      await db.insert(canonicalProducts).values([
+        { name: "Solução Z842%71", categoryId: officeCatId },
+        { name: "Solução Z84271", categoryId: officeCatId },
+        {
+          name: "Marca literal",
+          brand: "Marca Z842%71",
+          categoryId: officeCatId,
+        },
+        {
+          name: "Marca diferente",
+          brand: "Marca Z84271",
+          categoryId: officeCatId,
+        },
+        { name: "Detergente qx_yz", categoryId: officeCatId },
+        { name: "Detergente qxayz", categoryId: officeCatId },
+      ]);
+
+      const percent = await searchCatalog(db, {
+        q: "2%",
+        categoryId: officeCatId,
+      });
+      expect(percent.items.map((item) => item.name).sort()).toEqual([
+        "Marca literal",
+        "Oferta literal",
+        "Solução Z842%71",
+      ]);
+      const underscore = await searchCatalog(db, {
+        q: "qx_yz",
+        categoryId: officeCatId,
+      });
+      expect(underscore.items.map((item) => item.name)).toEqual([
+        "Detergente qx_yz",
+      ]);
     });
 
     it("imports valid CSV rows into Postgres and reports invalid rows cleanly", async () => {
