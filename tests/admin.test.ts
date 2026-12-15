@@ -170,6 +170,13 @@ describe.skipIf(!managementUrl)("painel /admin", () => {
     expect(
       (await patch(admin.organizationId, { status: "SUSPENDED" })).status,
     ).toBe(409);
+    expect(
+      (
+        await patch(admin.organizationId.toUpperCase(), {
+          status: "SUSPENDED",
+        })
+      ).status,
+    ).toBe(409);
 
     const suspended = await patch(buyer.organizationId, {
       status: "SUSPENDED",

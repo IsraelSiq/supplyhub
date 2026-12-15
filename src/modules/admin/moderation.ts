@@ -171,13 +171,14 @@ export async function listOrganizationsForModeration(
 export async function moderateOrganization(
   db: Database,
   actor: Viewer,
-  organizationId: string,
+  rawOrganizationId: string,
   input: ModerationInput,
   ip?: string,
 ) {
-  if (!z.string().uuid().safeParse(organizationId).success) {
+  if (!z.string().uuid().safeParse(rawOrganizationId).success) {
     throw new AuthError(404, "Empresa não encontrada.");
   }
+  const organizationId = rawOrganizationId.toLowerCase();
   if (input.status === "SUSPENDED" && organizationId === actor.organizationId) {
     throw new AuthError(
       409,
