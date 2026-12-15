@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
+import { AuthError } from "@/modules/auth-orgs/errors";
 
 export class CatalogError extends Error {
   readonly code: string;
@@ -24,6 +25,18 @@ function getPgErrorCode(error: unknown): string | undefined {
 }
 
 export function toCatalogErrorResponse(error: unknown): NextResponse {
+  if (error instanceof AuthError) {
+    return NextResponse.json(
+      {
+        error: {
+          code: error.status === 401 ? "UNAUTHENTICATED" : "FORBIDDEN",
+          message: error.message,
+        },
+      },
+      { status: error.status, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   if (error instanceof CatalogError) {
     return NextResponse.json(
       {

@@ -1,0 +1,113 @@
+import Link from "next/link";
+import { getDb } from "@/db";
+import {
+  ORGANIZATION_STATUS_LABELS,
+  listOrganizationsForModeration,
+  type ModerationRow,
+  type OrganizationStatus,
+} from "@/modules/admin";
+import { cn } from "@/lib/utils";
+import { adminGuard } from "../guard";
+import { ModerationTable } from "./moderation-table";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Moderação de empresas · Admin · SupplyHub" };
+
+const STATUS_FILTERS: { value: OrganizationStatus | ""; label: string }[] = [
+  { value: "", label: "Todas" },
+  { value: "PENDING", label: ORGANIZATION_STATUS_LABELS.PENDING },
+  { value: "ACTIVE", label: "Ativas" },
+  { value: "SUSPENDED", label: "Suspensas" },
+];
+
+export default async function AdminEmpresasPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string; q?: string }>;
+}) {
+  const guard = await adminGuard();
+  if ("denied" in guard) return guard.denied;
+
+  const params = await searchParams;
+  const status = STATUS_FILTERS.some(
+    (filter) => filter.value && filter.value === params.status,
+  )
+    ? (params.status as OrganizationStatus)
+    : undefined;
+  const query = params.q?.slice(0, 120) ?? "";
+
+  let rows: ModerationRow[] = [];
+  let dbError = false;
+  try {
+    rows = await listOrganizationsForModeration(getDb(), { status, query });
+  } catch (error) {
+    console.error("[admin/empresas]", error);
+    dbError = true;
+  }
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
+      <div className="space-y-1">
+        <h1 className="text-3xl font-bold tracking-tight">
+          Moderação de empresas
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Aprove novos cadastros PJ, acompanhe o status de verificação
+          documental e suspenda empresas que violem as regras da plataforma.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {STATUS_FILTERS.map((filter) => {
+          const href = new URLSearchParams({
+            ...(filter.value && { status: filter.value }),
+            ...(query && { q: query }),
+          }).toString();
+          const active = (status ?? "") === filter.value;
+          return (
+            <Link
+              key={filter.label}
+              href={`/admin/empresas${href ? `?${href}` : ""}`}
+              aria-current={active ? "true" : undefined}
+              className={cn(
+                "rounded-full border px-3 py-1 text-sm",
+                active
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "hover:bg-muted",
+              )}
+            >
+              {filter.label}
+            </Link>
+          );
+        })}
+        <form className="ml-auto flex gap-2" action="/admin/empresas">
+          {status && <input type="hidden" name="status" value={status} />}
+          <input
+            name="q"
+            defaultValue={query}
+            placeholder="Razão social, fantasia ou CNPJ"
+            aria-label="Buscar empresa"
+            className="h-8 w-64 rounded-lg border bg-background px-2.5 text-sm"
+          />
+          <button
+            type="submit"
+            className="h-8 rounded-lg border px-3 text-sm hover:bg-muted"
+          >
+            Buscar
+          </button>
+        </form>
+      </div>
+
+      {dbError ? (
+        <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
+          Não foi possível conectar ao PostgreSQL para carregar as empresas.
+        </div>
+      ) : (
+        <ModerationTable
+          rows={rows}
+          currentOrganizationId={guard.viewer.organizationId}
+        />
+      )}
+    </div>
+  );
+}

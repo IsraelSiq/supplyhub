@@ -1,0 +1,478 @@
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  DELETE as deleteCategory,
+  PATCH as patchCategory,
+} from "@/app/api/categories/[id]/route";
+import {
+  GET as listCategories,
+  POST as postCategory,
+} from "@/app/api/categories/route";
+import {
+  DELETE as deleteOffer,
+  GET as getOffer,
+  PATCH as patchOffer,
+} from "@/app/api/offers/[id]/route";
+import { POST as importOffers } from "@/app/api/offers/import/route";
+import { GET as listOffers, POST as postOffer } from "@/app/api/offers/route";
+import {
+  DELETE as deleteProduct,
+  PATCH as patchProduct,
+} from "@/app/api/products/[id]/route";
+import {
+  GET as listProducts,
+  POST as postProduct,
+} from "@/app/api/products/route";
+import { getDb } from "@/db";
+import {
+  canonicalProducts,
+  categories,
+  segments,
+  supplierOffers,
+} from "@/db/schema";
+import {
+  addMember,
+  createTestDatabase,
+  managementUrl,
+  params,
+  promoteToPlatformAdmin,
+  registerCompany,
+  request,
+} from "./support/postgres";
+
+const cookie = vi.hoisted(() => ({ value: undefined as string | undefined }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => ({ value: cookie.value }) }),
+}));
+
+function as(token: string | undefined) {
+  cookie.value = token;
+}
+
+describe.skipIf(!managementUrl)("RBAC das rotas de catálogo", () => {
+  let drop: (() => Promise<void>) | undefined;
+  let supplierA: Awaited<ReturnType<typeof registerCompany>>;
+  let supplierB: Awaited<ReturnType<typeof registerCompany>>;
+  let buyer: Awaited<ReturnType<typeof registerCompany>>;
+  let admin: Awaited<ReturnType<typeof registerCompany>>;
+  let salesAgent: string;
+  let viewer: string;
+  let segmentId: string;
+  let categoryId: string;
+  let productId: string;
+  let offerB: string;
+  let inactiveOfferB: string;
+
+  beforeAll(async () => {
+    drop = await createTestDatabase("supplyhub_catalog_rbac");
+    as(undefined);
+    supplierA = await registerCompany(11111111, "SUPPLIER");
+    supplierB = await registerCompany(22222222, "HYBRID");
+    buyer = await registerCompany(33333333, "BUYER");
+    admin = await registerCompany(44444444, "BUYER");
+    await promoteToPlatformAdmin(admin.userId);
+    salesAgent = (
+      await addMember(
+        supplierA.organizationId,
+        "SALES_AGENT",
+        "sales@a.example",
+      )
+    ).token;
+    viewer = (
+      await addMember(supplierA.organizationId, "VIEWER", "viewer@a.example")
+    ).token;
+
+    const db = getDb();
+    [{ id: segmentId }] = await db
+      .insert(segments)
+      .values({ slug: "escritorio", name: "Escritório" })
+      .returning({ id: segments.id });
+    [{ id: categoryId }] = await db
+      .insert(categories)
+      .values({ segmentId, slug: "papel", name: "Papel" })
+      .returning({ id: categories.id });
+    [{ id: productId }] = await db
+      .insert(canonicalProducts)
+      .values({ categoryId, name: "Papel A4 75g", baseUnit: "UN" })
+      .returning({ id: canonicalProducts.id });
+    [{ id: offerB }, { id: inactiveOfferB }] = await db
+      .insert(supplierOffers)
+      .values([
+        {
+          supplierOrganizationId: supplierB.organizationId,
+          productId,
+          packUnit: "CX",
+          packQuantity: "10",
+        },
+        {
+          supplierOrganizationId: supplierB.organizationId,
+          productId,
+          packUnit: "UN",
+          packQuantity: "1",
+          isActive: false,
+        },
+      ])
+      .returning({ id: supplierOffers.id });
+  }, 60_000);
+
+  afterAll(async () => {
+    await drop?.();
+  });
+
+  const category = () => ({ segmentId, name: "Canetas", slug: "canetas" });
+
+  it("restringe a escrita de categorias à administração da plataforma", async () => {
+    as(undefined);
+    expect(
+      (await listCategories(request("GET", "/api/categories"))).status,
+    ).toBe(200);
+    expect(
+      (await postCategory(request("POST", "/api/categories", category())))
+        .status,
+    ).toBe(401);
+
+    for (const token of [supplierA.token, buyer.token]) {
+      as(token);
+      const denied = await postCategory(
+        request("POST", "/api/categories", category()),
+      );
+      expect(denied.status).toBe(403);
+      expect(await denied.json()).toMatchObject({
+        error: { code: "FORBIDDEN" },
+      });
+      expect(
+        (
+          await patchCategory(
+            request("PATCH", `/api/categories/${categoryId}`, { name: "X" }),
+            params(categoryId),
+          )
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await deleteCategory(
+            request("DELETE", `/api/categories/${categoryId}`),
+            params(categoryId),
+          )
+        ).status,
+      ).toBe(403);
+    }
+
+    as(admin.token);
+    expect(
+      (
+        await postCategory(
+          request(
+            "POST",
+            "/api/categories",
+            category(),
+            "https://evil.example",
+          ),
+        )
+      ).status,
+    ).toBe(403);
+    const created = await postCategory(
+      request("POST", "/api/categories", category()),
+    );
+    expect(created.status, await created.clone().text()).toBe(201);
+    const { category: saved } = await created.json();
+    const renamed = await patchCategory(
+      request("PATCH", `/api/categories/${saved.id}`, {
+        name: "Canetas e marcadores",
+      }),
+      params(saved.id),
+    );
+    expect(renamed.status).toBe(200);
+    expect(
+      (
+        await deleteCategory(
+          request("DELETE", `/api/categories/${saved.id}`),
+          params(saved.id),
+        )
+      ).status,
+    ).toBe(200);
+  });
+
+  it("exige fornecedor autorizado ou admin para criar produtos e admin para editar", async () => {
+    const product = (name: string) => ({ categoryId, name, baseUnit: "UN" });
+    as(undefined);
+    expect((await listProducts(request("GET", "/api/products"))).status).toBe(
+      200,
+    );
+    expect(
+      (await postProduct(request("POST", "/api/products", product("Clipes"))))
+        .status,
+    ).toBe(401);
+    for (const token of [buyer.token, viewer]) {
+      as(token);
+      expect(
+        (await postProduct(request("POST", "/api/products", product("Clipes"))))
+          .status,
+      ).toBe(403);
+    }
+    as(salesAgent);
+    const created = await postProduct(
+      request("POST", "/api/products", product("Clipes nº 2")),
+    );
+    expect(created.status, await created.clone().text()).toBe(201);
+    const { product: saved } = await created.json();
+
+    for (const token of [undefined, supplierA.token, salesAgent]) {
+      as(token);
+      const status = token ? 403 : 401;
+      expect(
+        (
+          await patchProduct(
+            request("PATCH", `/api/products/${saved.id}`, { name: "Alterado" }),
+            params(saved.id),
+          )
+        ).status,
+      ).toBe(status);
+      expect(
+        (
+          await deleteProduct(
+            request("DELETE", `/api/products/${saved.id}`),
+            params(saved.id),
+          )
+        ).status,
+      ).toBe(status);
+    }
+
+    as(admin.token);
+    expect(
+      (
+        await patchProduct(
+          request("PATCH", `/api/products/${saved.id}`, {
+            name: "Clipes nº 3",
+          }),
+          params(saved.id),
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await deleteProduct(
+          request("DELETE", `/api/products/${saved.id}`),
+          params(saved.id),
+        )
+      ).status,
+    ).toBe(200);
+  });
+
+  it("isola ofertas ao fornecedor da sessão com papéis OWNER, ADMIN e SALES_AGENT", async () => {
+    const offer = (extra: object = {}) => ({
+      productId,
+      priceMode: "PUBLIC_PRICE",
+      referencePriceCents: 2590,
+      packUnit: "PCT",
+      packQuantity: 500,
+      ...extra,
+    });
+
+    as(undefined);
+    expect(
+      (await postOffer(request("POST", "/api/offers", offer()))).status,
+    ).toBe(401);
+    as(buyer.token);
+    expect(
+      (await postOffer(request("POST", "/api/offers", offer()))).status,
+    ).toBe(403);
+    as(viewer);
+    expect(
+      (await postOffer(request("POST", "/api/offers", offer()))).status,
+    ).toBe(403);
+
+    as(supplierA.token);
+    expect(
+      (
+        await postOffer(
+          request(
+            "POST",
+            "/api/offers",
+            offer({ supplierOrganizationId: supplierB.organizationId }),
+          ),
+        )
+      ).status,
+    ).toBe(403);
+    const ownerOffer = await postOffer(request("POST", "/api/offers", offer()));
+    expect(ownerOffer.status, await ownerOffer.clone().text()).toBe(201);
+    expect((await ownerOffer.json()).offer.supplierOrganizationId).toBe(
+      supplierA.organizationId,
+    );
+
+    as(salesAgent);
+    const agentOffer = await postOffer(
+      request(
+        "POST",
+        "/api/offers",
+        offer({
+          packUnit: "CX",
+          packQuantity: 5,
+          supplierOrganizationId: supplierA.organizationId,
+        }),
+      ),
+    );
+    expect(agentOffer.status, await agentOffer.clone().text()).toBe(201);
+    const { offer: agentSaved } = await agentOffer.json();
+    expect(
+      (
+        await patchOffer(
+          request("PATCH", `/api/offers/${agentSaved.id}`, { isActive: false }),
+          params(agentSaved.id),
+        )
+      ).status,
+    ).toBe(200);
+
+    for (const id of [offerB, inactiveOfferB]) {
+      expect(
+        (
+          await patchOffer(
+            request("PATCH", `/api/offers/${id}`, { sku: "ROUBO" }),
+            params(id),
+          )
+        ).status,
+      ).toBe(404);
+      expect(
+        (await deleteOffer(request("DELETE", `/api/offers/${id}`), params(id)))
+          .status,
+      ).toBe(404);
+    }
+    const [untouched] = await getDb()
+      .select({ sku: supplierOffers.sku })
+      .from(supplierOffers)
+      .where(eq(supplierOffers.id, offerB));
+    expect(untouched.sku).toBeNull();
+
+    const own = await (await listOffers(request("GET", "/api/offers"))).json();
+    expect(
+      own.offers.every(
+        (o: { supplierOrganizationId: string }) =>
+          o.supplierOrganizationId === supplierA.organizationId,
+      ),
+    ).toBe(true);
+    expect(own.offers).toHaveLength(2);
+    expect(own.suppliers.map((s: { id: string }) => s.id)).toEqual([
+      supplierA.organizationId,
+    ]);
+
+    const othersAsSupplier = await (
+      await listOffers(
+        request(
+          "GET",
+          `/api/offers?supplierOrganizationId=${supplierB.organizationId}`,
+        ),
+      )
+    ).json();
+    expect(othersAsSupplier.offers.map((o: { id: string }) => o.id)).toEqual([
+      offerB,
+    ]);
+    expect(
+      (
+        await getOffer(
+          request("GET", `/api/offers/${inactiveOfferB}`),
+          params(inactiveOfferB),
+        )
+      ).status,
+    ).toBe(404);
+
+    as(undefined);
+    const anonymous = await (
+      await listOffers(request("GET", "/api/offers?activeOnly=false"))
+    ).json();
+    expect(
+      anonymous.offers.every((o: { isActive: boolean }) => o.isActive),
+    ).toBe(true);
+    expect(
+      (await getOffer(request("GET", `/api/offers/${offerB}`), params(offerB)))
+        .status,
+    ).toBe(200);
+    expect(
+      (
+        await getOffer(
+          request("GET", `/api/offers/${agentSaved.id}`),
+          params(agentSaved.id),
+        )
+      ).status,
+    ).toBe(404);
+
+    as(supplierB.token);
+    expect(
+      (
+        await getOffer(
+          request("GET", `/api/offers/${inactiveOfferB}`),
+          params(inactiveOfferB),
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await deleteOffer(
+          request("DELETE", `/api/offers/${agentSaved.id}`),
+          params(agentSaved.id),
+        )
+      ).status,
+    ).toBe(404);
+
+    as(supplierA.token);
+    expect(
+      (
+        await deleteOffer(
+          request("DELETE", `/api/offers/${agentSaved.id}`),
+          params(agentSaved.id),
+        )
+      ).status,
+    ).toBe(200);
+  });
+
+  it("importa CSV apenas para a empresa da sessão", async () => {
+    const csv = [
+      "sku,product_name,category_slug,base_unit,pack_unit,pack_quantity,price_mode,reference_price",
+      "A4-500,Papel A4 75g,papel,UN,RESMA,500,PUBLIC_PRICE,29.90",
+    ].join("\n");
+    const body = (extra: object = {}) => ({ csv, dryRun: true, ...extra });
+
+    as(undefined);
+    expect(
+      (await importOffers(request("POST", "/api/offers/import", body())))
+        .status,
+    ).toBe(401);
+    as(buyer.token);
+    expect(
+      (await importOffers(request("POST", "/api/offers/import", body())))
+        .status,
+    ).toBe(403);
+    as(supplierA.token);
+    expect(
+      (
+        await importOffers(
+          request(
+            "POST",
+            "/api/offers/import",
+            body({ supplierOrganizationId: supplierB.organizationId }),
+          ),
+        )
+      ).status,
+    ).toBe(403);
+
+    const form = new FormData();
+    form.set("supplierOrganizationId", supplierB.organizationId);
+    form.set("csv", csv);
+    expect(
+      (
+        await importOffers(
+          new Request("http://localhost:3000/api/offers/import", {
+            method: "POST",
+            headers: { Origin: "http://localhost:3000" },
+            body: form,
+          }),
+        )
+      ).status,
+    ).toBe(403);
+
+    const response = await importOffers(
+      request("POST", "/api/offers/import", body()),
+    );
+    expect(response.status, await response.clone().text()).toBe(200);
+    expect((await response.json()).report).toBeDefined();
+  });
+});

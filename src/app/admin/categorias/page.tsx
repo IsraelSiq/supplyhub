@@ -1,11 +1,15 @@
 import { getDb } from "@/db";
 import { listCategories, listSegments } from "@/modules/catalog";
+import { adminGuard } from "../guard";
 import { CategoriesAdminClient } from "./categories-admin-client";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Gestão de categorias · Admin · SupplyHub" };
 
 export default async function AdminCategoriasPage() {
+  const guard = await adminGuard();
+  if ("denied" in guard) return guard.denied;
+
   let segments: Awaited<ReturnType<typeof listSegments>> = [];
   let categories: Awaited<ReturnType<typeof listCategories>> = [];
   let dbError: string | null = null;

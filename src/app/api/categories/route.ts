@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
+import { assertSameOrigin } from "@/modules/auth-orgs/http";
 import {
   buildCategoryTree,
   createCategory,
@@ -7,6 +8,7 @@ import {
   listSegments,
   toCatalogErrorResponse,
 } from "@/modules/catalog";
+import { requireCatalogAdmin } from "@/modules/catalog/access";
 
 export const dynamic = "force-dynamic";
 
@@ -34,9 +36,10 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const db = getDb();
+    assertSameOrigin(request);
+    await requireCatalogAdmin();
     const body = await request.json();
-    const category = await createCategory(db, body);
+    const category = await createCategory(getDb(), body);
     return NextResponse.json({ category }, { status: 201 });
   } catch (error) {
     return toCatalogErrorResponse(error);
