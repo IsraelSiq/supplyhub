@@ -7,6 +7,7 @@ import { AuthError } from "@/modules/auth-orgs/errors";
 import { requireSession } from "@/modules/auth-orgs/http";
 import { getViewer } from "@/modules/auth-orgs/viewer";
 import { searchCatalog } from "@/modules/catalog";
+import { resolveBuyerLocation } from "@/modules/catalog/coverage";
 import { canRequestQuote } from "@/modules/rfq/access";
 import { BasketForm } from "@/modules/rfq/basket-form";
 import { layout } from "@/modules/rfq/client";
@@ -16,6 +17,12 @@ import { buyerBasket } from "@/modules/rfq/service";
 
 export const metadata = { title: "Nova cotação · SupplyHub" };
 
+const deliveryParams = z.object({
+  cep: z.string().optional().catch(undefined),
+  uf: z.string().optional().catch(undefined),
+  cidade: z.string().trim().max(100).optional().catch(undefined),
+});
+
 export default async function Page({
   searchParams,
 }: {
@@ -23,6 +30,9 @@ export default async function Page({
     rascunho?: string;
     produto?: string | string[];
     fornecedor?: string | string[];
+    cep?: string | string[];
+    uf?: string | string[];
+    cidade?: string | string[];
   }>;
 }) {
   try {
@@ -33,7 +43,8 @@ export default async function Page({
         403,
         "Apenas empresas compradoras podem criar cotações.",
       );
-    const { rascunho, produto, fornecedor } = await searchParams;
+    const params = await searchParams;
+    const { rascunho, produto, fornecedor } = params;
     const draft = rascunho
       ? await buyerBasket(identity, requestId(rascunho))
       : undefined;
@@ -42,6 +53,11 @@ export default async function Page({
     const db = getDb();
     let catalogProduct;
     let preferredSupplier;
+    let delivery = {
+      cep: draft?.rfq.deliveryCep ?? company.cep ?? "",
+      state: draft?.rfq.deliveryState ?? company.state ?? "",
+      city: draft?.rfq.deliveryCity ?? company.city ?? "",
+    };
     if (!draft && produto !== undefined) {
       const viewer = await getViewer(identity);
       if (!canRequestQuote(viewer))
@@ -58,6 +74,15 @@ export default async function Page({
       });
       catalogProduct = items[0];
       if (!catalogProduct) throw new AuthError(404, "Produto não encontrado.");
+      const { cep, uf, cidade } = deliveryParams.parse(params);
+      const location = resolveBuyerLocation({ cep, state: uf, city: cidade });
+      if (location.cep || location.state || location.city) {
+        delivery = {
+          cep: location.cep ?? "",
+          state: location.state ?? "",
+          city: location.city ?? "",
+        };
+      }
       const supplier = catalogProduct.eligibleOffers.find(
         (offer) =>
           offer.supplierOrganizationId === fornecedor &&
@@ -89,6 +114,7 @@ export default async function Page({
             draft?.rfq.id,
             catalogProduct?.id,
             preferredSupplier?.id,
+            delivery,
           ])}
           categories={availableCategories}
           initial={{
@@ -98,9 +124,7 @@ export default async function Page({
               (catalogProduct
                 ? `Cotação: ${catalogProduct.name}`.slice(0, 120)
                 : ""),
-            cep: draft?.rfq.deliveryCep ?? company.cep ?? "",
-            state: draft?.rfq.deliveryState ?? company.state ?? "",
-            city: draft?.rfq.deliveryCity ?? company.city ?? "",
+            ...delivery,
             items:
               draft?.items.map(
                 ({ productId, description, unit, quantity }) => ({

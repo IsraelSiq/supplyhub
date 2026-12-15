@@ -84,13 +84,21 @@ it.each([
       total: 1,
       limit: 50,
       offset: 0,
-      appliedLocation: { state: null, city: null, cep: null },
+      appliedLocation: { state: "SP", city: "São Paulo", cep: "01001000" },
       facets: { categories: [], segments: [], activeCategorySchema: {} },
     });
-    render(await BuscarPage({ searchParams: Promise.resolve({ uf: "sp" }) }));
+    render(
+      await BuscarPage({
+        searchParams: Promise.resolve({
+          uf: "sp",
+          cidade: "São Paulo",
+          cep: "01001-000",
+        }),
+      }),
+    );
     expect(screen.getByRole("link", { name: "Papel A4" })).toHaveAttribute(
       "href",
-      "/produtos/demo-product?uf=SP",
+      "/produtos/demo-product?uf=SP&cidade=S%C3%A3o+Paulo&cep=01001-000",
     );
     const quote = screen.queryByRole("link", {
       name: "Solicitar cotação com Papelaria",
@@ -98,7 +106,7 @@ it.each([
     if (canQuote)
       expect(quote).toHaveAttribute(
         "href",
-        "/cotacoes/nova?produto=demo-product&fornecedor=demo-supplier",
+        "/cotacoes/nova?produto=demo-product&fornecedor=demo-supplier&cep=01001000&uf=SP&cidade=S%C3%A3o+Paulo",
       );
     else expect(quote).not.toBeInTheDocument();
   },

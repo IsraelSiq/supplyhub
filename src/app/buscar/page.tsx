@@ -597,6 +597,7 @@ export default async function BuscarPage({
                                   <CatalogQuoteLink
                                     productId={product.id}
                                     supplier={offer}
+                                    delivery={result.appliedLocation}
                                     className="relative z-10 mt-2"
                                   />
                                 )}
@@ -612,6 +613,7 @@ export default async function BuscarPage({
                         ) && (
                           <CatalogQuoteLink
                             productId={product.id}
+                            delivery={result.appliedLocation}
                             className="relative z-10"
                           />
                         )}

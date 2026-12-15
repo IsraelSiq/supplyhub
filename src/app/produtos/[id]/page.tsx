@@ -47,6 +47,7 @@ export default async function ProductPage({
   const [
     {
       items: [product],
+      appliedLocation,
     },
     buyer,
   ] = await Promise.all([
@@ -142,7 +143,9 @@ export default async function ProductPage({
             Nenhuma oferta ativa para esta busca.
           </p>
         )}
-        {showProductQuote && <CatalogQuoteLink productId={product.id} />}
+        {showProductQuote && (
+          <CatalogQuoteLink productId={product.id} delivery={appliedLocation} />
+        )}
         {product.eligibleOffers.length > 0 && (
           <ul className="grid gap-4 sm:grid-cols-2">
             {product.eligibleOffers.map((offer) => (
@@ -195,6 +198,7 @@ export default async function ProductPage({
                         <CatalogQuoteLink
                           productId={product.id}
                           supplier={offer}
+                          delivery={appliedLocation}
                         />
                       )}
                   </CardContent>
