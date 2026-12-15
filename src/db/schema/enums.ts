@@ -1,0 +1,115 @@
+import { pgEnum } from "drizzle-orm/pg-core";
+
+export const organizationStatus = pgEnum("organization_status", [
+  "PENDING",
+  "ACTIVE",
+  "SUSPENDED",
+]);
+
+export const membershipRole = pgEnum("membership_role", [
+  "OWNER",
+  "ADMIN",
+  "BUYER",
+  "SUPPLIER_AGENT",
+  "VIEWER",
+]);
+
+export const platformRole = pgEnum("platform_role", ["USER", "PLATFORM_ADMIN"]);
+
+export const coverageAreaType = pgEnum("coverage_area_type", [
+  "BRASIL",
+  "STATE",
+  "CITY",
+  "CEP_RANGE",
+]);
+
+export const documentType = pgEnum("document_type", [
+  "CRMV",
+  "CRF",
+  "ANVISA_AFE",
+  "MAPA",
+  "ALVARA",
+  "OTHER",
+]);
+
+export const documentStatus = pgEnum("document_status", [
+  "PENDING",
+  "APPROVED",
+  "REJECTED",
+  "EXPIRED",
+]);
+
+export const restrictionLevel = pgEnum("restriction_level", [
+  "NONE",
+  "RESTRICTED",
+]);
+
+export const baseUnit = pgEnum("base_unit", ["UN", "ML", "G", "KG", "M"]);
+
+export const priceMode = pgEnum("price_mode", ["PUBLIC_PRICE", "ON_QUOTE"]);
+
+export const rfqMode = pgEnum("rfq_mode", ["TARGETED", "BROADCAST"]);
+
+export const rfqStatus = pgEnum("rfq_status", [
+  "DRAFT",
+  "OPEN",
+  "CLOSED",
+  "CANCELLED",
+  "EXPIRED",
+]);
+
+export const rfqInviteStatus = pgEnum("rfq_invite_status", [
+  "PENDING",
+  "VIEWED",
+  "RESPONDED",
+  "DECLINED",
+  "EXPIRED",
+  "REVOKED",
+]);
+
+export const quoteStatus = pgEnum("quote_status", [
+  "DRAFT",
+  "SUBMITTED",
+  "WITHDRAWN",
+  "ACCEPTED",
+  "REJECTED",
+]);
+
+export const freightType = pgEnum("freight_type", ["CIF", "FIXED", "FOB"]);
+
+export const itemAvailability = pgEnum("item_availability", [
+  "AVAILABLE",
+  "EQUIVALENT",
+  "UNAVAILABLE",
+]);
+
+export const paymentMethod = pgEnum("payment_method", [
+  "PIX",
+  "BOLETO_A_VISTA",
+  "BOLETO_FATURADO",
+  "PARCELADO_B2B",
+  "CARTAO_B2B",
+  "TRANSFERENCIA",
+]);
+
+export const purchaseOrderStatus = pgEnum("purchase_order_status", [
+  "PENDING_CONFIRMATION",
+  "CONFIRMED",
+  "INVOICED",
+  "SHIPPED",
+  "DELIVERED",
+  "CANCELLED",
+]);
+
+export const notificationChannel = pgEnum("notification_channel", [
+  "EMAIL",
+  "WHATSAPP_LINK",
+  "IN_APP",
+]);
+
+export const outboxStatus = pgEnum("outbox_status", [
+  "PENDING",
+  "PROCESSING",
+  "SENT",
+  "FAILED",
+]);
