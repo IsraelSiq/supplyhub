@@ -16,6 +16,7 @@ import {
 import { adminGuard } from "@/app/admin/guard";
 import { getSession } from "@/modules/auth-orgs/session";
 import {
+  addMember,
   createTestDatabase,
   managementUrl,
   params,
@@ -227,5 +228,19 @@ describe.skipIf(!managementUrl)("painel /admin", () => {
         limit: 10,
       }),
     ]);
+  });
+
+  it("revoga na reativação sessões gravadas durante a suspensão", async () => {
+    const late = await addMember(
+      buyer.organizationId,
+      "VIEWER",
+      "corrida@comprador.example",
+    );
+    expect(await getSession(late.token)).toBeNull();
+    cookie.value = admin.token;
+    expect(
+      (await patch(buyer.organizationId, { status: "ACTIVE" })).status,
+    ).toBe(200);
+    expect(await getSession(late.token)).toBeNull();
   });
 });

@@ -202,7 +202,8 @@ export async function moderateOrganization(
       .set({ status: input.status })
       .where(eq(organizations.id, organizationId));
 
-    if (input.status === "SUSPENDED") {
+    // Also on reactivation: a login racing the suspension may have stored a session after the revocation.
+    if (input.status === "SUSPENDED" || current.status === "SUSPENDED") {
       await tx
         .delete(authSessions)
         .where(
