@@ -268,8 +268,12 @@ export default async function AdminPage() {
       </div>
 
       {!snapshot || !plans ? (
-        <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
-          Não foi possível carregar os indicadores do PostgreSQL.
+        <div
+          role="alert"
+          className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive"
+        >
+          Não foi possível carregar os indicadores. Tente novamente em
+          instantes.
         </div>
       ) : (
         <>

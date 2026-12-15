@@ -63,7 +63,7 @@ export function AccountMenu({ viewer }: { viewer: HeaderViewer }) {
         aria-expanded={open}
         aria-controls="account-menu"
         onClick={() => setOpen((value) => !value)}
-        className="max-w-56"
+        className="max-w-[min(14rem,50vw)]"
       >
         <Building2 />
         <span className="truncate">{viewer.organizationName}</span>
@@ -72,10 +72,12 @@ export function AccountMenu({ viewer }: { viewer: HeaderViewer }) {
       {open && (
         <div
           id="account-menu"
-          className="absolute right-0 z-50 mt-2 w-72 rounded-xl border bg-background p-2 text-sm shadow-lg"
+          className="absolute right-0 z-50 mt-2 w-72 max-w-[calc(100vw-3rem)] rounded-xl border bg-background p-2 text-sm shadow-lg"
         >
           <div className="space-y-1 border-b px-2 pt-1 pb-3">
-            <p className="font-medium">{viewer.organizationName}</p>
+            <p className="font-medium wrap-anywhere">
+              {viewer.organizationName}
+            </p>
             <p className="truncate text-muted-foreground">
               {viewer.userName} · {viewer.email}
             </p>
