@@ -38,9 +38,24 @@ export function json(body: object, status = 200) {
 
 export function assertSameOrigin(request: Request) {
   const origin = request.headers.get("origin");
-  const expected = process.env.AUTH_ORIGIN ?? new URL(request.url).origin;
+  const expected = process.env.AUTH_ORIGIN ?? externalOrigin(request);
   if (origin !== expected)
     throw new AuthError(403, "Origem da solicitação inválida.");
+}
+
+function externalOrigin(request: Request) {
+  const url = new URL(request.url);
+  const host =
+    request.headers.get("x-forwarded-host") ??
+    request.headers.get("host") ??
+    url.host;
+  const forwardedProto = request.headers.get("x-forwarded-proto");
+  const protocol =
+    forwardedProto === "https" || forwardedProto === "http"
+      ? `${forwardedProto}:`
+      : url.protocol;
+  if (!host || /[\s\\/@?#,]/.test(host)) return undefined;
+  return URL.parse(`${protocol}//${host}`)?.origin;
 }
 
 export function getClientIp(request: Request) {
