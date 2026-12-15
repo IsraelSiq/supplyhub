@@ -10,7 +10,7 @@ Aplique as migrations com o usuário proprietário das tabelas, com permissão d
 
 Resolva a identidade via sessão no servidor e execute acesso a registros da empresa por meio de `withTenant`. O helper usa uma transação com `SET LOCAL ROLE supplyhub_tenant`, configura o usuário e a empresa apenas nessa transação e verifica o vínculo atual. As políticas se aplicam a empresas, vínculos, endereços e áreas de cobertura; não use a conexão privilegiada diretamente para operações de perfil. Cadastro, lookup de credenciais e sessões e seed são operações privilegiadas. A credencial do banco não é exposta aos clientes. Não exponha o schema `supplyhub_auth` em APIs de dados.
 
-Use HTTPS em produção. Atrás de um proxy que reescreve a origem da URL da requisição, configure `AUTH_ORIGIN` com a origem pública exata (por exemplo, `https://app.example.com`, sem barra final). O login limita tentativas por e-mail; aplique também limites de requisições na borda para abuso distribuído de login e cadastro.
+Use HTTPS em produção. Atrás de um proxy que reescreve a origem da URL da requisição, configure `AUTH_ORIGIN` com a origem pública exata (por exemplo, `https://app.example.com`, sem barra final). O login limita tentativas por e-mail e IP. No proxy público, sobrescreva `X-Forwarded-For` com o IP do cliente verificado e bloqueie acesso direto ao servidor Next.js. Aplique também limites de requisições na borda para abuso distribuído de login e cadastro.
 
 ## Testes
 

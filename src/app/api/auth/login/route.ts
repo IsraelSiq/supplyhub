@@ -2,6 +2,7 @@ import { login } from "@/modules/auth-orgs/auth";
 import {
   assertSameOrigin,
   authResponse,
+  getClientIp,
   readInput,
   respond,
   sessionFromCookie,
@@ -12,6 +13,8 @@ export function POST(request: Request) {
   return respond(async () => {
     assertSameOrigin(request);
     const input = await readInput(request, loginInput);
-    return authResponse(await login(input, await sessionFromCookie()));
+    return authResponse(
+      await login(input, getClientIp(request), await sessionFromCookie()),
+    );
   });
 }

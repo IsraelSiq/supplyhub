@@ -57,12 +57,14 @@ function request(
   path: string,
   body?: object,
   requestOrigin = origin,
+  headers?: Record<string, string>,
 ) {
   return new Request(origin + path, {
     method,
     headers: {
       Origin: requestOrigin,
       ...(body && { "Content-Type": "application/json" }),
+      ...headers,
     },
     ...(body && { body: JSON.stringify(body) }),
   });
@@ -334,35 +336,31 @@ describe.skipIf(!managementUrl)("auth-orgs em PostgreSQL", () => {
 
   it("limita tentativas e invalida sessões na rotação, logout e expiração", async () => {
     const credentials = { email: companyA.email, password: companyA.password };
+    const loginRequest = (ip: string, password = credentials.password) =>
+      request("POST", "/api/auth/login", { ...credentials, password }, origin, {
+        "X-Forwarded-For": ip,
+      });
+    const attacker = "192.0.2.10";
+    const owner = "192.0.2.20";
     cookie.value = tokenA;
-    expect(
-      (
-        await login(
-          request("POST", "/api/auth/login", {
-            ...credentials,
-            password: "errada",
-          }),
-        )
-      ).status,
-    ).toBe(401);
+    expect((await login(loginRequest(attacker, "errada"))).status).toBe(401);
+    const [attempt] = await getDb().select().from(authLoginAttempts);
     await getDb()
       .update(authLoginAttempts)
       .set({ attempts: 10 })
-      .where(eq(authLoginAttempts.email, companyA.email));
-    expect(
-      (await login(request("POST", "/api/auth/login", credentials))).status,
-    ).toBe(429);
-    await getDb()
-      .update(authLoginAttempts)
-      .set({ resetsAt: new Date(0) })
-      .where(eq(authLoginAttempts.email, companyA.email));
-    const response = await login(
-      request("POST", "/api/auth/login", credentials),
-    );
+      .where(eq(authLoginAttempts.email, attempt.email));
+    expect((await login(loginRequest(attacker))).status).toBe(429);
+    const response = await login(loginRequest(owner));
     expect(response.status, await response.clone().text()).toBe(200);
     const newToken = readToken(response);
     expect(newToken).not.toBe(tokenA);
     expect(await getSession(tokenA)).toBeNull();
+    expect((await login(loginRequest(attacker))).status).toBe(429);
+    await getDb()
+      .update(authLoginAttempts)
+      .set({ resetsAt: new Date(0) })
+      .where(eq(authLoginAttempts.email, attempt.email));
+    expect((await login(loginRequest(attacker, "errada"))).status).toBe(401);
 
     cookie.value = newToken;
     const logoutResponse = await logout(request("POST", "/api/auth/logout"));

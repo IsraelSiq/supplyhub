@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import type { ZodType } from "zod";
@@ -40,6 +41,12 @@ export function assertSameOrigin(request: Request) {
   const expected = process.env.AUTH_ORIGIN ?? new URL(request.url).origin;
   if (origin !== expected)
     throw new AuthError(403, "Origem da solicitação inválida.");
+}
+
+export function getClientIp(request: Request) {
+  const forwarded = request.headers.get("x-forwarded-for");
+  const ip = forwarded?.split(",").at(-1)?.trim();
+  return ip && isIP(ip) ? ip.toLowerCase() : "unknown";
 }
 
 export async function readInput<T>(

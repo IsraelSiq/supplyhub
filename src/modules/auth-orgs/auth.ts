@@ -49,7 +49,7 @@ export async function registerCompany(
   }
 }
 
-async function registerLoginAttempt(email: string) {
+async function registerLoginAttempt(key: string) {
   const db = getDb();
   await db.execute(sql`
     DELETE FROM ${authLoginAttempts} AS attempt
@@ -64,7 +64,7 @@ async function registerLoginAttempt(email: string) {
   const reset = sql`now() + interval '15 minutes'`;
   const [attempt] = await db
     .insert(authLoginAttempts)
-    .values({ email, attempts: 1, resetsAt: reset })
+    .values({ email: key, attempts: 1, resetsAt: reset })
     .onConflictDoUpdate({
       target: authLoginAttempts.email,
       set: {
@@ -80,9 +80,11 @@ async function registerLoginAttempt(email: string) {
 
 export async function login(
   { email, password }: { email: string; password: string },
+  clientIp: string,
   previous?: string,
 ) {
-  await registerLoginAttempt(email);
+  const limiterKey = JSON.stringify([email, clientIp]);
+  await registerLoginAttempt(limiterKey);
   const db = getDb();
   const [identity] = await db
     .select({ passwordHash: authCredentials.passwordHash, userId: users.id })
@@ -112,7 +114,7 @@ export async function login(
     if (!membership) throw new AuthError(401, "E-mail ou senha inválidos.");
     await tx
       .delete(authLoginAttempts)
-      .where(eq(authLoginAttempts.email, email));
+      .where(eq(authLoginAttempts.email, limiterKey));
     return createSession(tx, membership.id, previous);
   });
 }
