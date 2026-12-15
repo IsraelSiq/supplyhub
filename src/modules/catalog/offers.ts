@@ -66,18 +66,19 @@ export function computeOfferPricing(params: {
     params.packQuantity,
     params.baseUnit,
   );
-  const normalizedTiers = normalizePriceTiers(
-    params.tiers,
-    params.packQuantity,
-  );
 
   if (params.priceMode === "ON_QUOTE") {
     return {
       packLabel,
       normalizedUnitPriceCents: null,
-      tiers: normalizedTiers,
+      tiers: [],
     };
   }
+
+  const normalizedTiers =
+    params.packQuantity > 0
+      ? normalizePriceTiers(params.tiers, params.packQuantity)
+      : [];
 
   const effectivePackPrice =
     params.referencePriceCents ?? normalizedTiers[0]?.unitPriceCents ?? null;
@@ -85,7 +86,7 @@ export function computeOfferPricing(params: {
   return {
     packLabel,
     normalizedUnitPriceCents:
-      effectivePackPrice !== null
+      effectivePackPrice !== null && params.packQuantity > 0
         ? normalizeUnitPriceCents(effectivePackPrice, params.packQuantity)
         : null,
     tiers: normalizedTiers,
@@ -333,7 +334,7 @@ export async function createOffer(
       })
       .returning({ id: supplierOffers.id });
 
-    if (input.tiers.length > 0) {
+    if (input.priceMode === "PUBLIC_PRICE" && input.tiers.length > 0) {
       await tx.insert(supplierOfferPriceTiers).values(
         input.tiers.map((tier) => ({
           offerId: created.id,
@@ -411,7 +412,11 @@ export async function updateOffer(
       })
       .where(eq(supplierOffers.id, id));
 
-    if (input.tiers !== undefined) {
+    if (nextPriceMode === "ON_QUOTE") {
+      await tx
+        .delete(supplierOfferPriceTiers)
+        .where(eq(supplierOfferPriceTiers.offerId, id));
+    } else if (input.tiers !== undefined) {
       await tx
         .delete(supplierOfferPriceTiers)
         .where(eq(supplierOfferPriceTiers.offerId, id));

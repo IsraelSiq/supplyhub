@@ -180,7 +180,7 @@ export const createOfferSchema = z
     packUnit: z.string().trim().min(1).max(32).default("UN"),
     packQuantity: z
       .number()
-      .positive("packQuantity deve ser maior que zero")
+      .min(0.001, "packQuantity deve ser maior ou igual a 0,001")
       .default(1),
     minOrderQuantity: z.number().int().min(1).default(1),
     isActive: z.boolean().optional().default(true),
@@ -207,7 +207,10 @@ export const updateOfferSchema = z.object({
   priceMode: z.enum(PRICE_MODES).optional(),
   referencePriceCents: z.number().int().min(0).nullable().optional(),
   packUnit: z.string().trim().min(1).max(32).optional(),
-  packQuantity: z.number().positive().optional(),
+  packQuantity: z
+    .number()
+    .min(0.001, "packQuantity deve ser maior ou igual a 0,001")
+    .optional(),
   minOrderQuantity: z.number().int().min(1).optional(),
   isActive: z.boolean().optional(),
   tiers: z.array(priceTierInputSchema).optional(),
