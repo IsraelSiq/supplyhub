@@ -4,6 +4,7 @@ import { organizations } from "@/db/schema/auth-orgs";
 import {
   canonicalProducts,
   categories,
+  segments,
   supplierOfferPriceTiers,
   supplierOffers,
 } from "@/db/schema/catalog";
@@ -27,10 +28,12 @@ export type CsvParsedOfferRow = {
   sku: string | null;
   productName: string;
   brand: string | null;
+  segmentSlug: string | null;
   categorySlug: string | null;
   gtinEan: string | null;
   ncm: string | null;
   baseUnit: BaseUnit;
+  baseUnitProvided: boolean;
   packUnit: string;
   packQuantity: number;
   priceMode: "PUBLIC_PRICE" | "ON_QUOTE";
@@ -78,6 +81,9 @@ const HEADER_ALIASES: Record<string, string> = {
   name: "product_name",
   brand: "brand",
   marca: "brand",
+  segment_slug: "segment_slug",
+  segmento: "segment_slug",
+  segmento_slug: "segment_slug",
   category_slug: "category_slug",
   categoria: "category_slug",
   categoria_slug: "category_slug",
@@ -195,6 +201,14 @@ export function parseCsvMatrix(
     } else {
       field += ch;
     }
+  }
+
+  if (inQuotes) {
+    throw new CatalogError(
+      "MALFORMED_CSV",
+      "CSV malformado: aspas sem fechamento.",
+      400,
+    );
   }
 
   currentCells.push(field.trim());
@@ -319,14 +333,31 @@ export function validateCatalogCsv(csvText: string): {
     });
 
     const errors: string[] = [];
+    if (cells.length > headers.length) {
+      errors.push(
+        `Linha possui mais colunas (${cells.length}) do que o cabeçalho (${headers.length}). Verifique vírgulas/ponto-e-vírgula ou aspas.`,
+      );
+    }
+
     const sku = record.sku?.trim() || null;
     const productName = record.product_name?.trim() || "";
     const brand = record.brand?.trim() || null;
+    const segmentSlug = record.segment_slug?.trim().toLowerCase() || null;
     const categorySlug = record.category_slug?.trim().toLowerCase() || null;
     const gtinEanRaw = record.gtin_ean?.replace(/\D/g, "") || "";
     const gtinEan = gtinEanRaw || null;
     const ncmRaw = record.ncm?.replace(/\D/g, "") || "";
     const ncm = ncmRaw || null;
+
+    if (sku && sku.length > 64) {
+      errors.push("sku deve ter no máximo 64 caracteres.");
+    }
+    if (productName.length > 240) {
+      errors.push("product_name deve ter no máximo 240 caracteres.");
+    }
+    if (brand && brand.length > 120) {
+      errors.push("brand deve ter no máximo 120 caracteres.");
+    }
 
     if (!productName && !gtinEan) {
       errors.push("Informe product_name ou gtin_ean.");
@@ -338,6 +369,7 @@ export function validateCatalogCsv(csvText: string): {
       errors.push("ncm deve ter exatamente 8 dígitos.");
     }
 
+    const baseUnitProvided = Boolean(record.base_unit?.trim());
     const baseUnitRaw = (record.base_unit || "UN").trim().toUpperCase();
     if (!BASE_UNIT_SET.has(baseUnitRaw)) {
       errors.push(
@@ -349,9 +381,12 @@ export function validateCatalogCsv(csvText: string): {
     ) as BaseUnit;
 
     const packUnit = (record.pack_unit || baseUnit).trim().toUpperCase();
+    if (packUnit.length > 32) {
+      errors.push("pack_unit deve ter no máximo 32 caracteres.");
+    }
     const packQuantity = parseLocaleNumber(record.pack_quantity || "1");
-    if (packQuantity === null || packQuantity <= 0) {
-      errors.push("pack_quantity deve ser um número maior que zero.");
+    if (packQuantity === null || packQuantity < 0.001) {
+      errors.push("pack_quantity deve ser um número >= 0,001.");
     }
 
     const minOrderRaw = record.min_order_quantity || "1";
@@ -442,17 +477,19 @@ export function validateCatalogCsv(csvText: string): {
       sku,
       productName,
       brand,
+      segmentSlug,
       categorySlug,
       gtinEan,
       ncm,
       baseUnit,
+      baseUnitProvided,
       packUnit,
       packQuantity: safePackQty,
       priceMode,
       referencePriceCents:
         priceMode === "ON_QUOTE" ? null : referencePriceCents,
       minOrderQuantity,
-      tiers,
+      tiers: priceMode === "ON_QUOTE" ? [] : tiers,
       restricted,
       packLabel,
       normalizedUnitPriceCents,
@@ -505,13 +542,26 @@ export async function importOffersFromCsv(
 
   const { delimiter, parsedRows } = validateCatalogCsv(params.csv);
 
-  // Load categories by slug to resolve product creation.
+  // Load categories by slug + segment slug to avoid ambiguity across segments.
   const allCategories = await db
-    .select({ id: categories.id, slug: categories.slug })
-    .from(categories);
-  const categoryBySlug = new Map(
-    allCategories.map((c) => [c.slug.toLowerCase(), c.id]),
-  );
+    .select({
+      id: categories.id,
+      slug: categories.slug,
+      segmentSlug: segments.slug,
+    })
+    .from(categories)
+    .innerJoin(segments, eq(categories.segmentId, segments.id));
+
+  const categoriesBySlug = new Map<
+    string,
+    Array<{ id: string; segmentSlug: string }>
+  >();
+  for (const cat of allCategories) {
+    const key = cat.slug.toLowerCase();
+    const list = categoriesBySlug.get(key) ?? [];
+    list.push({ id: cat.id, segmentSlug: cat.segmentSlug.toLowerCase() });
+    categoriesBySlug.set(key, list);
+  }
 
   // Load existing products for matching by GTIN/EAN or normalized name + category.
   const existingProducts = await db
@@ -520,11 +570,17 @@ export async function importOffersFromCsv(
       name: canonicalProducts.name,
       categoryId: canonicalProducts.categoryId,
       gtinEan: canonicalProducts.gtinEan,
+      baseUnit: canonicalProducts.baseUnit,
     })
     .from(canonicalProducts);
 
-  const productByEan = new Map<string, string>();
-  const productByCategoryAndName = new Map<string, string>();
+  type IndexedProduct = {
+    id: string;
+    gtinEan: string | null;
+    baseUnit: BaseUnit;
+  };
+  const productByEan = new Map<string, IndexedProduct>();
+  const productByCategoryAndName = new Map<string, IndexedProduct[]>();
   const normalizeName = (name: string) =>
     name
       .normalize("NFD")
@@ -532,12 +588,24 @@ export async function importOffersFromCsv(
       .toLowerCase()
       .trim();
 
+  const indexProduct = (
+    categoryId: string,
+    name: string,
+    product: IndexedProduct,
+  ) => {
+    if (product.gtinEan) productByEan.set(product.gtinEan, product);
+    const key = `${categoryId}::${normalizeName(name)}`;
+    const list = productByCategoryAndName.get(key) ?? [];
+    list.push(product);
+    productByCategoryAndName.set(key, list);
+  };
+
   for (const prod of existingProducts) {
-    if (prod.gtinEan) productByEan.set(prod.gtinEan, prod.id);
-    productByCategoryAndName.set(
-      `${prod.categoryId}::${normalizeName(prod.name)}`,
-      prod.id,
-    );
+    indexProduct(prod.categoryId, prod.name, {
+      id: prod.id,
+      gtinEan: prod.gtinEan,
+      baseUnit: prod.baseUnit,
+    });
   }
 
   const finalReports: CsvImportRowReport[] = [];
@@ -555,22 +623,54 @@ export async function importOffersFromCsv(
     }
 
     const row = item.data;
-    const categoryId = row.categorySlug
-      ? categoryBySlug.get(row.categorySlug)
-      : undefined;
+    const rowErrors: string[] = [];
 
-    let matchedProductId: string | undefined = row.gtinEan
+    let categoryId: string | undefined;
+    if (row.categorySlug) {
+      const candidates = categoriesBySlug.get(row.categorySlug) ?? [];
+      if (row.segmentSlug) {
+        categoryId = candidates.find(
+          (c) => c.segmentSlug === row.segmentSlug,
+        )?.id;
+      } else if (candidates.length === 1) {
+        categoryId = candidates[0].id;
+      } else if (candidates.length > 1) {
+        const segList = candidates.map((c) => c.segmentSlug).join(", ");
+        rowErrors.push(
+          `Categoria "${row.categorySlug}" existe em múltiplos segmentos (${segList}); informe a coluna segment_slug.`,
+        );
+      }
+    }
+
+    let matchedProduct: IndexedProduct | undefined = row.gtinEan
       ? productByEan.get(row.gtinEan)
       : undefined;
 
-    if (!matchedProductId && categoryId && row.productName) {
-      matchedProductId = productByCategoryAndName.get(
-        `${categoryId}::${normalizeName(row.productName)}`,
+    if (!matchedProduct && categoryId && row.productName) {
+      const candidates =
+        productByCategoryAndName.get(
+          `${categoryId}::${normalizeName(row.productName)}`,
+        ) ?? [];
+      // Only match by name + category when GTIN does not conflict with an existing product's GTIN.
+      matchedProduct = candidates.find(
+        (candidate) =>
+          !row.gtinEan ||
+          !candidate.gtinEan ||
+          candidate.gtinEan === row.gtinEan,
       );
     }
 
-    const rowErrors: string[] = [];
-    if (!matchedProductId) {
+    if (
+      matchedProduct &&
+      row.baseUnitProvided &&
+      row.baseUnit !== matchedProduct.baseUnit
+    ) {
+      rowErrors.push(
+        `base_unit "${row.baseUnit}" diverge da unidade base do produto existente ("${matchedProduct.baseUnit}").`,
+      );
+    }
+
+    if (!matchedProduct) {
       if (!row.productName) {
         rowErrors.push(
           "Produto não encontrado pelo GTIN/EAN; informe product_name para cadastrar.",
@@ -580,7 +680,7 @@ export async function importOffersFromCsv(
         rowErrors.push(
           "category_slug é obrigatório para cadastrar um novo produto canônico.",
         );
-      } else if (!categoryId) {
+      } else if (!categoryId && rowErrors.length === 0) {
         rowErrors.push(
           `Categoria "${row.categorySlug}" não encontrada no catálogo.`,
         );
@@ -598,7 +698,7 @@ export async function importOffersFromCsv(
       continue;
     }
 
-    const action: CsvImportRowReport["action"] = matchedProductId
+    const action: CsvImportRowReport["action"] = matchedProduct
       ? "upsert_offer"
       : "create_product_and_offer";
     validRows++;
@@ -613,10 +713,12 @@ export async function importOffersFromCsv(
     }
 
     try {
-      await db.transaction(async (tx) => {
-        let productId = matchedProductId;
+      const txResult = await db.transaction(async (tx) => {
+        let productId = matchedProduct?.id;
+        let createdProduct: IndexedProduct | null = null;
+
         if (!productId) {
-          const [createdProduct] = await tx
+          const [inserted] = await tx
             .insert(canonicalProducts)
             .values({
               categoryId: categoryId!,
@@ -630,13 +732,12 @@ export async function importOffersFromCsv(
               attributes: {},
             })
             .returning({ id: canonicalProducts.id });
-          productId = createdProduct.id;
-          createdProducts++;
-          if (row.gtinEan) productByEan.set(row.gtinEan, productId);
-          productByCategoryAndName.set(
-            `${categoryId!}::${normalizeName(row.productName)}`,
-            productId,
-          );
+          productId = inserted.id;
+          createdProduct = {
+            id: inserted.id,
+            gtinEan: row.gtinEan,
+            baseUnit: row.baseUnit,
+          };
         }
 
         const [upsertedOffer] = await tx
@@ -670,7 +771,7 @@ export async function importOffersFromCsv(
           })
           .returning({ id: supplierOffers.id });
 
-        if (row.tiers.length > 0) {
+        if (row.priceMode === "PUBLIC_PRICE" && row.tiers.length > 0) {
           await tx
             .delete(supplierOfferPriceTiers)
             .where(eq(supplierOfferPriceTiers.offerId, upsertedOffer.id));
@@ -688,16 +789,21 @@ export async function importOffersFromCsv(
             .where(and(eq(supplierOfferPriceTiers.offerId, upsertedOffer.id)));
         }
 
-        upsertedOffers++;
+        return { createdProduct };
       });
 
+      if (txResult.createdProduct) {
+        createdProducts++;
+        indexProduct(categoryId!, row.productName, txResult.createdProduct);
+      }
+      upsertedOffers++;
       importedRows++;
       finalReports.push({
         ...item.report,
         status: "imported",
         action,
       });
-    } catch (err) {
+    } catch {
       errorRows++;
       validRows--;
       finalReports.push({
@@ -705,9 +811,7 @@ export async function importOffersFromCsv(
         status: "error",
         action: "none",
         errors: [
-          err instanceof Error
-            ? err.message
-            : "Erro ao gravar linha no banco de dados.",
+          "Não foi possível gravar esta linha no banco de dados. Verifique os dados informados.",
         ],
       });
     }

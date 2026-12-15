@@ -108,8 +108,42 @@ describe("computeOfferPricing", () => {
       packUnit: "CX",
       packQuantity: 100,
       baseUnit: "UN",
-      tiers: [],
+      tiers: [{ minQuantity: 1, maxQuantity: null, unitPriceCents: 2500 }],
     });
     expect(quote.normalizedUnitPriceCents).toBeNull();
+    expect(quote.tiers).toEqual([]);
+  });
+
+  it("rejeita CSV com aspas sem fechamento ou colunas excedentes", () => {
+    expect(() =>
+      validateCatalogCsv(
+        'product_name,price_mode\n"Produto sem fechar,ON_QUOTE',
+      ),
+    ).toThrow(/aspas/i);
+
+    const extraCols = validateCatalogCsv(
+      "product_name,price_mode,reference_price\nLuva,PUBLIC_PRICE,52,90",
+    );
+    expect(extraCols.parsedRows[0].report.status).toBe("error");
+    expect(
+      extraCols.parsedRows[0].report.errors.some((e) =>
+        e.includes("mais colunas"),
+      ),
+    ).toBe(true);
+  });
+
+  it("rejeita pack_quantity < 0,001 e campos acima do limite de coluna", () => {
+    const csv = [
+      "sku,product_name,pack_unit,pack_quantity,price_mode,reference_price",
+      `${"X".repeat(65)},Produto teste,UN,0.0004,PUBLIC_PRICE,10.00`,
+    ].join("\n");
+    const result = validateCatalogCsv(csv);
+    expect(result.parsedRows[0].report.status).toBe("error");
+    expect(
+      result.parsedRows[0].report.errors.some((e) => e.includes("0,001")),
+    ).toBe(true);
+    expect(
+      result.parsedRows[0].report.errors.some((e) => e.includes("sku")),
+    ).toBe(true);
   });
 });
