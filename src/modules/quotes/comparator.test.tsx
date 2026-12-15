@@ -59,7 +59,7 @@ it("mostra o frete sobre os itens realmente atribuídos no split", () => {
   };
   render(
     <Comparator
-      data={data as ComponentProps<typeof Comparator>["data"]}
+      data={data as unknown as ComponentProps<typeof Comparator>["data"]}
       today="2026-01-01"
     />,
   );
