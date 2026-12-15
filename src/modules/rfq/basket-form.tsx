@@ -206,7 +206,7 @@ export function BasketForm({
           </select>
         </label>
         <label>
-          Cidade (opcional)
+          Cidade
           <input
             className={control}
             name="city"
@@ -214,6 +214,9 @@ export function BasketForm({
             onChange={() => setMatch(undefined)}
             maxLength={100}
           />
+          <small className="text-muted-foreground">
+            Necessária quando houver fornecedores com cobertura municipal.
+          </small>
         </label>
         <label>
           Observações (opcional)

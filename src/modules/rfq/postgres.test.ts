@@ -160,6 +160,7 @@ describe.skipIf(!url)("fluxo de cotação em PostgreSQL", () => {
     const input = sendInput.parse({
       title: "Matching",
       cep: "01001-000",
+      city: "São Paulo",
       deadlineAt: "2099-01-01T00:00:00Z",
       mode: "BROADCAST",
       items: [{ productId, quantity: 1 }],
@@ -184,7 +185,11 @@ describe.skipIf(!url)("fluxo de cotação em PostgreSQL", () => {
     );
     expect(
       (
-        await previewSuppliers(buyer, { ...input, cep: "20000000" })
+        await previewSuppliers(buyer, {
+          ...input,
+          cep: "20000000",
+          city: undefined,
+        })
       ).suppliers.map((row) => row.id),
     ).toEqual([outside.organizationId]);
     await expect(
@@ -204,10 +209,35 @@ describe.skipIf(!url)("fluxo de cotação em PostgreSQL", () => {
     }
   });
 
+  it("pede a cidade antes de comparar ou enviar quando a cobertura municipal pode mudar os resultados", async () => {
+    const input = sendInput.parse({
+      title: "Cobertura municipal",
+      cep: "13010000",
+      deadlineAt: "2099-01-01T00:00:00Z",
+      mode: "BROADCAST",
+      items: [{ productId, quantity: 1 }],
+    });
+    const missingCity = {
+      status: 400,
+      message:
+        "Informe a cidade de entrega para verificar a cobertura dos fornecedores.",
+    };
+    await expect(previewSuppliers(buyer, input)).rejects.toMatchObject(
+      missingCity,
+    );
+    await expect(sendRfq(buyer, input)).rejects.toMatchObject(missingCity);
+    const sent = await sendRfq(buyer, { ...input, city: "Campinas" });
+    expect(sent.invites.map((invite) => invite.supplierName).sort()).toEqual([
+      "Empresa 2",
+      "Empresa 4",
+    ]);
+  });
+
   it("isola convites e preços, fecha split atomicamente, mantém snapshots e recota", async () => {
     const input = sendInput.parse({
       title: "Compra",
       cep: "01001000",
+      city: "São Paulo",
       deadlineAt: "2099-01-01T00:00:00Z",
       mode: "TARGETED",
       items: [

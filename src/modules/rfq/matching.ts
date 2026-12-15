@@ -67,8 +67,9 @@ export async function matchSuppliers(
   const items = await resolveBasket(tx, basket);
   const location = resolveBuyerLocation(basket);
   const coverage = buildCoverageAreaMatchSql(location);
-  const cityCoverage = location.city ? sql`true` : sql`sca.type <> 'CITY'`;
   const supplier = organizations;
+  const covers = (condition = sql`true`) =>
+    sql<boolean>`exists (select 1 from ${supplierCoverageAreas} sca where sca.organization_id = ${supplier.id} and ${coverage ?? sql`false`} and ${condition})`;
   const product = canonicalProducts;
   const clauses = items.map((item) =>
     item.categoryId
@@ -98,6 +99,9 @@ export async function matchSuppliers(
       phone: supplier.whatsapp,
       matched: score(clauses),
       exact: score(exact),
+      needsCity: location.city
+        ? sql<boolean>`false`
+        : sql<boolean>`not ${covers(sql`sca.type <> 'CITY'`)}`,
     })
     .from(supplier)
     .where(
@@ -106,10 +110,15 @@ export async function matchSuppliers(
         eq(supplier.isSupplier, true),
         ne(supplier.status, "SUSPENDED"),
         or(...clauses),
-        sql`exists (select 1 from ${supplierCoverageAreas} sca where sca.organization_id = ${supplier.id} and ${cityCoverage} and ${coverage ?? sql`false`})`,
+        covers(),
       ),
     )
     .orderBy(desc(score(exact)), desc(score(clauses)), asc(supplier.id));
+  if (rows.some((row) => row.needsCity))
+    throw new AuthError(
+      400,
+      "Informe a cidade de entrega para verificar a cobertura dos fornecedores.",
+    );
   return { items, location, suppliers: rows };
 }
 
