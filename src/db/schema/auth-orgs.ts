@@ -2,8 +2,11 @@ import {
   boolean,
   char,
   index,
+  integer,
+  pgSchema,
   pgTable,
   text,
+  timestamp,
   uniqueIndex,
   uuid,
   varchar,
@@ -91,4 +94,52 @@ export const supplierCoverageAreas = pgTable(
     index("supplier_coverage_areas_org_idx").on(t.organizationId),
     index("supplier_coverage_areas_state_idx").on(t.type, t.state),
   ],
+);
+
+export const organizationAddresses = pgTable(
+  "organization_addresses",
+  {
+    id: id(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    cep: char("cep", { length: 8 }).notNull(),
+    state: char("state", { length: 2 }).notNull(),
+    city: text("city").notNull(),
+    addressLine: text("address_line").notNull(),
+    ...timestamps,
+  },
+  (t) => [index("organization_addresses_org_idx").on(t.organizationId)],
+);
+
+export const authSchema = pgSchema("supplyhub_auth");
+
+export const authCredentials = authSchema.table("auth_credentials", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  passwordHash: text("password_hash").notNull(),
+});
+
+export const authSessions = authSchema.table(
+  "auth_sessions",
+  {
+    tokenHash: char("token_hash", { length: 64 }).primaryKey(),
+    membershipId: uuid("membership_id")
+      .notNull()
+      .references(() => memberships.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("auth_sessions_expires_at_idx").on(t.expiresAt)],
+);
+
+export const authLoginAttempts = authSchema.table(
+  "auth_login_attempts",
+  {
+    email: text("email").primaryKey(),
+    attempts: integer("attempts").notNull(),
+    resetsAt: timestamp("resets_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("auth_login_attempts_resets_at_idx").on(t.resetsAt)],
 );

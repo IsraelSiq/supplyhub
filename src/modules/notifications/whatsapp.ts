@@ -1,3 +1,9 @@
+import type {
+  NotificationEvent,
+  OrderConfirmed,
+  QuoteSubmitted,
+} from "./events";
+
 /**
  * Phase 1 WhatsApp channel: a click-to-chat link (wa.me) with a prefilled
  * message. The official WhatsApp Cloud API comes later.
@@ -35,4 +41,42 @@ export function rfqInviteWhatsAppMessage(params: {
     `${params.buyerName} enviou uma cotação com ${itens} pelo SupplyHub.`,
     `Responda pelo link: ${params.link}`,
   ].join("\n");
+}
+
+export function quoteSubmittedWhatsAppMessage(
+  params: QuoteSubmitted["payload"],
+): string {
+  return [
+    `Olá, ${params.buyerName}!`,
+    `${params.supplierName} enviou uma nova proposta para a cotação ${params.rfqReference} pelo SupplyHub.`,
+    `Veja a proposta: ${params.link}`,
+  ].join("\n");
+}
+
+export function orderConfirmedWhatsAppMessage(
+  params: OrderConfirmed["payload"],
+): string {
+  return [
+    `Olá, ${params.recipientName}!`,
+    `O pedido ${params.orderReference} foi confirmado no SupplyHub.`,
+    `Acompanhe o pedido: ${params.link}`,
+  ].join("\n");
+}
+
+export function eventWhatsAppMessage(event: NotificationEvent): string {
+  switch (event.type) {
+    case "RFQ_INVITE_SENT":
+      return rfqInviteWhatsAppMessage(event.payload);
+    case "QUOTE_SUBMITTED":
+      return quoteSubmittedWhatsAppMessage(event.payload);
+    case "ORDER_CONFIRMED":
+      return orderConfirmedWhatsAppMessage(event.payload);
+  }
+}
+
+export function buildEventWhatsAppLink(
+  event: NotificationEvent,
+  phone: string | null = null,
+): string {
+  return buildWhatsAppLink(phone, eventWhatsAppMessage(event));
 }
