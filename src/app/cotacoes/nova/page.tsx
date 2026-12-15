@@ -7,7 +7,7 @@ import { AuthError } from "@/modules/auth-orgs/errors";
 import { requireSession } from "@/modules/auth-orgs/http";
 import { getViewer } from "@/modules/auth-orgs/viewer";
 import { searchCatalog } from "@/modules/catalog";
-import { resolveBuyerLocation } from "@/modules/catalog/coverage";
+import { normalizeCep, resolveBuyerLocation } from "@/modules/catalog/coverage";
 import { canRequestQuote } from "@/modules/rfq/access";
 import { BasketForm } from "@/modules/rfq/basket-form";
 import { layout } from "@/modules/rfq/client";
@@ -80,7 +80,11 @@ export default async function Page({
         delivery = {
           cep: location.cep ?? "",
           state: location.state ?? "",
-          city: location.city ?? "",
+          city:
+            location.city ??
+            (location.cep && location.cep === normalizeCep(company.cep)
+              ? (company.city ?? "")
+              : ""),
         };
       }
       const supplier = catalogProduct.eligibleOffers.find(
