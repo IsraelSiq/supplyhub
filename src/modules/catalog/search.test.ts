@@ -1,0 +1,360 @@
+import "dotenv/config";
+import { eq, inArray, sql } from "drizzle-orm";
+import { migrate } from "drizzle-orm/postgres-js/migrator";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { closeDb, getDb } from "@/db";
+import { organizations, supplierCoverageAreas } from "@/db/schema/auth-orgs";
+import {
+  canonicalProducts,
+  categories,
+  segments,
+  supplierOffers,
+} from "@/db/schema/catalog";
+import { createCategory } from "./categories";
+import { importOffersFromCsv } from "./csv-import";
+import { createOffer } from "./offers";
+import { createProduct } from "./products";
+import { searchCatalog } from "./search";
+
+async function canConnectDb(): Promise<boolean> {
+  if (!process.env.DATABASE_URL) return false;
+  try {
+    await getDb().execute(sql`select 1`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const hasDb = await canConnectDb();
+
+describe.skipIf(!hasDb)(
+  "PostgreSQL multi-segment catalog search & CSV import",
+  () => {
+    const createdSegmentIds: string[] = [];
+    const createdOrgIds: string[] = [];
+    let vetSegmentId = "";
+    let officeSegmentId = "";
+    let rootVetCatId = "";
+    let childRestrictedCatId = "";
+    let officeCatId = "";
+    let rsSupplierId = "";
+    let brSupplierId = "";
+
+    beforeAll(async () => {
+      const db = getDb();
+      await migrate(db, { migrationsFolder: "drizzle" });
+
+      const suffix = Date.now().toString(36);
+
+      const [vetSeg] = await db
+        .insert(segments)
+        .values({
+          slug: `test-vet-${suffix}`,
+          name: `Saúde Animal Teste ${suffix}`,
+          isRegulated: true,
+        })
+        .returning({ id: segments.id });
+      vetSegmentId = vetSeg.id;
+      createdSegmentIds.push(vetSegmentId);
+
+      const [officeSeg] = await db
+        .insert(segments)
+        .values({
+          slug: `test-office-${suffix}`,
+          name: `Escritório Teste ${suffix}`,
+          isRegulated: false,
+        })
+        .returning({ id: segments.id });
+      officeSegmentId = officeSeg.id;
+      createdSegmentIds.push(officeSegmentId);
+
+      const rootVetCat = await createCategory(db, {
+        segmentId: vetSegmentId,
+        slug: `medicamentos-raiz-${suffix}`,
+        name: "Medicamentos Raiz",
+        restrictionLevel: "NONE",
+        requiredBuyerDocTypes: [],
+        attributeSchema: {
+          especie: {
+            label: "Espécie",
+            type: "select",
+            options: ["Cães", "Gatos"],
+          },
+        },
+      });
+      rootVetCatId = rootVetCat.id;
+
+      const childCat = await createCategory(db, {
+        segmentId: vetSegmentId,
+        parentId: rootVetCatId,
+        slug: `injetaveis-sub-${suffix}`,
+        name: "Injetáveis Subcategoria",
+        restrictionLevel: "RESTRICTED",
+        requiredBuyerDocTypes: ["CRMV"],
+        attributeSchema: {
+          especie: {
+            label: "Espécie",
+            type: "select",
+            options: ["Cães", "Gatos"],
+          },
+        },
+      });
+      childRestrictedCatId = childCat.id;
+
+      const officeCat = await createCategory(db, {
+        segmentId: officeSegmentId,
+        slug: `papelaria-test-${suffix}`,
+        name: "Papelaria Teste",
+        restrictionLevel: "NONE",
+        requiredBuyerDocTypes: [],
+        attributeSchema: {
+          gramatura: { label: "Gramatura", type: "number", unit: "g/m²" },
+        },
+      });
+      officeCatId = officeCat.id;
+
+      const [rsOrg] = await db
+        .insert(organizations)
+        .values({
+          legalName: `VetSul Test ${suffix}`,
+          tradeName: `VetSul Test ${suffix}`,
+          cnpj: `${Date.now()}`.slice(-14).padStart(14, "1"),
+          isSupplier: true,
+          isBuyer: false,
+          status: "ACTIVE",
+          state: "RS",
+          city: "Porto Alegre",
+        })
+        .returning({ id: organizations.id });
+      rsSupplierId = rsOrg.id;
+      createdOrgIds.push(rsSupplierId);
+
+      await db.insert(supplierCoverageAreas).values({
+        organizationId: rsSupplierId,
+        type: "STATE",
+        state: "RS",
+      });
+
+      const [brOrg] = await db
+        .insert(organizations)
+        .values({
+          legalName: `Nacional Test ${suffix}`,
+          tradeName: `Nacional Test ${suffix}`,
+          cnpj: `${Date.now() + 7}`.slice(-14).padStart(14, "2"),
+          isSupplier: true,
+          isBuyer: true,
+          status: "ACTIVE",
+          state: "SP",
+          city: "São Paulo",
+        })
+        .returning({ id: organizations.id });
+      brSupplierId = brOrg.id;
+      createdOrgIds.push(brSupplierId);
+
+      await db.insert(supplierCoverageAreas).values({
+        organizationId: brSupplierId,
+        type: "BRASIL",
+      });
+
+      const vetProd = await createProduct(db, {
+        categoryId: childRestrictedCatId,
+        name: `Vermífugo Injetável Canino ${suffix}`,
+        brand: "VetPharma",
+        gtinEan: "7899990001234",
+        baseUnit: "ML",
+        attributes: { especie: "Cães" },
+        restricted: false,
+        requiredBuyerDocTypes: ["MAPA"],
+        aliases: ["vermifugo cao teste"],
+      });
+
+      const paperProd = await createProduct(db, {
+        categoryId: officeCatId,
+        name: `Papel Sulfite A4 Teste ${suffix}`,
+        brand: "Office",
+        gtinEan: "7899990005678",
+        baseUnit: "UN",
+        attributes: { gramatura: 75 },
+        restricted: false,
+        requiredBuyerDocTypes: [],
+        aliases: ["sulfite teste"],
+      });
+
+      await createOffer(db, {
+        supplierOrganizationId: rsSupplierId,
+        productId: vetProd.id,
+        sku: `RS-VERM-${suffix}`,
+        priceMode: "ON_QUOTE",
+        packUnit: "FR",
+        packQuantity: 50,
+        minOrderQuantity: 1,
+        isActive: true,
+        tiers: [],
+      });
+
+      await createOffer(db, {
+        supplierOrganizationId: brSupplierId,
+        productId: paperProd.id,
+        sku: `BR-A4-${suffix}`,
+        priceMode: "PUBLIC_PRICE",
+        referencePriceCents: 2500,
+        packUnit: "RESMA",
+        packQuantity: 500,
+        minOrderQuantity: 1,
+        isActive: true,
+        tiers: [
+          { minQuantity: 1, maxQuantity: 9, unitPriceCents: 2500 },
+          { minQuantity: 10, maxQuantity: null, unitPriceCents: 2200 },
+        ],
+      });
+    });
+
+    afterAll(async () => {
+      const db = getDb();
+      if (createdOrgIds.length > 0) {
+        await db
+          .delete(supplierOffers)
+          .where(inArray(supplierOffers.supplierOrganizationId, createdOrgIds));
+        await db
+          .delete(organizations)
+          .where(inArray(organizations.id, createdOrgIds));
+      }
+      if (createdSegmentIds.length > 0) {
+        const catRows = await db
+          .select({ id: categories.id })
+          .from(categories)
+          .where(inArray(categories.segmentId, createdSegmentIds));
+        const catIds = catRows.map((c) => c.id);
+        if (catIds.length > 0) {
+          await db
+            .delete(canonicalProducts)
+            .where(inArray(canonicalProducts.categoryId, catIds));
+          // Delete children before parents
+          await db
+            .update(categories)
+            .set({ parentId: null })
+            .where(inArray(categories.id, catIds));
+          await db.delete(categories).where(inArray(categories.id, catIds));
+        }
+        await db
+          .delete(segments)
+          .where(inArray(segments.id, createdSegmentIds));
+      }
+      await closeDb();
+    });
+
+    it("finds products with unaccent full-text and pg_trgm typo tolerance", async () => {
+      const db = getDb();
+      // Without accent
+      const unaccentRes = await searchCatalog(db, { q: "vermifugo injetavel" });
+      expect(unaccentRes.items.some((p) => p.gtinEan === "7899990001234")).toBe(
+        true,
+      );
+
+      // With typo ("vermifgo" instead of "Vermífugo")
+      const typoRes = await searchCatalog(db, { q: "vermifgo" });
+      expect(typoRes.items.some((p) => p.gtinEan === "7899990001234")).toBe(
+        true,
+      );
+    });
+
+    it("filters by exact EAN/GTIN, category tree descendants, JSONB attributes, and restriction", async () => {
+      const db = getDb();
+
+      const byEan = await searchCatalog(db, { ean: "7899990001234" });
+      expect(byEan.items).toHaveLength(1);
+      expect(byEan.items[0].restriction.restricted).toBe(true);
+      expect(byEan.items[0].restriction.requiredDocs.sort()).toEqual([
+        "CRMV",
+        "MAPA",
+      ]);
+
+      // Filtering by parent category must include products in child category
+      const byParentCat = await searchCatalog(db, {
+        categoryId: rootVetCatId,
+        attributes: { especie: "Cães" },
+      });
+      expect(byParentCat.items).toHaveLength(1);
+      expect(byParentCat.items[0].gtinEan).toBe("7899990001234");
+
+      // Non-matching JSONB attribute returns 0
+      const byWrongAttr = await searchCatalog(db, {
+        categoryId: rootVetCatId,
+        attributes: { especie: "Gatos" },
+      });
+      expect(byWrongAttr.items).toHaveLength(0);
+    });
+
+    it("filters eligible suppliers by UF and CEP coverage", async () => {
+      const db = getDb();
+
+      // RS buyer (via CEP 90450-000) sees RS-only supplier for the vet product
+      const rsResult = await searchCatalog(db, {
+        ean: "7899990001234",
+        cep: "90450-000",
+      });
+      expect(rsResult.appliedLocation.state).toBe("RS");
+      expect(rsResult.items).toHaveLength(1);
+      expect(rsResult.items[0].eligibleSupplierCount).toBe(1);
+
+      // SP buyer does NOT see RS-only supplier
+      const spResult = await searchCatalog(db, {
+        ean: "7899990001234",
+        state: "SP",
+      });
+      expect(spResult.items).toHaveLength(0);
+
+      // SP buyer DOES see BRASIL supplier with normalized unit price (2500 / 500 = 5 cents/UN)
+      const spPaper = await searchCatalog(db, {
+        ean: "7899990005678",
+        state: "SP",
+      });
+      expect(spPaper.items).toHaveLength(1);
+      expect(spPaper.items[0].eligibleOffers[0].normalizedUnitPriceCents).toBe(
+        5,
+      );
+    });
+
+    it("imports valid CSV rows into Postgres and reports invalid rows cleanly", async () => {
+      const db = getDb();
+      const [officeCat] = await db
+        .select({ slug: categories.slug })
+        .from(categories)
+        .where(eq(categories.id, officeCatId));
+
+      const csv = [
+        "sku,product_name,brand,category_slug,gtin_ean,base_unit,pack_unit,pack_quantity,price_mode,reference_price,min_order_quantity,tiers",
+        `CSV-NEW-1,Caneta Gel Preta CSV,Escrita,${officeCat.slug},7899990009999,UN,CX,12,PUBLIC_PRICE,36.00,1,"1-4:36.00|5+:30.00"`,
+        `CSV-BAD-1,Produto Invalido,Marca,categoria-inexistente,,UN,UN,1,PUBLIC_PRICE,10.00,1,`,
+      ].join("\n");
+
+      const dry = await importOffersFromCsv(db, {
+        supplierOrganizationId: brSupplierId,
+        csv,
+        dryRun: true,
+      });
+      expect(dry.dryRun).toBe(true);
+      expect(dry.validRows).toBe(1);
+      expect(dry.errorRows).toBe(1);
+      expect(dry.importedRows).toBe(0);
+
+      const committed = await importOffersFromCsv(db, {
+        supplierOrganizationId: brSupplierId,
+        csv,
+        dryRun: false,
+      });
+      expect(committed.importedRows).toBe(1);
+      expect(committed.createdProducts).toBe(1);
+      expect(committed.upsertedOffers).toBe(1);
+      expect(committed.errorRows).toBe(1);
+
+      const found = await searchCatalog(db, { ean: "7899990009999" });
+      expect(found.items).toHaveLength(1);
+      expect(found.items[0].eligibleOffers[0].normalizedUnitPriceCents).toBe(
+        300,
+      );
+      expect(found.items[0].eligibleOffers[0].tiers).toHaveLength(2);
+    });
+  },
+);

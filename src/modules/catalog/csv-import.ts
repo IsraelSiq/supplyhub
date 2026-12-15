@@ -1,0 +1,851 @@
+import { and, eq, sql } from "drizzle-orm";
+import type { Database } from "@/db";
+import { organizations } from "@/db/schema/auth-orgs";
+import {
+  canonicalProducts,
+  categories,
+  segments,
+  supplierOfferPriceTiers,
+  supplierOffers,
+} from "@/db/schema/catalog";
+import { CatalogError } from "./errors";
+import { validatePriceTiers, type PriceTier } from "./price-tiers";
+import {
+  BASE_UNITS,
+  formatPackLabel,
+  normalizeUnitPriceCents,
+  type BaseUnit,
+} from "./units";
+
+export const CSV_TEMPLATE = [
+  "sku,product_name,brand,category_slug,gtin_ean,ncm,base_unit,pack_unit,pack_quantity,price_mode,reference_price,min_order_quantity,tiers,restricted",
+  'VS-LUVA-G,Luva de procedimento nitrílica G,SafeHand,uso-clinico,7891234567001,40151900,UN,CX,100,PUBLIC_PRICE,52.90,1,"1-9:52.90|10-49:48.90|50+:45.00",false',
+  "VS-SER-10,Seringa descartável 10 ml,MedPlus,uso-clinico,,90183119,UN,CX,100,ON_QUOTE,,2,,false",
+].join("\n");
+
+export type CsvParsedOfferRow = {
+  rowNumber: number;
+  sku: string | null;
+  productName: string;
+  brand: string | null;
+  segmentSlug: string | null;
+  categorySlug: string | null;
+  gtinEan: string | null;
+  ncm: string | null;
+  baseUnit: BaseUnit;
+  baseUnitProvided: boolean;
+  packUnit: string;
+  packQuantity: number;
+  priceMode: "PUBLIC_PRICE" | "ON_QUOTE";
+  referencePriceCents: number | null;
+  minOrderQuantity: number;
+  tiers: PriceTier[];
+  restricted: boolean;
+  packLabel: string;
+  normalizedUnitPriceCents: number | null;
+};
+
+export type CsvImportRowReport = {
+  rowNumber: number;
+  status: "valid" | "imported" | "error";
+  action: "create_product_and_offer" | "upsert_offer" | "none";
+  sku: string | null;
+  productName: string;
+  categorySlug: string | null;
+  priceMode: "PUBLIC_PRICE" | "ON_QUOTE" | null;
+  packLabel: string | null;
+  normalizedUnitPriceCents: number | null;
+  errors: string[];
+};
+
+export type CsvImportReport = {
+  dryRun: boolean;
+  delimiter: "," | ";";
+  totalRows: number;
+  validRows: number;
+  importedRows: number;
+  errorRows: number;
+  createdProducts: number;
+  upsertedOffers: number;
+  rows: CsvImportRowReport[];
+};
+
+const BASE_UNIT_SET = new Set<string>(BASE_UNITS);
+
+const HEADER_ALIASES: Record<string, string> = {
+  sku: "sku",
+  codigo: "sku",
+  product_name: "product_name",
+  nome: "product_name",
+  produto: "product_name",
+  name: "product_name",
+  brand: "brand",
+  marca: "brand",
+  segment_slug: "segment_slug",
+  segmento: "segment_slug",
+  segmento_slug: "segment_slug",
+  category_slug: "category_slug",
+  categoria: "category_slug",
+  categoria_slug: "category_slug",
+  gtin_ean: "gtin_ean",
+  ean: "gtin_ean",
+  gtin: "gtin_ean",
+  ncm: "ncm",
+  base_unit: "base_unit",
+  unidade_base: "base_unit",
+  pack_unit: "pack_unit",
+  embalagem: "pack_unit",
+  unidade_embalagem: "pack_unit",
+  pack_quantity: "pack_quantity",
+  qtd_embalagem: "pack_quantity",
+  fator_conversao: "pack_quantity",
+  price_mode: "price_mode",
+  modo_preco: "price_mode",
+  reference_price: "reference_price",
+  preco_referencia: "reference_price",
+  preco: "reference_price",
+  reference_price_cents: "reference_price_cents",
+  min_order_quantity: "min_order_quantity",
+  pedido_minimo_qtd: "min_order_quantity",
+  qtd_minima: "min_order_quantity",
+  tiers: "tiers",
+  faixas: "tiers",
+  faixas_preco: "tiers",
+  restricted: "restricted",
+  venda_restrita: "restricted",
+};
+
+function normalizeHeaderKey(raw: string): string {
+  const clean = raw
+    .replace(/^\uFEFF/, "")
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .trim()
+    .replace(/[\s-]+/g, "_");
+  return HEADER_ALIASES[clean] ?? clean;
+}
+
+export function detectCsvDelimiter(csvText: string): "," | ";" {
+  const firstLine = csvText.replace(/^\uFEFF/, "").split(/\r?\n/, 1)[0] ?? "";
+  let commas = 0;
+  let semicolons = 0;
+  let inQuotes = false;
+  for (let i = 0; i < firstLine.length; i++) {
+    const ch = firstLine[i];
+    if (ch === '"') {
+      inQuotes = !inQuotes;
+    } else if (!inQuotes) {
+      if (ch === ",") commas++;
+      if (ch === ";") semicolons++;
+    }
+  }
+  return semicolons > commas ? ";" : ",";
+}
+
+/**
+ * RFC 4180 CSV parser supporting quoted values, escaped quotes (""),
+ * UTF-8 BOM, CRLF/LF, and comma or semicolon delimiters.
+ */
+export function parseCsvMatrix(
+  csvText: string,
+  delimiter?: "," | ";",
+): {
+  delimiter: "," | ";";
+  rows: Array<{ rowNumber: number; cells: string[] }>;
+} {
+  const cleaned = csvText.replace(/^\uFEFF/, "");
+  const sep = delimiter ?? detectCsvDelimiter(cleaned);
+
+  const rows: Array<{ rowNumber: number; cells: string[] }> = [];
+  let currentCells: string[] = [];
+  let field = "";
+  let inQuotes = false;
+  let lineNumber = 1;
+  let rowStartLine = 1;
+
+  for (let i = 0; i < cleaned.length; i++) {
+    const ch = cleaned[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (cleaned[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        if (ch === "\n") lineNumber++;
+        field += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === sep) {
+      currentCells.push(field.trim());
+      field = "";
+    } else if (ch === "\r" || ch === "\n") {
+      if (ch === "\r" && cleaned[i + 1] === "\n") {
+        i++;
+      }
+      currentCells.push(field.trim());
+      if (currentCells.some((cell) => cell.length > 0)) {
+        rows.push({ rowNumber: rowStartLine, cells: currentCells });
+      }
+      currentCells = [];
+      field = "";
+      lineNumber++;
+      rowStartLine = lineNumber;
+    } else {
+      field += ch;
+    }
+  }
+
+  if (inQuotes) {
+    throw new CatalogError(
+      "MALFORMED_CSV",
+      "CSV malformado: aspas sem fechamento.",
+      400,
+    );
+  }
+
+  currentCells.push(field.trim());
+  if (currentCells.some((cell) => cell.length > 0)) {
+    rows.push({ rowNumber: rowStartLine, cells: currentCells });
+  }
+
+  return { delimiter: sep, rows };
+}
+
+function parseLocaleNumber(raw: string): number | null {
+  const trimmed = raw.trim().replace(/^R\$\s*/i, "");
+  if (!trimmed) return null;
+  // Support both "1.234,56" (PT-BR) and "1234.56" (US).
+  const normalized =
+    trimmed.includes(",") && trimmed.includes(".")
+      ? trimmed.replace(/\./g, "").replace(",", ".")
+      : trimmed.includes(",")
+        ? trimmed.replace(",", ".")
+        : trimmed;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function parseBrlToCents(raw: string): number | null {
+  const value = parseLocaleNumber(raw);
+  if (value === null || value < 0) return null;
+  return Math.round(value * 100);
+}
+
+/**
+ * Parses volume tiers formatted as "1-9:24.90|10-49:22.90|50+:20.90".
+ */
+export function parseTiersString(raw: string): {
+  tiers: PriceTier[];
+  errors: string[];
+} {
+  const trimmed = raw.trim();
+  if (!trimmed) return { tiers: [], errors: [] };
+
+  const segments = trimmed
+    .split("|")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const tiers: PriceTier[] = [];
+  const errors: string[] = [];
+
+  for (const seg of segments) {
+    const [rangePart, pricePart] = seg.split(":").map((p) => p?.trim() ?? "");
+    if (!rangePart || !pricePart) {
+      errors.push(
+        `Faixa inválida "${seg}". Use o formato "1-9:24.90|10-49:22.90|50+:20.90".`,
+      );
+      continue;
+    }
+
+    let minQuantity: number;
+    let maxQuantity: number | null;
+
+    if (rangePart.endsWith("+")) {
+      minQuantity = Number(rangePart.slice(0, -1));
+      maxQuantity = null;
+    } else if (rangePart.includes("-")) {
+      const [minStr, maxStr] = rangePart.split("-");
+      minQuantity = Number(minStr);
+      maxQuantity = Number(maxStr);
+    } else {
+      minQuantity = Number(rangePart);
+      maxQuantity = minQuantity;
+    }
+
+    const cents = parseBrlToCents(pricePart);
+    if (
+      !Number.isInteger(minQuantity) ||
+      minQuantity < 1 ||
+      (maxQuantity !== null &&
+        (!Number.isInteger(maxQuantity) || maxQuantity < minQuantity)) ||
+      cents === null
+    ) {
+      errors.push(`Faixa inválida "${seg}".`);
+      continue;
+    }
+
+    tiers.push({ minQuantity, maxQuantity, unitPriceCents: cents });
+  }
+
+  errors.push(...validatePriceTiers(tiers));
+  return { tiers, errors };
+}
+
+function parseBooleanFlag(raw: string): boolean {
+  const lower = raw.trim().toLowerCase();
+  return ["true", "1", "sim", "s", "yes", "y"].includes(lower);
+}
+
+export function validateCatalogCsv(csvText: string): {
+  delimiter: "," | ";";
+  parsedRows: Array<{
+    rowNumber: number;
+    data: CsvParsedOfferRow | null;
+    report: CsvImportRowReport;
+  }>;
+} {
+  const { delimiter, rows } = parseCsvMatrix(csvText);
+  if (rows.length < 2) {
+    throw new CatalogError(
+      "EMPTY_CSV",
+      "O CSV precisa conter um cabeçalho e ao menos uma linha de dados.",
+      400,
+    );
+  }
+
+  const headers = rows[0].cells.map(normalizeHeaderKey);
+  const dataRows = rows.slice(1);
+
+  const parsedRows = dataRows.map(({ rowNumber, cells }) => {
+    const record: Record<string, string> = {};
+    headers.forEach((header, idx) => {
+      if (header) {
+        record[header] = cells[idx] ?? "";
+      }
+    });
+
+    const errors: string[] = [];
+    if (cells.length > headers.length) {
+      errors.push(
+        `Linha possui mais colunas (${cells.length}) do que o cabeçalho (${headers.length}). Verifique vírgulas/ponto-e-vírgula ou aspas.`,
+      );
+    }
+
+    const sku = record.sku?.trim() || null;
+    const productName = record.product_name?.trim() || "";
+    const brand = record.brand?.trim() || null;
+    const segmentSlug = record.segment_slug?.trim().toLowerCase() || null;
+    const categorySlug = record.category_slug?.trim().toLowerCase() || null;
+    const gtinEanRaw = record.gtin_ean?.replace(/\D/g, "") || "";
+    const gtinEan = gtinEanRaw || null;
+    const ncmRaw = record.ncm?.replace(/\D/g, "") || "";
+    const ncm = ncmRaw || null;
+
+    if (sku && sku.length > 64) {
+      errors.push("sku deve ter no máximo 64 caracteres.");
+    }
+    if (productName.length > 240) {
+      errors.push("product_name deve ter no máximo 240 caracteres.");
+    }
+    if (brand && brand.length > 120) {
+      errors.push("brand deve ter no máximo 120 caracteres.");
+    }
+
+    if (!productName && !gtinEan) {
+      errors.push("Informe product_name ou gtin_ean.");
+    }
+    if (gtinEan && (gtinEan.length < 8 || gtinEan.length > 14)) {
+      errors.push("gtin_ean deve ter entre 8 e 14 dígitos.");
+    }
+    if (ncm && ncm.length !== 8) {
+      errors.push("ncm deve ter exatamente 8 dígitos.");
+    }
+
+    const baseUnitProvided = Boolean(record.base_unit?.trim());
+    const baseUnitRaw = (record.base_unit || "UN").trim().toUpperCase();
+    if (!BASE_UNIT_SET.has(baseUnitRaw)) {
+      errors.push(
+        `base_unit "${baseUnitRaw}" inválido. Use: ${BASE_UNITS.join(", ")}.`,
+      );
+    }
+    const baseUnit = (
+      BASE_UNIT_SET.has(baseUnitRaw) ? baseUnitRaw : "UN"
+    ) as BaseUnit;
+
+    const packUnit = (record.pack_unit || baseUnit).trim().toUpperCase();
+    if (packUnit.length > 32) {
+      errors.push("pack_unit deve ter no máximo 32 caracteres.");
+    }
+    const packQuantity = parseLocaleNumber(record.pack_quantity || "1");
+    if (packQuantity === null || packQuantity < 0.001) {
+      errors.push("pack_quantity deve ser um número >= 0,001.");
+    }
+
+    const minOrderRaw = record.min_order_quantity || "1";
+    const minOrderQuantity = Number(minOrderRaw);
+    if (!Number.isInteger(minOrderQuantity) || minOrderQuantity < 1) {
+      errors.push("min_order_quantity deve ser um inteiro >= 1.");
+    }
+
+    let referencePriceCents: number | null = null;
+    if (record.reference_price_cents) {
+      const cents = Number(record.reference_price_cents);
+      if (!Number.isInteger(cents) || cents < 0) {
+        errors.push("reference_price_cents deve ser um inteiro >= 0.");
+      } else {
+        referencePriceCents = cents;
+      }
+    } else if (record.reference_price) {
+      const cents = parseBrlToCents(record.reference_price);
+      if (cents === null) {
+        errors.push(`reference_price inválido ("${record.reference_price}").`);
+      } else {
+        referencePriceCents = cents;
+      }
+    }
+
+    const { tiers, errors: tierErrors } = parseTiersString(record.tiers || "");
+    errors.push(...tierErrors);
+
+    const priceModeRaw = record.price_mode?.trim().toUpperCase() || "";
+    let priceMode: "PUBLIC_PRICE" | "ON_QUOTE";
+    if (!priceModeRaw) {
+      priceMode =
+        referencePriceCents !== null || tiers.length > 0
+          ? "PUBLIC_PRICE"
+          : "ON_QUOTE";
+    } else if (priceModeRaw === "PUBLIC_PRICE" || priceModeRaw === "ON_QUOTE") {
+      priceMode = priceModeRaw;
+    } else {
+      errors.push(
+        `price_mode "${priceModeRaw}" inválido. Use PUBLIC_PRICE ou ON_QUOTE.`,
+      );
+      priceMode = "ON_QUOTE";
+    }
+
+    if (
+      priceMode === "PUBLIC_PRICE" &&
+      referencePriceCents === null &&
+      tiers.length === 0
+    ) {
+      errors.push(
+        "Ofertas PUBLIC_PRICE exigem reference_price ou faixas em tiers.",
+      );
+    }
+
+    const restricted = parseBooleanFlag(record.restricted || "");
+    const safePackQty = packQuantity && packQuantity > 0 ? packQuantity : 1;
+    const packLabel = formatPackLabel(packUnit, safePackQty, baseUnit);
+    const effectivePrice =
+      priceMode === "PUBLIC_PRICE"
+        ? (referencePriceCents ?? tiers[0]?.unitPriceCents ?? null)
+        : null;
+    const normalizedUnitPriceCents =
+      effectivePrice !== null
+        ? normalizeUnitPriceCents(effectivePrice, safePackQty)
+        : null;
+
+    if (errors.length > 0) {
+      return {
+        rowNumber,
+        data: null,
+        report: {
+          rowNumber,
+          status: "error" as const,
+          action: "none" as const,
+          sku,
+          productName: productName || gtinEan || "(sem nome)",
+          categorySlug,
+          priceMode,
+          packLabel,
+          normalizedUnitPriceCents,
+          errors,
+        },
+      };
+    }
+
+    const data: CsvParsedOfferRow = {
+      rowNumber,
+      sku,
+      productName,
+      brand,
+      segmentSlug,
+      categorySlug,
+      gtinEan,
+      ncm,
+      baseUnit,
+      baseUnitProvided,
+      packUnit,
+      packQuantity: safePackQty,
+      priceMode,
+      referencePriceCents:
+        priceMode === "ON_QUOTE" ? null : referencePriceCents,
+      minOrderQuantity,
+      tiers: priceMode === "ON_QUOTE" ? [] : tiers,
+      restricted,
+      packLabel,
+      normalizedUnitPriceCents,
+    };
+
+    return {
+      rowNumber,
+      data,
+      report: {
+        rowNumber,
+        status: "valid" as const,
+        action: "upsert_offer" as const,
+        sku,
+        productName: productName || gtinEan || "",
+        categorySlug,
+        priceMode,
+        packLabel,
+        normalizedUnitPriceCents,
+        errors: [],
+      },
+    };
+  });
+
+  return { delimiter, parsedRows };
+}
+
+export async function importOffersFromCsv(
+  db: Database,
+  params: {
+    supplierOrganizationId: string;
+    csv: string;
+    dryRun?: boolean;
+  },
+): Promise<CsvImportReport> {
+  const dryRun = params.dryRun ?? false;
+
+  const [supplier] = await db
+    .select({ id: organizations.id, isSupplier: organizations.isSupplier })
+    .from(organizations)
+    .where(eq(organizations.id, params.supplierOrganizationId))
+    .limit(1);
+
+  if (!supplier || !supplier.isSupplier) {
+    throw new CatalogError(
+      "SUPPLIER_NOT_FOUND",
+      "Organização fornecedora não encontrada.",
+      404,
+    );
+  }
+
+  const { delimiter, parsedRows } = validateCatalogCsv(params.csv);
+
+  // Load categories by slug + segment slug to avoid ambiguity across segments.
+  const allCategories = await db
+    .select({
+      id: categories.id,
+      slug: categories.slug,
+      segmentSlug: segments.slug,
+    })
+    .from(categories)
+    .innerJoin(segments, eq(categories.segmentId, segments.id));
+
+  const categoriesBySlug = new Map<
+    string,
+    Array<{ id: string; segmentSlug: string }>
+  >();
+  for (const cat of allCategories) {
+    const key = cat.slug.toLowerCase();
+    const list = categoriesBySlug.get(key) ?? [];
+    list.push({ id: cat.id, segmentSlug: cat.segmentSlug.toLowerCase() });
+    categoriesBySlug.set(key, list);
+  }
+
+  // Load existing products for matching by GTIN/EAN or normalized name + category.
+  const existingProducts = await db
+    .select({
+      id: canonicalProducts.id,
+      name: canonicalProducts.name,
+      brand: canonicalProducts.brand,
+      categoryId: canonicalProducts.categoryId,
+      gtinEan: canonicalProducts.gtinEan,
+      baseUnit: canonicalProducts.baseUnit,
+    })
+    .from(canonicalProducts);
+
+  type IndexedProduct = {
+    id: string;
+    brand: string | null;
+    gtinEan: string | null;
+    baseUnit: BaseUnit;
+  };
+  const productByEan = new Map<string, IndexedProduct>();
+  const productByCategoryAndName = new Map<string, IndexedProduct[]>();
+  const normalizeName = (name: string) =>
+    name
+      .normalize("NFD")
+      .replace(/\p{Diacritic}/gu, "")
+      .toLowerCase()
+      .trim();
+
+  const indexProduct = (
+    categoryId: string,
+    name: string,
+    product: IndexedProduct,
+  ) => {
+    if (product.gtinEan) productByEan.set(product.gtinEan, product);
+    const key = `${categoryId}::${normalizeName(name)}`;
+    const list = productByCategoryAndName.get(key) ?? [];
+    list.push(product);
+    productByCategoryAndName.set(key, list);
+  };
+
+  for (const prod of existingProducts) {
+    indexProduct(prod.categoryId, prod.name, {
+      id: prod.id,
+      brand: prod.brand,
+      gtinEan: prod.gtinEan,
+      baseUnit: prod.baseUnit,
+    });
+  }
+
+  const finalReports: CsvImportRowReport[] = [];
+  let createdProducts = 0;
+  let upsertedOffers = 0;
+  let validRows = 0;
+  let importedRows = 0;
+  let errorRows = 0;
+
+  for (const item of parsedRows) {
+    if (!item.data) {
+      errorRows++;
+      finalReports.push(item.report);
+      continue;
+    }
+
+    const row = item.data;
+    const rowErrors: string[] = [];
+
+    let matchedProduct: IndexedProduct | undefined = row.gtinEan
+      ? productByEan.get(row.gtinEan)
+      : undefined;
+
+    let categoryId: string | undefined;
+    let ambiguousCategoryError: string | null = null;
+    if (row.categorySlug) {
+      const candidates = categoriesBySlug.get(row.categorySlug) ?? [];
+      if (row.segmentSlug) {
+        categoryId = candidates.find(
+          (c) => c.segmentSlug === row.segmentSlug,
+        )?.id;
+      } else if (candidates.length === 1) {
+        categoryId = candidates[0].id;
+      } else if (candidates.length > 1) {
+        const segList = candidates.map((c) => c.segmentSlug).join(", ");
+        ambiguousCategoryError = `Categoria "${row.categorySlug}" existe em múltiplos segmentos (${segList}); informe a coluna segment_slug.`;
+      }
+    }
+
+    if (!matchedProduct && categoryId && row.productName) {
+      const candidates = (
+        productByCategoryAndName.get(
+          `${categoryId}::${normalizeName(row.productName)}`,
+        ) ?? []
+      ).filter(
+        (candidate) =>
+          (!row.gtinEan ||
+            !candidate.gtinEan ||
+            candidate.gtinEan === row.gtinEan) &&
+          (!row.brand ||
+            !candidate.brand ||
+            normalizeName(candidate.brand) === normalizeName(row.brand)),
+      );
+      matchedProduct =
+        (row.baseUnitProvided
+          ? candidates.find((candidate) => candidate.baseUnit === row.baseUnit)
+          : undefined) ?? candidates[0];
+    }
+
+    if (
+      matchedProduct &&
+      row.baseUnitProvided &&
+      row.baseUnit !== matchedProduct.baseUnit
+    ) {
+      rowErrors.push(
+        `base_unit "${row.baseUnit}" diverge da unidade base do produto existente ("${matchedProduct.baseUnit}").`,
+      );
+    }
+
+    if (!matchedProduct) {
+      if (ambiguousCategoryError) {
+        rowErrors.push(ambiguousCategoryError);
+      }
+      if (!row.productName) {
+        rowErrors.push(
+          "Produto não encontrado pelo GTIN/EAN; informe product_name para cadastrar.",
+        );
+      }
+      if (!row.categorySlug) {
+        rowErrors.push(
+          "category_slug é obrigatório para cadastrar um novo produto canônico.",
+        );
+      } else if (!categoryId && !ambiguousCategoryError) {
+        rowErrors.push(
+          `Categoria "${row.categorySlug}" não encontrada no catálogo.`,
+        );
+      }
+    }
+
+    if (rowErrors.length > 0) {
+      errorRows++;
+      finalReports.push({
+        ...item.report,
+        status: "error",
+        action: "none",
+        errors: rowErrors,
+      });
+      continue;
+    }
+
+    const action: CsvImportRowReport["action"] = matchedProduct
+      ? "upsert_offer"
+      : "create_product_and_offer";
+    validRows++;
+
+    if (dryRun) {
+      if (!matchedProduct && categoryId) {
+        indexProduct(categoryId, row.productName, {
+          id: `dry-run-${row.rowNumber}`,
+          brand: row.brand,
+          gtinEan: row.gtinEan,
+          baseUnit: row.baseUnit,
+        });
+      }
+      finalReports.push({
+        ...item.report,
+        status: "valid",
+        action,
+      });
+      continue;
+    }
+
+    try {
+      const txResult = await db.transaction(async (tx) => {
+        let productId = matchedProduct?.id;
+        let createdProduct: IndexedProduct | null = null;
+
+        if (!productId) {
+          const [inserted] = await tx
+            .insert(canonicalProducts)
+            .values({
+              categoryId: categoryId!,
+              name: row.productName,
+              brand: row.brand,
+              gtinEan: row.gtinEan,
+              ncm: row.ncm,
+              baseUnit: row.baseUnit,
+              restricted: row.restricted,
+              requiredBuyerDocTypes: [],
+              attributes: {},
+            })
+            .returning({ id: canonicalProducts.id });
+          productId = inserted.id;
+          createdProduct = {
+            id: inserted.id,
+            brand: row.brand,
+            gtinEan: row.gtinEan,
+            baseUnit: row.baseUnit,
+          };
+        }
+
+        const [upsertedOffer] = await tx
+          .insert(supplierOffers)
+          .values({
+            supplierOrganizationId: params.supplierOrganizationId,
+            productId,
+            sku: row.sku,
+            priceMode: row.priceMode,
+            referencePriceCents: row.referencePriceCents,
+            packUnit: row.packUnit,
+            packQuantity: String(row.packQuantity),
+            minOrderQuantity: row.minOrderQuantity,
+            isActive: true,
+          })
+          .onConflictDoUpdate({
+            target: [
+              supplierOffers.supplierOrganizationId,
+              supplierOffers.productId,
+              supplierOffers.packUnit,
+              supplierOffers.packQuantity,
+            ],
+            set: {
+              sku: row.sku,
+              priceMode: row.priceMode,
+              referencePriceCents: row.referencePriceCents,
+              minOrderQuantity: row.minOrderQuantity,
+              isActive: true,
+              updatedAt: sql`now()`,
+            },
+          })
+          .returning({ id: supplierOffers.id });
+
+        if (row.priceMode === "PUBLIC_PRICE" && row.tiers.length > 0) {
+          await tx
+            .delete(supplierOfferPriceTiers)
+            .where(eq(supplierOfferPriceTiers.offerId, upsertedOffer.id));
+          await tx.insert(supplierOfferPriceTiers).values(
+            row.tiers.map((tier) => ({
+              offerId: upsertedOffer.id,
+              minQuantity: tier.minQuantity,
+              maxQuantity: tier.maxQuantity,
+              unitPriceCents: tier.unitPriceCents,
+            })),
+          );
+        } else if (row.priceMode === "ON_QUOTE") {
+          await tx
+            .delete(supplierOfferPriceTiers)
+            .where(and(eq(supplierOfferPriceTiers.offerId, upsertedOffer.id)));
+        }
+
+        return { createdProduct };
+      });
+
+      if (txResult.createdProduct) {
+        createdProducts++;
+        indexProduct(categoryId!, row.productName, txResult.createdProduct);
+      }
+      upsertedOffers++;
+      importedRows++;
+      finalReports.push({
+        ...item.report,
+        status: "imported",
+        action,
+      });
+    } catch {
+      errorRows++;
+      validRows--;
+      finalReports.push({
+        ...item.report,
+        status: "error",
+        action: "none",
+        errors: [
+          "Não foi possível gravar esta linha no banco de dados. Verifique os dados informados.",
+        ],
+      });
+    }
+  }
+
+  return {
+    dryRun,
+    delimiter,
+    totalRows: parsedRows.length,
+    validRows,
+    importedRows,
+    errorRows,
+    createdProducts,
+    upsertedOffers,
+    rows: finalReports,
+  };
+}

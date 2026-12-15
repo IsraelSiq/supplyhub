@@ -15,6 +15,13 @@
       "when": 1797317237128,
       "tag": "0001_auth_orgs_storage",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797318829661,
+      "tag": "0002_catalog_search_indexes",
+      "breakpoints": true
     }
   ]
 }
