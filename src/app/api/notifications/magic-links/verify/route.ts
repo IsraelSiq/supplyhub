@@ -27,7 +27,8 @@ export async function POST(request: Request) {
     const ip =
       process.env.VERCEL === "1"
         ? request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim()
-        : undefined;
+        : request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+          request.headers.get("x-real-ip")?.trim();
     const service = new MagicTokenService(
       createDrizzleMagicTokenStore(getDb()),
     );

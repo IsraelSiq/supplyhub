@@ -66,9 +66,8 @@ function setup() {
         (entry) =>
           entry.ip === ip &&
           entry.createdAt! > since &&
-          ["magic_token.verified", "magic_token.rejected"].includes(
-            entry.action,
-          ),
+          (entry.action === "magic_token.rejected" ||
+            (ip !== null && entry.action === "magic_token.verified")),
       ).length;
     },
     async audit(entry) {
@@ -212,5 +211,32 @@ describe("MagicTokenService", () => {
     );
     advance(60_000);
     await expect(service.verifyToken("wrong", ip)).resolves.toEqual(invalid);
+  });
+
+  it("limits anonymous rejections without blocking active invites or auditing 429s", async () => {
+    const { service, entries, invite } = setup();
+    const { token } = await service.issueToken(inviteId);
+    const invalid = { ok: false, reason: "invalid" };
+    await expect(service.verifyToken(token)).resolves.toMatchObject({
+      ok: true,
+    });
+    await expect(service.verifyToken("wrong")).resolves.toEqual(invalid);
+    await expect(service.verifyToken("wrong")).resolves.toEqual(invalid);
+    const beforeLimit = [...entries];
+    await expect(service.verifyToken("wrong")).resolves.toEqual({
+      ok: false,
+      reason: "rate_limited",
+    });
+    expect(entries).toEqual(beforeLimit);
+    await expect(service.verifyToken(token)).resolves.toMatchObject({
+      ok: true,
+    });
+    expect(entries.at(-1)?.action).toBe("magic_token.verified");
+    invite.revokedAt = initialTime;
+    await expect(service.verifyToken(token)).resolves.toEqual({
+      ok: false,
+      reason: "rate_limited",
+    });
+    expect(entries).toHaveLength(beforeLimit.length + 1);
   });
 });

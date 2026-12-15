@@ -80,6 +80,28 @@ describe("notification routes", () => {
     });
   });
 
+  it.each([
+    [
+      { "x-forwarded-for": "192.0.2.5, 192.0.2.6", "x-real-ip": "192.0.2.7" },
+      "192.0.2.5",
+    ],
+    [{ "x-real-ip": "192.0.2.7" }, "192.0.2.7"],
+    [{}, undefined],
+  ] as const)(
+    "extracts the non-Vercel client IP from %j",
+    async (headers, ip) => {
+      vi.stubEnv("DATABASE_URL", "test");
+      vi.stubEnv("VERCEL", undefined);
+      const verification = vi
+        .spyOn(MagicTokenService.prototype, "verifyToken")
+        .mockResolvedValue({ ok: false, reason: "invalid" });
+      expect(
+        (await verify(post({ token: "sample" }, { ...headers }))).status,
+      ).toBe(401);
+      expect(verification).toHaveBeenCalledExactlyOnceWith("sample", ip);
+    },
+  );
+
   it("renders WhatsApp without a phone and rejects invalid payload, phone, and URL schemes", async () => {
     const event = eventExamples[0];
     const response = await whatsappLink(post({ event }));

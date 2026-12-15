@@ -142,7 +142,9 @@ export function createDrizzleMagicTokenStore(
               .where(
                 and(
                   eq(auditLogs.entityType, entityType),
-                  inArray(auditLogs.action, [verified, rejected]),
+                  ip
+                    ? inArray(auditLogs.action, [verified, rejected])
+                    : eq(auditLogs.action, rejected),
                   ip ? eq(auditLogs.ip, ip) : isNull(auditLogs.ip),
                   gt(auditLogs.createdAt, since),
                 ),
@@ -288,7 +290,7 @@ export class MagicTokenService {
     const ip =
       callerIp && !callerIp.includes("%") && isIP(callerIp) ? callerIp : null;
     return this.store.transaction(async (tx) => {
-      if (!(await this.limiter.allows(tx, ip, this.clock()))) {
+      if (ip !== null && !(await this.limiter.allows(tx, ip, this.clock()))) {
         return { ok: false, reason: "rate_limited" };
       }
       const invite = tokenPattern.test(token)
@@ -308,6 +310,9 @@ export class MagicTokenService {
         createdAt: now,
       };
       if (!invite || reason) {
+        if (ip === null && !(await this.limiter.allows(tx, ip, now))) {
+          return { ok: false, reason: "rate_limited" };
+        }
         await tx.audit({
           ...context,
           action: rejected,
