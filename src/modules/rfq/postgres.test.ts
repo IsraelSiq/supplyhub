@@ -139,6 +139,12 @@ describe.skipIf(!url)("fluxo de cotação em PostgreSQL", () => {
         type: "STATE",
         state: "RJ",
       },
+      {
+        organizationId: outside.organizationId,
+        type: "CITY",
+        state: "SP",
+        city: "Campinas",
+      },
       { organizationId: buyer.organizationId, type: "BRASIL" },
     ]);
   }, 30_000);
@@ -163,6 +169,19 @@ describe.skipIf(!url)("fluxo de cotação em PostgreSQL", () => {
       [first.organizationId, 1],
       [second.organizationId, 0],
     ]);
+    expect(
+      (
+        await previewSuppliers(buyer, {
+          ...input,
+          cep: "13010000",
+          city: "Campinas",
+        })
+      ).suppliers,
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: outside.organizationId }),
+      ]),
+    );
     expect(
       (
         await previewSuppliers(buyer, { ...input, cep: "20000000" })

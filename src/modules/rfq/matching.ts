@@ -62,6 +62,7 @@ export async function matchSuppliers(
   const items = await resolveBasket(tx, basket);
   const location = resolveBuyerLocation(basket);
   const coverage = buildCoverageAreaMatchSql(location);
+  const cityCoverage = location.city ? sql`true` : sql`sca.type <> 'CITY'`;
   const supplier = organizations;
   const product = canonicalProducts;
   const clauses = items.map((item) =>
@@ -100,7 +101,7 @@ export async function matchSuppliers(
         eq(supplier.isSupplier, true),
         ne(supplier.status, "SUSPENDED"),
         or(...clauses),
-        sql`exists (select 1 from ${supplierCoverageAreas} sca where sca.organization_id = ${supplier.id} and ${coverage ?? sql`false`})`,
+        sql`exists (select 1 from ${supplierCoverageAreas} sca where sca.organization_id = ${supplier.id} and ${cityCoverage} and ${coverage ?? sql`false`})`,
       ),
     )
     .orderBy(desc(score(exact)), desc(score(clauses)), asc(supplier.id));
