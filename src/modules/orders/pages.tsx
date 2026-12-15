@@ -140,8 +140,11 @@ export async function OrdersPage({ side, id }: { side: Side; id?: string }) {
                           <tr key={item.id} className="border-t">
                             <td className="p-2">{item.descriptionSnapshot}</td>
                             <td className="p-2">
-                              {Number(item.quantity)} × {item.packUnit} (fator{" "}
-                              {Number(item.packQuantity)})
+                              {Number(item.quantity)} × {item.packUnit} (
+                              {item.baseUnit
+                                ? `${Number(item.packQuantity)} ${item.baseUnit} por embalagem`
+                                : `fator ${Number(item.packQuantity)}`}
+                              )
                             </td>
                             <td className="p-2">
                               {money(item.unitPriceCents)}

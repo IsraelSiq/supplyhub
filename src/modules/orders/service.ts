@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
 import { getDb } from "@/db";
 import {
   organizations,
@@ -10,6 +12,7 @@ import {
 } from "@/db/schema";
 import { AuthError } from "@/modules/auth-orgs/errors";
 import type { TenantIdentity, Transaction } from "@/modules/auth-orgs/session";
+import { BASE_UNITS } from "@/modules/catalog/units";
 import {
   createDrizzleMagicTokenStore,
   MagicTokenService,
@@ -22,6 +25,9 @@ import { appLink, enqueueEmail } from "@/modules/rfq/notifications";
 
 type Mode = "single" | "split";
 type Side = "buyer" | "supplier";
+const snapshotUnits = z.array(
+  z.object({ orderItemId: z.uuid(), unit: z.enum(BASE_UNITS) }),
+);
 
 async function buyerComparison(
   tx: Transaction,
@@ -111,6 +117,10 @@ export async function checkout(
     const orders = [];
     for (const award of plan.awards) {
       const offer = offers.find((row) => row.id === award.quoteId)!;
+      const awardedLines = award.lines.map((line) => ({
+        ...line,
+        orderItemId: randomUUID(),
+      }));
       const [order] = await tx
         .insert(purchaseOrders)
         .values({
@@ -150,9 +160,10 @@ export async function checkout(
               }),
             ),
             notes: offer.notes,
-            demand: award.lines.map((line) => {
+            demand: awardedLines.map((line) => {
               const item = items.find((row) => row.id === line.rfqItemId)!;
               return {
+                orderItemId: line.orderItemId,
                 productId: item.productId,
                 description: item.description,
                 quantity: Number(item.quantity),
@@ -166,12 +177,13 @@ export async function checkout(
         })
         .returning({ id: purchaseOrders.id });
       await tx.insert(purchaseOrderItems).values(
-        award.lines.map((line) => {
+        awardedLines.map((line) => {
           const item = items.find((row) => row.id === line.rfqItemId)!;
           const quoteLine = offer.lines.find(
             (row) => row.id === line.quoteItemId,
           )!;
           return {
+            id: line.orderItemId,
             purchaseOrderId: order.id,
             rfqItemId: item.id,
             quoteItemId: quoteLine.id,
@@ -247,31 +259,39 @@ export async function readOrders(
         ),
       )
       .orderBy(asc(purchaseOrderItems.descriptionSnapshot));
-    return orders.map(({ rfqId, quoteId, ...order }) => ({
-      ...order,
-      ...(side === "buyer" ? { rfqId, quoteId } : {}),
-      items: lines
-        .filter((item) => item.purchaseOrderId === order.id)
-        .map(
-          ({
-            id,
-            descriptionSnapshot,
-            quantity,
-            packUnit,
-            packQuantity,
-            unitPriceCents,
-            totalCents,
-          }) => ({
-            id,
-            descriptionSnapshot,
-            quantity,
-            packUnit,
-            packQuantity,
-            unitPriceCents,
-            totalCents,
-          }),
-        ),
-    }));
+    return orders.map(({ rfqId, quoteId, ...order }) => {
+      const units =
+        snapshotUnits.safeParse(order.termsSnapshot.demand).data ?? [];
+      const unitById = new Map(
+        units.map(({ orderItemId, unit }) => [orderItemId, unit]),
+      );
+      return {
+        ...order,
+        ...(side === "buyer" ? { rfqId, quoteId } : {}),
+        items: lines
+          .filter((item) => item.purchaseOrderId === order.id)
+          .map(
+            ({
+              id,
+              descriptionSnapshot,
+              quantity,
+              packUnit,
+              packQuantity,
+              unitPriceCents,
+              totalCents,
+            }) => ({
+              id,
+              descriptionSnapshot,
+              quantity,
+              packUnit,
+              packQuantity,
+              baseUnit: unitById.get(id) ?? null,
+              unitPriceCents,
+              totalCents,
+            }),
+          ),
+      };
+    });
   });
 }
 

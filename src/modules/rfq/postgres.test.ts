@@ -212,7 +212,7 @@ describe.skipIf(!url)("fluxo de cotação em PostgreSQL", () => {
       mode: "TARGETED",
       items: [
         { productId, quantity: 11 },
-        { description: "Item livre", quantity: 1 },
+        { description: "Item livre", quantity: 1, unit: "G" },
       ],
       supplierIds: [first.organizationId, second.organizationId],
     });
@@ -363,6 +363,10 @@ describe.skipIf(!url)("fluxo de cotação em PostgreSQL", () => {
     expect(await readOrders(buyer, "buyer")).toHaveLength(2);
     const [own] = await readOrders(first, "supplier");
     const [other] = await readOrders(second, "supplier");
+    expect(other.items[0]).toMatchObject({
+      packQuantity: "1.000",
+      baseUnit: "G",
+    });
     expect(own.termsSnapshot).toMatchObject({
       minOrderCents: 2000,
       paymentTerms: expect.arrayContaining([
