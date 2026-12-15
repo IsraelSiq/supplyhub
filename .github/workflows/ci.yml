@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: supplyhub
+          POSTGRES_PASSWORD: supplyhub
+          POSTGRES_DB: supplyhub
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U supplyhub"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://supplyhub:supplyhub@localhost:5432/supplyhub
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm test
+      - name: Check migrations match the schema
+        run: |
+          npx drizzle-kit generate --name ci-check
+          test -z "$(git status --porcelain -- drizzle)" || (git status -- drizzle && echo "Schema changed without a migration: run npm run db:generate" && exit 1)
+      - run: npm run db:migrate
+      - run: npm run db:seed
+      - run: npm run build
