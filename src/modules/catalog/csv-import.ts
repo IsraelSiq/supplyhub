@@ -810,7 +810,6 @@ export async function importOffersFromCsv(
               priceMode: row.priceMode,
               referencePriceCents: row.referencePriceCents,
               minOrderQuantity: row.minOrderQuantity,
-              isActive: true,
               updatedAt: sql`now()`,
             },
           })

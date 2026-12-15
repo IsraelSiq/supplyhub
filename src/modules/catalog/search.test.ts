@@ -453,6 +453,42 @@ describe.skipIf(!hasDb)(
       expect(found.items[0].eligibleOffers[0].tiers).toEqual([]);
     });
 
+    it("creates active offers but does not reactivate an inactive offer during CSV import", async () => {
+      const db = getDb();
+      const ean = "7899990005678";
+      const header =
+        "sku,gtin_ean,pack_unit,pack_quantity,price_mode,reference_price";
+      const initial = await importOffersFromCsv(db, {
+        supplierOrganizationId: brSupplierId,
+        csv: `${header}\nCSV-A4,${ean},CX,100,PUBLIC_PRICE,25`,
+      });
+      expect(initial.importedRows).toBe(1);
+      const [offer] = await db
+        .select()
+        .from(supplierOffers)
+        .where(eq(supplierOffers.sku, "CSV-A4"));
+      expect(offer.isActive).toBe(true);
+
+      await db
+        .update(supplierOffers)
+        .set({ isActive: false })
+        .where(eq(supplierOffers.id, offer.id));
+      const updated = await importOffersFromCsv(db, {
+        supplierOrganizationId: brSupplierId,
+        csv: `${header}\nCSV-A4-UPDATED,${ean},CX,100,PUBLIC_PRICE,28`,
+      });
+      expect(updated.importedRows).toBe(1);
+      const [stored] = await db
+        .select()
+        .from(supplierOffers)
+        .where(eq(supplierOffers.id, offer.id));
+      expect(stored).toMatchObject({
+        sku: "CSV-A4-UPDATED",
+        referencePriceCents: 2800,
+        isActive: false,
+      });
+    });
+
     it("reports overflowing reference and tier prices as row errors during dry run", async () => {
       const report = await importOffersFromCsv(getDb(), {
         supplierOrganizationId: brSupplierId,
