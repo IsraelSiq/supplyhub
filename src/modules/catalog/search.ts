@@ -113,6 +113,57 @@ export type CatalogSearchResult = {
   };
 };
 
+export function productTextSearch(q: string) {
+  const qDigits = q.replace(/\D/g, "");
+  const tsvExpr = sql`to_tsvector('portuguese', immutable_unaccent(coalesce(${canonicalProducts.name}, '') || ' ' || coalesce(${canonicalProducts.brand}, '') || ' ' || coalesce(${canonicalProducts.description}, '') || ' ' || coalesce(${categories.name}, '')))`;
+  const tsqExpr = sql`plainto_tsquery('portuguese', immutable_unaccent(${q}))`;
+  const nameNorm = sql`immutable_unaccent(lower(${canonicalProducts.name}))`;
+  const brandNorm = sql`immutable_unaccent(lower(coalesce(${canonicalProducts.brand}, '')))`;
+  const qNorm = sql`immutable_unaccent(lower(${q}))`;
+  const escapedQuery = q.replace(/[\\%_]/g, (char) => `\\${char}`);
+  const qLike = sql`immutable_unaccent(lower(${escapedQuery}))`;
+
+  const aliasMatchSql = sql`
+    EXISTS (
+      SELECT 1
+      FROM product_aliases pa
+      WHERE pa.product_id = ${canonicalProducts.id}
+        AND (
+          immutable_unaccent(lower(pa.alias)) LIKE '%' || ${qLike} || '%'
+          OR word_similarity(${qNorm}, immutable_unaccent(lower(pa.alias))) >= 0.4
+        )
+    )
+  `;
+
+  const exactEanMatchSql =
+    qDigits.length >= 6 ? eq(canonicalProducts.gtinEan, qDigits) : sql`false`;
+  const eanPrefixMatchSql =
+    qDigits.length >= 6
+      ? sql`${canonicalProducts.gtinEan} LIKE ${`${qDigits}%`}`
+      : sql`false`;
+
+  const match = sql`
+    (
+      ${tsvExpr} @@ ${tsqExpr}
+      OR ${nameNorm} LIKE '%' || ${qLike} || '%'
+      OR ${brandNorm} LIKE '%' || ${qLike} || '%'
+      OR word_similarity(${qNorm}, ${nameNorm}) >= 0.35
+      OR similarity(${qNorm}, ${nameNorm}) >= 0.25
+      OR word_similarity(${qNorm}, ${brandNorm}) >= 0.5
+      OR ${aliasMatchSql}
+      OR ${eanPrefixMatchSql}
+    )
+  `;
+
+  const relevance = sql<number>`(
+    CASE WHEN ${exactEanMatchSql} THEN 20 WHEN ${eanPrefixMatchSql} THEN 10 ELSE 0 END
+    + (ts_rank(${tsvExpr}, ${tsqExpr}) * 3)
+    + (GREATEST(word_similarity(${qNorm}, ${nameNorm}), similarity(${qNorm}, ${nameNorm})) * 2)
+    + CASE WHEN ${aliasMatchSql} THEN 1.5 ELSE 0 END
+  )::double precision`;
+  return { match, relevance };
+}
+
 export async function searchCatalog(
   db: Database,
   params: CatalogSearchParams = {},
@@ -217,53 +268,9 @@ export async function searchCatalog(
     }
   }
 
-  let relevanceExpr: SQL<number> = sql<number>`0`;
-
-  if (q) {
-    const qDigits = q.replace(/\D/g, "");
-    const tsvExpr = sql`to_tsvector('portuguese', immutable_unaccent(coalesce(${canonicalProducts.name}, '') || ' ' || coalesce(${canonicalProducts.brand}, '') || ' ' || coalesce(${canonicalProducts.description}, '') || ' ' || coalesce(${categories.name}, '')))`;
-    const tsqExpr = sql`plainto_tsquery('portuguese', immutable_unaccent(${q}))`;
-    const nameNorm = sql`immutable_unaccent(lower(${canonicalProducts.name}))`;
-    const brandNorm = sql`immutable_unaccent(lower(coalesce(${canonicalProducts.brand}, '')))`;
-    const qNorm = sql`immutable_unaccent(lower(${q}))`;
-
-    const aliasMatchSql = sql`
-      EXISTS (
-        SELECT 1
-        FROM product_aliases pa
-        WHERE pa.product_id = ${canonicalProducts.id}
-          AND (
-            immutable_unaccent(lower(pa.alias)) LIKE '%' || ${qNorm} || '%'
-            OR word_similarity(${qNorm}, immutable_unaccent(lower(pa.alias))) >= 0.4
-          )
-      )
-    `;
-
-    const eanMatchSql =
-      qDigits.length >= 6
-        ? sql`(${canonicalProducts.gtinEan} = ${qDigits} OR ${canonicalProducts.gtinEan} LIKE ${`${qDigits}%`})`
-        : sql`false`;
-
-    conditions.push(sql`
-      (
-        ${tsvExpr} @@ ${tsqExpr}
-        OR ${nameNorm} LIKE '%' || ${qNorm} || '%'
-        OR ${brandNorm} LIKE '%' || ${qNorm} || '%'
-        OR word_similarity(${qNorm}, ${nameNorm}) >= 0.35
-        OR similarity(${qNorm}, ${nameNorm}) >= 0.25
-        OR word_similarity(${qNorm}, ${brandNorm}) >= 0.5
-        OR ${aliasMatchSql}
-        OR ${eanMatchSql}
-      )
-    `);
-
-    relevanceExpr = sql<number>`(
-      CASE WHEN ${eanMatchSql} THEN 10 ELSE 0 END
-      + (ts_rank(${tsvExpr}, ${tsqExpr}) * 3)
-      + (GREATEST(word_similarity(${qNorm}, ${nameNorm}), similarity(${qNorm}, ${nameNorm})) * 2)
-      + CASE WHEN ${aliasMatchSql} THEN 1.5 ELSE 0 END
-    )::double precision`;
-  }
+  const textSearch = q ? productTextSearch(q) : undefined;
+  if (textSearch) conditions.push(textSearch.match);
+  const relevanceExpr = textSearch?.relevance ?? sql<number>`0`;
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 

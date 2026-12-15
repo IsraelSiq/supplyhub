@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ilike, inArray, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   canonicalProducts,
@@ -13,6 +13,7 @@ import {
   buildCoverageAreaMatchSql,
   resolveBuyerLocation,
 } from "@/modules/catalog/coverage";
+import { productTextSearch } from "@/modules/catalog/search";
 import { companyName, workflowActor } from "./access";
 import type { BasketInput } from "./input";
 
@@ -146,7 +147,7 @@ export async function previewSuppliers(
 }
 
 export function searchBasketProducts(query: string) {
-  const term = `%${query.replace(/[\\%_]/g, "\\$&")}%`;
+  const { match, relevance } = productTextSearch(query);
   return getDb()
     .select({
       id: canonicalProducts.id,
@@ -156,12 +157,11 @@ export function searchBasketProducts(query: string) {
     })
     .from(canonicalProducts)
     .innerJoin(categories, eq(categories.id, canonicalProducts.categoryId))
-    .where(
-      or(
-        ilike(canonicalProducts.name, term),
-        eq(canonicalProducts.gtinEan, query),
-      ),
+    .where(match)
+    .orderBy(
+      desc(relevance),
+      asc(canonicalProducts.name),
+      asc(canonicalProducts.id),
     )
-    .orderBy(asc(canonicalProducts.name), asc(canonicalProducts.id))
     .limit(15);
 }
