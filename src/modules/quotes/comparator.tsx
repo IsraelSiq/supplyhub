@@ -197,18 +197,28 @@ export function Comparator({
                     Condições
                   </th>
                   {offers.map((offer) => {
-                    const subtotal = items.reduce((sum, item) => {
-                      const line = offer.lines.find(
-                        (row) => row.rfqItemId === item.id,
-                      );
-                      return (
-                        sum +
-                        (line ? (priceLine(item, line)?.totalCents ?? 0) : 0)
-                      );
-                    }, 0);
-                    const shippingForOffer = shipping(offer, subtotal);
+                    const award = plan?.awards.find(
+                      (row) => row.quoteId === offer.id,
+                    );
+                    const subtotal =
+                      award?.subtotalCents ??
+                      items.reduce((sum, item) => {
+                        const line = offer.lines.find(
+                          (row) => row.rfqItemId === item.id,
+                        );
+                        return (
+                          sum +
+                          (line ? (priceLine(item, line)?.totalCents ?? 0) : 0)
+                        );
+                      }, 0);
+                    const shippingForOffer = award ?? shipping(offer, subtotal);
                     return (
                       <td key={offer.id} className="space-y-1 border-l p-3">
+                        {mode === "split" && plan && !award && (
+                          <p className="text-muted-foreground">
+                            Para todos os itens cotados
+                          </p>
+                        )}
                         <p>
                           Frete {freight[offer.freightType]}
                           {!shippingForOffer.freightUnknown &&
