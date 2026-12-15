@@ -52,9 +52,39 @@ describe("parseTiersString", () => {
     const { errors } = parseTiersString("1-20:50.00|10-30:45.00");
     expect(errors.length).toBeGreaterThan(0);
   });
+
+  it("accepts the maximum PostgreSQL integer price and rejects larger tier prices", () => {
+    expect(parseTiersString("1+:21474836.47")).toEqual({
+      tiers: [
+        { minQuantity: 1, maxQuantity: null, unitPriceCents: 2147483647 },
+      ],
+      errors: [],
+    });
+    expect(parseTiersString("1+:21474836.48")).toEqual({
+      tiers: [],
+      errors: [expect.stringContaining("excede o máximo")],
+    });
+  });
 });
 
 describe("validateCatalogCsv", () => {
+  it.each([
+    ["reference_price", "21474836.47", "21474836.48"],
+    ["reference_price_cents", "2147483647", "2147483648"],
+  ])(
+    "checks the integer price limit for %s",
+    (column, atLimit, exceedsLimit) => {
+      const { parsedRows } = validateCatalogCsv(
+        `product_name,price_mode,${column}\nPreço máximo,PUBLIC_PRICE,${atLimit}\nPreço excessivo,PUBLIC_PRICE,${exceedsLimit}`,
+      );
+
+      expect(parsedRows[0].data?.referencePriceCents).toBe(2147483647);
+      expect(parsedRows[1].data).toBeNull();
+      expect(parsedRows[1].report.errors).toContainEqual(
+        expect.stringContaining(`${column} excede o máximo`),
+      );
+    },
+  );
   it("validates the built-in CSV template cleanly and computes normalized unit prices", () => {
     const { parsedRows } = validateCatalogCsv(CSV_TEMPLATE);
     expect(parsedRows).toHaveLength(2);

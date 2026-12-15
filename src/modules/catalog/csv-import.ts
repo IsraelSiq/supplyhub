@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { Transaction } from "@/modules/auth-orgs/session";
 import type { Database } from "@/db";
 import { organizations } from "@/db/schema/auth-orgs";
@@ -17,6 +17,9 @@ import {
   normalizeUnitPriceCents,
   type BaseUnit,
 } from "./units";
+
+const MAX_PRICE_CENTS = 2_147_483_647;
+const PRICE_LIMIT = "R$ 21.474.836,47";
 
 export const CSV_TEMPLATE = [
   "sku,product_name,brand,category_slug,gtin_ean,ncm,base_unit,pack_unit,pack_quantity,price_mode,reference_price,min_order_quantity,tiers,restricted",
@@ -41,6 +44,7 @@ export type CsvParsedOfferRow = {
   referencePriceCents: number | null;
   minOrderQuantity: number;
   tiers: PriceTier[];
+  tiersProvided: boolean;
   restricted: boolean;
   packLabel: string;
   normalizedUnitPriceCents: number | null;
@@ -282,6 +286,10 @@ export function parseTiersString(raw: string): {
     }
 
     const cents = parseBrlToCents(pricePart);
+    if (cents !== null && cents > MAX_PRICE_CENTS) {
+      errors.push(`Preço da faixa "${seg}" excede o máximo de ${PRICE_LIMIT}.`);
+      continue;
+    }
     if (
       !Number.isInteger(minQuantity) ||
       minQuantity < 1 ||
@@ -323,6 +331,7 @@ export function validateCatalogCsv(csvText: string): {
   }
 
   const headers = rows[0].cells.map(normalizeHeaderKey);
+  const tiersProvided = headers.includes("tiers");
   const dataRows = rows.slice(1);
 
   const parsedRows = dataRows.map(({ rowNumber, cells }) => {
@@ -401,6 +410,10 @@ export function validateCatalogCsv(csvText: string): {
       const cents = Number(record.reference_price_cents);
       if (!Number.isInteger(cents) || cents < 0) {
         errors.push("reference_price_cents deve ser um inteiro >= 0.");
+      } else if (cents > MAX_PRICE_CENTS) {
+        errors.push(
+          `reference_price_cents excede o máximo de ${MAX_PRICE_CENTS} centavos.`,
+        );
       } else {
         referencePriceCents = cents;
       }
@@ -408,6 +421,8 @@ export function validateCatalogCsv(csvText: string): {
       const cents = parseBrlToCents(record.reference_price);
       if (cents === null) {
         errors.push(`reference_price inválido ("${record.reference_price}").`);
+      } else if (cents > MAX_PRICE_CENTS) {
+        errors.push(`reference_price excede o máximo de ${PRICE_LIMIT}.`);
       } else {
         referencePriceCents = cents;
       }
@@ -491,6 +506,7 @@ export function validateCatalogCsv(csvText: string): {
         priceMode === "ON_QUOTE" ? null : referencePriceCents,
       minOrderQuantity,
       tiers: priceMode === "ON_QUOTE" ? [] : tiers,
+      tiersProvided,
       restricted,
       packLabel,
       normalizedUnitPriceCents,
@@ -713,6 +729,14 @@ export async function importOffersFromCsv(
     const action: CsvImportRowReport["action"] = matchedProduct
       ? "upsert_offer"
       : "create_product_and_offer";
+    const report = {
+      ...item.report,
+      packLabel: formatPackLabel(
+        row.packUnit,
+        row.packQuantity,
+        matchedProduct?.baseUnit ?? row.baseUnit,
+      ),
+    };
     validRows++;
 
     if (dryRun) {
@@ -725,7 +749,7 @@ export async function importOffersFromCsv(
         });
       }
       finalReports.push({
-        ...item.report,
+        ...report,
         status: "valid",
         action,
       });
@@ -792,10 +816,12 @@ export async function importOffersFromCsv(
           })
           .returning({ id: supplierOffers.id });
 
-        if (row.priceMode === "PUBLIC_PRICE" && row.tiers.length > 0) {
+        if (row.priceMode === "ON_QUOTE" || row.tiersProvided) {
           await tx
             .delete(supplierOfferPriceTiers)
             .where(eq(supplierOfferPriceTiers.offerId, upsertedOffer.id));
+        }
+        if (row.priceMode === "PUBLIC_PRICE" && row.tiers.length > 0) {
           await tx.insert(supplierOfferPriceTiers).values(
             row.tiers.map((tier) => ({
               offerId: upsertedOffer.id,
@@ -804,10 +830,6 @@ export async function importOffersFromCsv(
               unitPriceCents: tier.unitPriceCents,
             })),
           );
-        } else if (row.priceMode === "ON_QUOTE") {
-          await tx
-            .delete(supplierOfferPriceTiers)
-            .where(and(eq(supplierOfferPriceTiers.offerId, upsertedOffer.id)));
         }
 
         return { createdProduct };
@@ -820,7 +842,7 @@ export async function importOffersFromCsv(
       upsertedOffers++;
       importedRows++;
       finalReports.push({
-        ...item.report,
+        ...report,
         status: "imported",
         action,
       });
@@ -828,7 +850,7 @@ export async function importOffersFromCsv(
       errorRows++;
       validRows--;
       finalReports.push({
-        ...item.report,
+        ...report,
         status: "error",
         action: "none",
         errors: [

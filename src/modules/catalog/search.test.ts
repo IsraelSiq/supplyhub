@@ -316,6 +316,34 @@ describe.skipIf(!hasDb)(
       );
     });
 
+    it("filters city coverage strictly when a city is known and preserves UF-only matching", async () => {
+      const db = getDb();
+      await db.insert(supplierCoverageAreas).values({
+        organizationId: rsSupplierId,
+        type: "CITY",
+        state: "SP",
+        city: "São Paulo",
+      });
+
+      const location = { ean: "7899990001234", state: "SP" };
+      const matching = await searchCatalog(db, {
+        ...location,
+        city: "Sao Paulo",
+      });
+      const nonMatching = await searchCatalog(db, {
+        ...location,
+        city: "Campinas",
+      });
+      const stateOnly = await searchCatalog(db, location);
+      expect(matching.items[0].eligibleOffers[0].supplierOrganizationId).toBe(
+        rsSupplierId,
+      );
+      expect(nonMatching.items).toHaveLength(0);
+      expect(stateOnly.items[0].eligibleOffers[0].supplierOrganizationId).toBe(
+        rsSupplierId,
+      );
+    });
+
     it("imports valid CSV rows into Postgres and reports invalid rows cleanly", async () => {
       const db = getDb();
       const [officeCat] = await db
@@ -355,6 +383,85 @@ describe.skipIf(!hasDb)(
         300,
       );
       expect(found.items[0].eligibleOffers[0].tiers).toHaveLength(2);
+    });
+
+    it("reports the matched base unit and preserves or clears existing tiers according to the CSV header", async () => {
+      const db = getDb();
+      const [category] = await db
+        .select({ slug: categories.slug })
+        .from(categories)
+        .where(eq(categories.id, childRestrictedCatId));
+      const supplierOrganizationId = rsSupplierId;
+      const ean = "7899990004444";
+      const initial = await importOffersFromCsv(db, {
+        supplierOrganizationId,
+        csv: [
+          "product_name,category_slug,gtin_ean,base_unit,pack_unit,pack_quantity,price_mode,reference_price,tiers",
+          `Solução Teste,${category.slug},${ean},ML,FR,100,PUBLIC_PRICE,30,1-9:30|10+:25`,
+        ].join("\n"),
+      });
+      expect(initial.importedRows).toBe(1);
+
+      const header =
+        "gtin_ean,pack_unit,pack_quantity,price_mode,reference_price";
+      const row = `${ean},FR,100,PUBLIC_PRICE,35`;
+      const withoutTiers = `${header}\n${row}`;
+      const dry = await importOffersFromCsv(db, {
+        supplierOrganizationId,
+        csv: withoutTiers,
+        dryRun: true,
+      });
+      const imported = await importOffersFromCsv(db, {
+        supplierOrganizationId,
+        csv: withoutTiers,
+      });
+      expect(dry.rows[0]).toMatchObject({
+        status: "valid",
+        packLabel: "fr c/ 100 ml",
+        normalizedUnitPriceCents: 35,
+      });
+      expect(imported.rows[0]).toMatchObject({
+        status: "imported",
+        packLabel: "fr c/ 100 ml",
+        normalizedUnitPriceCents: 35,
+      });
+      const preserved = await searchCatalog(db, { ean });
+      expect(
+        preserved.items[0].eligibleOffers[0].tiers.map(
+          (tier) => tier.unitPriceCents,
+        ),
+      ).toEqual([3000, 2500]);
+
+      const cleared = await importOffersFromCsv(db, {
+        supplierOrganizationId,
+        csv: `${header},faixas\n${row},`,
+      });
+      expect(cleared.importedRows).toBe(1);
+      const found = await searchCatalog(db, { ean });
+      expect(found.items[0].eligibleOffers[0].tiers).toEqual([]);
+    });
+
+    it("reports overflowing reference and tier prices as row errors during dry run", async () => {
+      const report = await importOffersFromCsv(getDb(), {
+        supplierOrganizationId: brSupplierId,
+        dryRun: true,
+        csv: [
+          "product_name,price_mode,reference_price,tiers",
+          "Preço excessivo,PUBLIC_PRICE,21474836.48,",
+          "Faixa excessiva,PUBLIC_PRICE,25,1+:21474836.48",
+        ].join("\n"),
+      });
+      expect(report).toMatchObject({
+        validRows: 0,
+        errorRows: 2,
+        importedRows: 0,
+      });
+      expect(report.rows[0].errors).toContain(
+        "reference_price excede o máximo de R$ 21.474.836,47.",
+      );
+      expect(report.rows[1].errors).toContain(
+        'Preço da faixa "1+:21474836.48" excede o máximo de R$ 21.474.836,47.',
+      );
     });
   },
 );
