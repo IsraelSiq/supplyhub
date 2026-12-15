@@ -286,6 +286,29 @@ describe.skipIf(!hasDb)(
       expect(byWrongAttr.items).toHaveLength(0);
     });
 
+    it("ranks the exact EAN ahead of a longer GTIN that shares its prefix", async () => {
+      const db = getDb();
+      const ean = "7891234504321";
+      const longerGtin = `${ean}8`;
+      await db.insert(canonicalProducts).values([
+        { name: "Zebra", categoryId: officeCatId, gtinEan: ean },
+        {
+          name: `Embalagem ${ean}`,
+          categoryId: officeCatId,
+          gtinEan: longerGtin,
+        },
+      ]);
+
+      const result = await searchCatalog(db, {
+        q: ean,
+        categoryId: officeCatId,
+      });
+      expect(result.items.map((item) => item.gtinEan)).toEqual([
+        ean,
+        longerGtin,
+      ]);
+    });
+
     it("filters eligible suppliers by UF and CEP coverage", async () => {
       const db = getDb();
 

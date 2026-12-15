@@ -133,9 +133,11 @@ export function productTextSearch(q: string) {
     )
   `;
 
-  const eanMatchSql =
+  const exactEanMatchSql =
+    qDigits.length >= 6 ? eq(canonicalProducts.gtinEan, qDigits) : sql`false`;
+  const eanPrefixMatchSql =
     qDigits.length >= 6
-      ? sql`(${canonicalProducts.gtinEan} = ${qDigits} OR ${canonicalProducts.gtinEan} LIKE ${`${qDigits}%`})`
+      ? sql`${canonicalProducts.gtinEan} LIKE ${`${qDigits}%`}`
       : sql`false`;
 
   const match = sql`
@@ -147,12 +149,12 @@ export function productTextSearch(q: string) {
       OR similarity(${qNorm}, ${nameNorm}) >= 0.25
       OR word_similarity(${qNorm}, ${brandNorm}) >= 0.5
       OR ${aliasMatchSql}
-      OR ${eanMatchSql}
+      OR ${eanPrefixMatchSql}
     )
   `;
 
   const relevance = sql<number>`(
-    CASE WHEN ${eanMatchSql} THEN 10 ELSE 0 END
+    CASE WHEN ${exactEanMatchSql} THEN 20 WHEN ${eanPrefixMatchSql} THEN 10 ELSE 0 END
     + (ts_rank(${tsvExpr}, ${tsqExpr}) * 3)
     + (GREATEST(word_similarity(${qNorm}, ${nameNorm}), similarity(${qNorm}, ${nameNorm})) * 2)
     + CASE WHEN ${aliasMatchSql} THEN 1.5 ELSE 0 END
