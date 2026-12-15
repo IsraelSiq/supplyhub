@@ -64,8 +64,9 @@ precisam de um segredo de sessão separado.
 
 Em `/fornecedores/catalogo`, baixe o modelo na aba **Importar CSV** e use
 **Validar CSV (simulação)** para conferir as linhas antes de gravá-las. Ao
-atualizar uma oferta com preço público, omita a coluna `tiers` para manter as
-faixas atuais ou deixe a célula vazia para removê-las.
+atualizar uma oferta com preço público, omita a coluna `tiers` ou a célula da
+linha para manter as faixas atuais. Para removê-las, inclua a célula vazia
+(mantenha o delimitador se for a última coluna).
 
 ## Scripts
 

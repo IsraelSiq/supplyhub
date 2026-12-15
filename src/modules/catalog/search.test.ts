@@ -432,6 +432,18 @@ describe.skipIf(!hasDb)(
         ),
       ).toEqual([3000, 2500]);
 
+      const omitted = await importOffersFromCsv(db, {
+        supplierOrganizationId,
+        csv: `${header},faixas\n${row}`,
+      });
+      expect(omitted.importedRows).toBe(1);
+      const stillPreserved = await searchCatalog(db, { ean });
+      expect(
+        stillPreserved.items[0].eligibleOffers[0].tiers.map(
+          (tier) => tier.unitPriceCents,
+        ),
+      ).toEqual([3000, 2500]);
+
       const cleared = await importOffersFromCsv(db, {
         supplierOrganizationId,
         csv: `${header},faixas\n${row},`,

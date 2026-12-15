@@ -331,7 +331,7 @@ export function validateCatalogCsv(csvText: string): {
   }
 
   const headers = rows[0].cells.map(normalizeHeaderKey);
-  const tiersProvided = headers.includes("tiers");
+  const tiersIndex = headers.lastIndexOf("tiers");
   const dataRows = rows.slice(1);
 
   const parsedRows = dataRows.map(({ rowNumber, cells }) => {
@@ -506,7 +506,7 @@ export function validateCatalogCsv(csvText: string): {
         priceMode === "ON_QUOTE" ? null : referencePriceCents,
       minOrderQuantity,
       tiers: priceMode === "ON_QUOTE" ? [] : tiers,
-      tiersProvided,
+      tiersProvided: tiersIndex >= 0 && tiersIndex < cells.length,
       restricted,
       packLabel,
       normalizedUnitPriceCents,
