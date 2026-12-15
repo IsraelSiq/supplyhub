@@ -201,14 +201,12 @@ describe("MagicTokenService", () => {
     await expect(
       service.verifyToken(generateMagicToken(), ip),
     ).resolves.toEqual(invalid);
+    const entriesBeforeLimit = [...entries];
     await expect(
       service.verifyToken(generateMagicToken(), ip),
     ).resolves.toEqual({ ok: false, reason: "rate_limited" });
     expect(tx.findInvite).toHaveBeenCalledTimes(1);
-    expect(entries.at(-1)).toMatchObject({
-      action: "magic_token.rate_limited",
-      ip,
-    });
+    expect(entries).toEqual(entriesBeforeLimit);
     await expect(service.verifyToken("wrong", "192.0.2.2")).resolves.toEqual(
       invalid,
     );

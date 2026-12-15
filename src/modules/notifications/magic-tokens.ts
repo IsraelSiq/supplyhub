@@ -289,11 +289,6 @@ export class MagicTokenService {
       callerIp && !callerIp.includes("%") && isIP(callerIp) ? callerIp : null;
     return this.store.transaction(async (tx) => {
       if (!(await this.limiter.allows(tx, ip, this.clock()))) {
-        await tx.audit({
-          action: "magic_token.rate_limited",
-          ip,
-          createdAt: this.clock(),
-        });
         return { ok: false, reason: "rate_limited" };
       }
       const invite = tokenPattern.test(token)
