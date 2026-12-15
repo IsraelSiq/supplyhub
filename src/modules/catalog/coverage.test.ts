@@ -29,6 +29,21 @@ describe("coverage normalization", () => {
       cep: "90450000",
     });
   });
+
+  it("prefers the CEP UF and flags conflicting UF while dropping mismatched city", () => {
+    expect(
+      resolveBuyerLocation({
+        state: "SP",
+        city: "São Paulo",
+        cep: "90450-000",
+      }),
+    ).toEqual({
+      state: "RS",
+      city: null,
+      cep: "90450000",
+      conflictingState: "SP",
+    });
+  });
 });
 
 describe("isSupplierEligibleForLocation", () => {

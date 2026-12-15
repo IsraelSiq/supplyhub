@@ -138,6 +138,19 @@ export default async function ProductPage({
       </Card>
       <section className="space-y-3">
         <h2 className="text-xl font-semibold">Ofertas de fornecedores</h2>
+        {appliedLocation.conflictingState &&
+          appliedLocation.state &&
+          appliedLocation.cep && (
+            <p
+              role="status"
+              className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-foreground"
+            >
+              O CEP {appliedLocation.cep} pertence à UF{" "}
+              <strong>{appliedLocation.state}</strong> (não{" "}
+              {appliedLocation.conflictingState}). Exibindo fornecedores que
+              atendem {appliedLocation.state}.
+            </p>
+          )}
         {product.eligibleOffers.length === 0 && (
           <p className="text-sm text-muted-foreground">
             Nenhuma oferta ativa para esta busca.

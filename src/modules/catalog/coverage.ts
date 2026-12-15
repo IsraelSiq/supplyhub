@@ -110,6 +110,7 @@ export type ResolvedBuyerLocation = {
   state: BrazilianState | null;
   city: string | null;
   cep: string | null;
+  conflictingState?: BrazilianState | null;
 };
 
 export function resolveBuyerLocation(
@@ -117,9 +118,16 @@ export function resolveBuyerLocation(
 ): ResolvedBuyerLocation {
   const cep = normalizeCep(location?.cep);
   const explicitState = normalizeState(location?.state);
-  const state = explicitState ?? (cep ? stateFromCep(cep) : null);
-  const city = location?.city?.trim() || null;
-  return { state, city, cep };
+  const cepState = cep ? stateFromCep(cep) : null;
+  const conflictingState =
+    cepState && explicitState && explicitState !== cepState
+      ? explicitState
+      : null;
+  const state = cepState ?? explicitState;
+  const city = conflictingState ? null : location?.city?.trim() || null;
+  return conflictingState
+    ? { state, city, cep, conflictingState }
+    : { state, city, cep };
 }
 
 function normalizeText(value: string): string {

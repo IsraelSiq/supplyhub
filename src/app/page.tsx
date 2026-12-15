@@ -10,7 +10,10 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { seedSegments } from "@/db/seed-data";
+import { getDb } from "@/db";
+import { listSegments } from "@/modules/catalog";
+
+export const dynamic = "force-dynamic";
 
 const steps = [
   {
@@ -35,7 +38,14 @@ const steps = [
   },
 ];
 
-export default function Home() {
+export default async function Home() {
+  let segments: Awaited<ReturnType<typeof listSegments>> = [];
+  try {
+    segments = await listSegments(getDb());
+  } catch (error) {
+    console.error("[home:segments]", error);
+  }
+
   return (
     <div className="mx-auto max-w-6xl space-y-16 px-4 py-12">
       <section className="space-y-6 text-center">
@@ -92,7 +102,7 @@ export default function Home() {
           </Link>
         </div>
         <div className="grid gap-4 md:grid-cols-2">
-          {seedSegments.map((segment) => (
+          {segments.map((segment) => (
             <Card key={segment.slug}>
               <CardHeader>
                 <div className="flex items-center gap-2">
@@ -101,7 +111,9 @@ export default function Home() {
                     <Badge variant="outline">Regulado</Badge>
                   )}
                 </div>
-                <CardDescription>{segment.description}</CardDescription>
+                {segment.description && (
+                  <CardDescription>{segment.description}</CardDescription>
+                )}
               </CardHeader>
               <CardContent>
                 <Link
