@@ -37,6 +37,10 @@ afterEach(cleanup);
 it.each([
   [{ cep: "01001-000" }, ["01001000", "SP", ""]],
   [{ cep: "90450-000" }, ["90450000", "RS", "Porto Alegre"]],
+  [
+    { cep: "01001-000", uf: "RS", cidade: "Porto Alegre" },
+    ["01001000", "SP", ""],
+  ],
   [{ uf: "SP", cidade: "São Paulo" }, ["", "SP", "São Paulo"]],
   [{}, ["90450000", "RS", "Porto Alegre"]],
 ] as const)(

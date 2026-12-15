@@ -7,7 +7,11 @@ import { AuthError } from "@/modules/auth-orgs/errors";
 import { requireSession } from "@/modules/auth-orgs/http";
 import { getViewer } from "@/modules/auth-orgs/viewer";
 import { searchCatalog } from "@/modules/catalog";
-import { normalizeCep, resolveBuyerLocation } from "@/modules/catalog/coverage";
+import {
+  normalizeCep,
+  resolveBuyerLocation,
+  stateFromCep,
+} from "@/modules/catalog/coverage";
 import { canRequestQuote } from "@/modules/rfq/access";
 import { BasketForm } from "@/modules/rfq/basket-form";
 import { layout } from "@/modules/rfq/client";
@@ -76,12 +80,14 @@ export default async function Page({
       if (!catalogProduct) throw new AuthError(404, "Produto não encontrado.");
       const { cep, uf, cidade } = deliveryParams.parse(params);
       const location = resolveBuyerLocation({ cep, state: uf, city: cidade });
+      const cepState = stateFromCep(location.cep);
+      const cityMatchesState = !cepState || location.state === cepState;
       if (location.cep || location.state || location.city) {
         delivery = {
           cep: location.cep ?? "",
-          state: location.state ?? "",
+          state: cepState ?? location.state ?? "",
           city:
-            location.city ??
+            (cityMatchesState ? location.city : null) ??
             (location.cep && location.cep === normalizeCep(company.cep)
               ? (company.city ?? "")
               : ""),
