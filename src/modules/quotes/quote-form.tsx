@@ -265,9 +265,11 @@ function PaymentFields({
 export function QuoteForm({
   invite,
   endpoint,
+  magicToken,
 }: {
   invite: Invite;
   endpoint: string;
+  magicToken?: string;
 }) {
   const [freightType, setFreightType] = useState<Freight>("CIF");
   const [terms, setTerms] = useState([0]);
@@ -287,7 +289,7 @@ export function QuoteForm({
     setPending(true);
     setError("");
     try {
-      await requestJson(endpoint, "POST", {
+      const quote = {
         items: invite.items.map(({ id }) => ({
           rfqItemId: id,
           availability: str(`${id}:state`),
@@ -317,7 +319,12 @@ export function QuoteForm({
           requiresCreditAnalysis: data.has(`payment:${id}:credit`),
           notes: str(`payment:${id}:notes`),
         })),
-      });
+      };
+      await requestJson(
+        endpoint,
+        "POST",
+        magicToken ? { token: magicToken, quote } : quote,
+      );
       setSent(true);
     } catch (error) {
       setError(errorText(error));

@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { POST as magicSubmit } from "@/app/api/magic/[token]/route";
+import { POST as magicSubmit } from "@/app/api/magic/route";
 import { closeDb, getDb } from "@/db";
 import {
   canonicalProducts,
@@ -269,12 +269,11 @@ describe.skipIf(!url)("fluxo de cotação em PostgreSQL", () => {
       ],
     };
     const submitted = await magicSubmit(
-      new Request(`${origin}/api/magic/${token}`, {
+      new Request(`${origin}/api/magic`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Origin: origin },
-        body: JSON.stringify(quoteA),
+        body: JSON.stringify({ token, quote: quoteA }),
       }),
-      { params: Promise.resolve({ token }) },
     );
     expect(submitted.status, await submitted.clone().text()).toBe(201);
     await expect(readInvitation({ token })).rejects.toMatchObject({

@@ -25,7 +25,7 @@ export default async function Page({
     });
     return (
       <div className={layout}>
-        <QuoteForm invite={invite} endpoint={`/api/magic/${token}`} />
+        <QuoteForm invite={invite} endpoint="/api/magic" magicToken={token} />
       </div>
     );
   } catch (error) {
