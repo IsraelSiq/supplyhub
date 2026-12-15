@@ -8,6 +8,7 @@ import {
   CatalogError,
   toCatalogErrorResponse,
   updateOffer,
+  updateOfferSchema,
 } from "@/modules/catalog";
 import {
   optionalCatalogViewer,
@@ -60,11 +61,12 @@ export async function PATCH(
     assertSameOrigin(request);
     const { id } = await context.params;
     const viewer = await requireSupplierCatalogAccess();
-    const offer = await withTenant(viewer, "company:read", async (tx) => {
-      const body = await request.json();
-      resolveSupplierOrganizationId(viewer, body?.supplierOrganizationId);
-      return updateOffer(tx, id, body);
-    });
+    const body = await request.json();
+    resolveSupplierOrganizationId(viewer, body?.supplierOrganizationId);
+    const input = updateOfferSchema.parse(body);
+    const offer = await withTenant(viewer, "company:read", (tx) =>
+      updateOffer(tx, id, input),
+    );
     return NextResponse.json({ offer });
   } catch (error) {
     return toCatalogErrorResponse(error);

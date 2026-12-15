@@ -22,7 +22,6 @@ import {
 import { CatalogError } from "./errors";
 import {
   createOfferSchema,
-  updateOfferSchema,
   type CreateOfferInput,
   type UpdateOfferInput,
 } from "./schemas";
@@ -361,9 +360,8 @@ export async function createOffer(
 export async function updateOffer(
   db: Database | Transaction,
   id: string,
-  rawInput: UpdateOfferInput,
+  input: UpdateOfferInput,
 ): Promise<SupplierOfferRecord> {
-  const input = updateOfferSchema.parse(rawInput);
   const existing = await getOfferById(db, id);
 
   if (input.tiers !== undefined) {
