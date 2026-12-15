@@ -120,7 +120,8 @@ export const companyInput = z
           ...primaryAddress,
         }),
       )
-      .max(25),
+      .max(25)
+      .optional(),
     coverage: z.array(coverageInput).max(100),
   })
   .refine(

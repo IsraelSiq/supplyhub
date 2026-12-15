@@ -217,6 +217,31 @@ describe.skipIf(!managementUrl)("auth-orgs em PostgreSQL", () => {
     });
   });
 
+  it("preserva endereços atualizados por outra aba ao salvar apenas os dados da empresa", async () => {
+    cookie.value = tokenB;
+    const { addresses, ...companyData } = profile(companyB);
+    const editedAddresses = [{ ...addresses[0], label: "Depósito atualizado" }];
+    const fromAddressTab = await updateCompany(
+      request("PUT", "/api/organizations/me", {
+        ...companyData,
+        addresses: editedAddresses,
+      }),
+    );
+    expect(fromAddressTab.status).toBe(200);
+
+    const fromStaleTab = await updateCompany(
+      request("PUT", "/api/organizations/me", {
+        ...companyData,
+        phone: "11999990000",
+      }),
+    );
+    expect(fromStaleTab.status).toBe(200);
+    expect(await (await getCompany()).json()).toMatchObject({
+      company: { phone: "11999990000" },
+      addresses: [{ label: "Depósito atualizado" }],
+    });
+  });
+
   it("RLS filtra consultas sem WHERE e bloqueia gravações em outro tenant", async () => {
     const first = (await getSession(tokenA))!;
     const second = (await getSession(tokenB))!;

@@ -94,15 +94,17 @@ export async function updateCompany(
             "Você não tem permissão para editar a empresa.",
           );
 
-        await tx
-          .delete(organizationAddresses)
-          .where(eq(organizationAddresses.organizationId, organizationId));
-        if (addresses.length) {
+        if (addresses !== undefined) {
           await tx
-            .insert(organizationAddresses)
-            .values(
-              addresses.map((address) => ({ ...address, organizationId })),
-            );
+            .delete(organizationAddresses)
+            .where(eq(organizationAddresses.organizationId, organizationId));
+          if (addresses.length) {
+            await tx
+              .insert(organizationAddresses)
+              .values(
+                addresses.map((address) => ({ ...address, organizationId })),
+              );
+          }
         }
 
         await tx

@@ -2,7 +2,7 @@
 
 - Cadastro: `/cadastro` → `POST /api/auth/register`. Cria empresa, usuário, credencial e vínculo `OWNER` na mesma transação.
 - Login e saída: `/login`, `POST /api/auth/login` e `POST /api/auth/logout`. O cookie HTTP-only é vinculado a um único membership, expira em sete dias e é revogado ao sair. O login usa o vínculo não suspenso mais antigo do usuário; não há troca de empresa nesta entrega.
-- Perfil: `/empresa`, `GET /api/organizations/me` e `PUT /api/organizations/me`. O PUT substitui os endereços adicionais e as áreas de cobertura informados. Todos os papéis leem o próprio perfil; apenas `OWNER` e `ADMIN` editam.
+- Perfil: `/empresa`, `GET /api/organizations/me` e `PUT /api/organizations/me`. O PUT substitui as áreas de cobertura e só altera os endereços adicionais se `addresses` for enviado. Uma lista vazia remove todos os endereços adicionais. Todos os papéis leem o próprio perfil; apenas `OWNER` e `ADMIN` editam.
 
 ## Postgres e fronteira de confiança
 

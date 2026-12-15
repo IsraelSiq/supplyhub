@@ -57,6 +57,7 @@ export function CompanyForm({ profile }: { profile: CompanyProfile }) {
   const [addresses, setAddresses] = useState(
     profile.addresses.map((address, key) => ({ key, address })),
   );
+  const [addressesDirty, setAddressesDirty] = useState(false);
   const [coverage, setCoverage] = useState(
     profile.coverage.map((area, key) => ({ key, area })),
   );
@@ -82,10 +83,12 @@ export function CompanyForm({ profile }: { profile: CompanyProfile }) {
         phone: nullable("phone"),
         whatsapp: nullable("whatsapp"),
         ...addressValues(form),
-        addresses: addresses.map(({ key }) => ({
-          label: inputValue(form, `address-${key}-label`),
-          ...addressValues(form, `address-${key}-`),
-        })),
+        ...(addressesDirty && {
+          addresses: addresses.map(({ key }) => ({
+            label: inputValue(form, `address-${key}-label`),
+            ...addressValues(form, `address-${key}-`),
+          })),
+        }),
         coverage:
           kind === "BUYER"
             ? []
@@ -94,6 +97,7 @@ export function CompanyForm({ profile }: { profile: CompanyProfile }) {
               ),
       });
       if (kind === "BUYER") setCoverage([]);
+      setAddressesDirty(false);
       setNotice("Dados da empresa salvos.");
     } catch (error) {
       setError(
@@ -205,7 +209,11 @@ export function CompanyForm({ profile }: { profile: CompanyProfile }) {
               <AddressFields address={company} />
             </div>
             {addresses.map(({ key, address }, index) => (
-              <fieldset key={key} className="space-y-3 rounded-md border p-4">
+              <fieldset
+                key={key}
+                className="space-y-3 rounded-md border p-4"
+                onChange={() => setAddressesDirty(true)}
+              >
                 <legend className="px-1 text-sm font-semibold">
                   Endereço adicional {index + 1}
                 </legend>
@@ -223,9 +231,12 @@ export function CompanyForm({ profile }: { profile: CompanyProfile }) {
                   <Button
                     variant="ghost"
                     type="button"
-                    onClick={() =>
-                      setAddresses(addresses.filter((item) => item.key !== key))
-                    }
+                    onClick={() => {
+                      setAddresses(
+                        addresses.filter((item) => item.key !== key),
+                      );
+                      setAddressesDirty(true);
+                    }}
                   >
                     Remover endereço
                   </Button>
@@ -237,7 +248,7 @@ export function CompanyForm({ profile }: { profile: CompanyProfile }) {
                 disabled={addresses.length >= 25}
                 variant="outline"
                 type="button"
-                onClick={() =>
+                onClick={() => {
                   setAddresses([
                     ...addresses,
                     {
@@ -250,8 +261,9 @@ export function CompanyForm({ profile }: { profile: CompanyProfile }) {
                         addressLine: "",
                       },
                     },
-                  ])
-                }
+                  ]);
+                  setAddressesDirty(true);
+                }}
               >
                 Adicionar endereço
               </Button>
