@@ -1,19 +1,69 @@
-import { ComingSoon } from "@/components/coming-soon";
+import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
+import { requireSession } from "@/modules/auth-orgs/http";
+import { dateTime, layout, panel } from "@/modules/rfq/client";
+import { pageError } from "@/modules/rfq/page";
+import { listRfqs } from "@/modules/rfq/service";
 
 export const metadata = { title: "Minhas cotações · SupplyHub" };
 
-export default function CotacoesPage() {
-  return (
-    <ComingSoon
-      title="Minhas cotações"
-      description="Monte a cesta, escolha os fornecedores e compare as propostas lado a lado."
-      items={[
-        "Cesta com itens do catálogo ou itens livres",
-        "Enviar para fornecedores escolhidos ou para todos os elegíveis (até 15)",
-        "Comparativo com preço por unidade base, frete, faixas de desconto e pagamento",
-        "Fechamento com divisão (split) entre fornecedores",
-      ]}
-      pr="PRs 6, 9 e 10 da Fase 1"
-    />
-  );
+const status = {
+  DRAFT: "Rascunho",
+  OPEN: "Aberta",
+  CLOSED: "Encerrada",
+  CANCELLED: "Cancelada",
+  EXPIRED: "Expirada",
+};
+
+export default async function CotacoesPage() {
+  try {
+    const rfqs = await listRfqs(await requireSession());
+    return (
+      <div className={layout}>
+        <header className="flex flex-wrap items-center justify-between gap-4">
+          <h1 className="text-3xl font-bold">Minhas cotações</h1>
+          <div className="flex items-center gap-3">
+            <Link
+              href="/pedidos"
+              className={buttonVariants({ variant: "outline" })}
+            >
+              Meus pedidos
+            </Link>
+            <Link href="/cotacoes/nova" className={buttonVariants()}>
+              Nova cotação
+            </Link>
+          </div>
+        </header>
+        {!rfqs.length && (
+          <p>
+            Você ainda não tem cotações. Crie uma para começar a comparar
+            propostas.
+          </p>
+        )}
+        <ul className="space-y-3">
+          {rfqs.map((rfq) => (
+            <li key={rfq.id} className={panel}>
+              <Link
+                className="font-semibold underline"
+                href={
+                  rfq.status === "DRAFT"
+                    ? `/cotacoes/nova?rascunho=${rfq.id}`
+                    : `/cotacoes/${rfq.id}`
+                }
+              >
+                {rfq.title || "Cotação sem título"}
+              </Link>
+              <p className="text-sm text-muted-foreground">
+                {status[rfq.status]}
+                {rfq.deadlineAt &&
+                  ` · Respostas até ${dateTime(rfq.deadlineAt)}`}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  } catch (error) {
+    return pageError(error);
+  }
 }
