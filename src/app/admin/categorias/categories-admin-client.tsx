@@ -52,13 +52,22 @@ function schemaToDrafts(schema: AttributeSchema): AttributeDraft[] {
   }));
 }
 
-function draftsToSchema(drafts: AttributeDraft[]): AttributeSchema {
-  const result: AttributeSchema = {};
-  for (const draft of drafts) {
+function draftsToSchema(
+  drafts: AttributeDraft[],
+): { schema: AttributeSchema } | { error: string } {
+  const fields = new Map<string, AttributeSchema[string]>();
+  for (const [index, draft] of drafts.entries()) {
     const key = draft.key.trim();
     const label = draft.label.trim();
-    if (!key || !label) continue;
-    result[key] = {
+    if (!key || !label) {
+      return { error: `Preencha a chave e o rótulo do atributo ${index + 1}.` };
+    }
+    if (fields.has(key)) {
+      return {
+        error: `A chave "${key}" está repetida. Use uma chave diferente para cada atributo.`,
+      };
+    }
+    fields.set(key, {
       label,
       type: draft.type,
       ...(draft.type === "select"
@@ -70,9 +79,9 @@ function draftsToSchema(drafts: AttributeDraft[]): AttributeSchema {
           }
         : {}),
       ...(draft.unit.trim() ? { unit: draft.unit.trim() } : {}),
-    };
+    });
   }
-  return result;
+  return { schema: Object.fromEntries(fields) };
 }
 
 export function CategoriesAdminClient({
@@ -177,6 +186,11 @@ export function CategoriesAdminClient({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const attributeSchema = draftsToSchema(attributes);
+    if ("error" in attributeSchema) {
+      setFeedback({ type: "error", message: attributeSchema.error });
+      return;
+    }
     setSaving(true);
     setFeedback(null);
 
@@ -189,7 +203,7 @@ export function CategoriesAdminClient({
         restrictionLevel,
         requiredBuyerDocTypes:
           restrictionLevel === "RESTRICTED" ? requiredDocs : [],
-        attributeSchema: draftsToSchema(attributes),
+        attributeSchema: attributeSchema.schema,
       };
 
       const url = editingId
@@ -355,6 +369,7 @@ export function CategoriesAdminClient({
             <form onSubmit={handleSubmit} className="space-y-4">
               {feedback && (
                 <div
+                  role={feedback.type === "error" ? "alert" : "status"}
                   className={
                     feedback.type === "error"
                       ? "rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
