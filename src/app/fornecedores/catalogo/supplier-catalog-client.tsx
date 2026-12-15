@@ -58,9 +58,15 @@ type TierDraft = {
 type TabKey = "offers" | "products" | "csv";
 
 function parseBrlInputToCents(raw: string): number | null {
-  const cleaned = raw.trim().replace(",", ".");
-  if (!cleaned) return null;
-  const num = Number(cleaned);
+  const trimmed = raw.trim().replace(/^R\$\s*/i, "");
+  if (!trimmed) return null;
+  const normalized =
+    trimmed.includes(",") && trimmed.includes(".")
+      ? trimmed.replace(/\./g, "").replace(",", ".")
+      : trimmed.includes(",")
+        ? trimmed.replace(",", ".")
+        : trimmed;
+  const num = Number(normalized);
   if (!Number.isFinite(num) || num < 0) return null;
   return Math.round(num * 100);
 }
@@ -172,6 +178,10 @@ export function SupplierCatalogClient({
   ]);
 
   const loadSupplierOffers = async (nextSupplierId: string) => {
+    if (nextSupplierId !== supplierId) {
+      resetOfferForm();
+      setOfferFeedback(null);
+    }
     setSupplierId(nextSupplierId);
     if (!nextSupplierId) {
       setOffers([]);
@@ -236,23 +246,51 @@ export function SupplierCatalogClient({
     setOfferFeedback(null);
 
     try {
-      const parsedTiers = tiers
-        .filter((t) => t.minQuantity.trim() && t.unitPriceBrl.trim())
-        .map((t) => ({
-          minQuantity: Number(t.minQuantity),
-          maxQuantity: t.maxQuantity.trim() ? Number(t.maxQuantity) : null,
-          unitPriceCents: parseBrlInputToCents(t.unitPriceBrl) ?? 0,
-        }));
+      let parsedReferencePriceCents: number | null = null;
+      if (priceMode === "PUBLIC_PRICE" && referencePriceBrl.trim()) {
+        parsedReferencePriceCents = parseBrlInputToCents(referencePriceBrl);
+        if (parsedReferencePriceCents === null) {
+          setOfferFeedback({
+            type: "error",
+            message:
+              "Preço de referência inválido. Informe um valor numérico em reais (ex.: 52,90).",
+          });
+          setOfferSaving(false);
+          return;
+        }
+      }
+
+      const parsedTiers: Array<{
+        minQuantity: number;
+        maxQuantity: number | null;
+        unitPriceCents: number;
+      }> = [];
+      if (priceMode === "PUBLIC_PRICE") {
+        for (const t of tiers) {
+          if (!t.minQuantity.trim() && !t.unitPriceBrl.trim()) continue;
+          const unitPriceCents = parseBrlInputToCents(t.unitPriceBrl);
+          if (unitPriceCents === null) {
+            setOfferFeedback({
+              type: "error",
+              message: `Preço de faixa inválido ("${t.unitPriceBrl}"). Informe um valor numérico em reais.`,
+            });
+            setOfferSaving(false);
+            return;
+          }
+          parsedTiers.push({
+            minQuantity: Number(t.minQuantity),
+            maxQuantity: t.maxQuantity.trim() ? Number(t.maxQuantity) : null,
+            unitPriceCents,
+          });
+        }
+      }
 
       const payload = {
         supplierOrganizationId: supplierId,
         productId: offerProductId,
         sku: sku.trim() || null,
         priceMode,
-        referencePriceCents:
-          priceMode === "PUBLIC_PRICE"
-            ? parseBrlInputToCents(referencePriceBrl)
-            : null,
+        referencePriceCents: parsedReferencePriceCents,
         packUnit: packUnit.trim().toUpperCase() || "UN",
         packQuantity: Number(packQuantity.replace(",", ".")),
         minOrderQuantity: Number(minOrderQuantity) || 1,
