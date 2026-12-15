@@ -1,9 +1,13 @@
 import { asc } from "drizzle-orm";
+import { z } from "zod";
 import { getDb } from "@/db";
 import { categories } from "@/db/schema";
 import { getCompany } from "@/modules/auth-orgs/company";
 import { AuthError } from "@/modules/auth-orgs/errors";
 import { requireSession } from "@/modules/auth-orgs/http";
+import { getViewer } from "@/modules/auth-orgs/viewer";
+import { searchCatalog } from "@/modules/catalog";
+import { canRequestQuote } from "@/modules/rfq/access";
 import { BasketForm } from "@/modules/rfq/basket-form";
 import { layout } from "@/modules/rfq/client";
 import { requestId } from "@/modules/rfq/http";
@@ -15,7 +19,11 @@ export const metadata = { title: "Nova cotação · SupplyHub" };
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<{ rascunho?: string }>;
+  searchParams: Promise<{
+    rascunho?: string;
+    produto?: string | string[];
+    fornecedor?: string | string[];
+  }>;
 }) {
   try {
     const identity = await requireSession();
@@ -25,13 +33,44 @@ export default async function Page({
         403,
         "Apenas empresas compradoras podem criar cotações.",
       );
-    const { rascunho } = await searchParams;
+    const { rascunho, produto, fornecedor } = await searchParams;
     const draft = rascunho
       ? await buyerBasket(identity, requestId(rascunho))
       : undefined;
     if (draft && draft.rfq.status !== "DRAFT")
       throw new AuthError(409, "Esta cotação não é mais um rascunho.");
-    const availableCategories = await getDb()
+    const db = getDb();
+    let catalogProduct;
+    let preferredSupplier;
+    if (!draft && produto !== undefined) {
+      const viewer = await getViewer(identity);
+      if (!canRequestQuote(viewer))
+        throw new AuthError(
+          403,
+          "Seu perfil não tem permissão para criar cotações.",
+        );
+      const productId = z.uuid().safeParse(produto);
+      if (!productId.success)
+        throw new AuthError(404, "Produto não encontrado.");
+      const { items } = await searchCatalog(db, {
+        productId: productId.data,
+        limit: 1,
+      });
+      catalogProduct = items[0];
+      if (!catalogProduct) throw new AuthError(404, "Produto não encontrado.");
+      const supplier = catalogProduct.eligibleOffers.find(
+        (offer) =>
+          offer.supplierOrganizationId === fornecedor &&
+          offer.supplierOrganizationId !== viewer.organizationId,
+      );
+      if (supplier) {
+        preferredSupplier = {
+          id: supplier.supplierOrganizationId,
+          name: supplier.supplierName,
+        };
+      }
+    }
+    const availableCategories = await db
       .select({ id: categories.id, name: categories.name })
       .from(categories)
       .orderBy(asc(categories.name));
@@ -46,10 +85,19 @@ export default async function Page({
           </p>
         </header>
         <BasketForm
+          key={JSON.stringify([
+            draft?.rfq.id,
+            catalogProduct?.id,
+            preferredSupplier?.id,
+          ])}
           categories={availableCategories}
           initial={{
             draftId: draft?.rfq.id,
-            title: draft?.rfq.title ?? "",
+            title:
+              draft?.rfq.title ??
+              (catalogProduct
+                ? `Cotação: ${catalogProduct.name}`.slice(0, 120)
+                : ""),
             cep: draft?.rfq.deliveryCep ?? company.cep ?? "",
             state: draft?.rfq.deliveryState ?? company.state ?? "",
             city: draft?.rfq.deliveryCity ?? company.city ?? "",
@@ -61,7 +109,18 @@ export default async function Page({
                   unit,
                   quantity: Number(quantity),
                 }),
-              ) ?? [],
+              ) ??
+              (catalogProduct
+                ? [
+                    {
+                      productId: catalogProduct.id,
+                      description: catalogProduct.name,
+                      unit: catalogProduct.baseUnit,
+                      quantity: 1,
+                    },
+                  ]
+                : []),
+            preferredSupplier,
           }}
         />
       </div>

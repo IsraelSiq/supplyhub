@@ -35,6 +35,7 @@ export function BasketForm({
     state: string;
     city: string;
     items: BasketRow[];
+    preferredSupplier?: { id: string; name: string };
   };
   categories: { id: string; name: string }[];
 }) {
@@ -51,6 +52,14 @@ export function BasketForm({
   const [mode, setMode] = useState<"TARGETED" | "BROADCAST">("TARGETED");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const preferredSupplier = items.some(
+    (item) => item.productId && item.productId === initial.items[0]?.productId,
+  )
+    ? initial.preferredSupplier
+    : undefined;
+  const preferredIsEligible = match?.suppliers.some(
+    (supplier) => supplier.id === preferredSupplier?.id,
+  );
 
   function add(item: BasketRow) {
     setItems([...items, { ...item, key }]);
@@ -102,8 +111,18 @@ export function BasketForm({
     setPending(true);
     try {
       if (!match) {
-        setMatch(await requestJson<Match>("/api/rfqs/match", "POST", basket));
-        setSelected([]);
+        const nextMatch = await requestJson<Match>(
+          "/api/rfqs/match",
+          "POST",
+          basket,
+        );
+        setMatch(nextMatch);
+        setSelected(
+          preferredSupplier &&
+            nextMatch.suppliers.some(({ id }) => id === preferredSupplier.id)
+            ? [preferredSupplier.id]
+            : [],
+        );
       } else {
         setSent(
           await requestJson<Sent>("/api/rfqs", "POST", {
@@ -156,6 +175,14 @@ export function BasketForm({
 
   return (
     <form onSubmit={submit} className="space-y-5">
+      {preferredSupplier && (
+        <p className="text-sm text-muted-foreground">
+          Fornecedor da oferta: <strong>{preferredSupplier.name}</strong>.
+          {match && !preferredIsEligible
+            ? " Este fornecedor não é elegível para a cesta e o local de entrega informados."
+            : " Se for elegível para a entrega, ele será pré-selecionado."}
+        </p>
+      )}
       <fieldset
         className={`${panel} grid gap-4 md:grid-cols-2`}
         disabled={pending}

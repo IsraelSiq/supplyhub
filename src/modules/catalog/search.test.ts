@@ -41,6 +41,7 @@ describe.skipIf(!hasDb)(
     let officeCatId = "";
     let rsSupplierId = "";
     let brSupplierId = "";
+    let paperProductId = "";
 
     beforeAll(async () => {
       const db = getDb();
@@ -173,6 +174,7 @@ describe.skipIf(!hasDb)(
       const paperProd = await createProduct(db, {
         categoryId: officeCatId,
         name: `Papel Sulfite A4 Teste ${suffix}`,
+        description: "Papel para impressoras a laser e jato de tinta.",
         brand: "Office",
         gtinEan: "7899990005678",
         baseUnit: "UN",
@@ -181,6 +183,7 @@ describe.skipIf(!hasDb)(
         requiredBuyerDocTypes: [],
         aliases: ["sulfite teste"],
       });
+      paperProductId = paperProd.id;
 
       await createOffer(db, {
         supplierOrganizationId: rsSupplierId,
@@ -308,6 +311,29 @@ describe.skipIf(!hasDb)(
         ean,
         longerGtin,
       ]);
+    });
+
+    it("finds a single catalog product by id with its details and active offers", async () => {
+      const db = getDb();
+      const result = await searchCatalog(db, { productId: paperProductId });
+      expect(result.total).toBe(1);
+      expect(result.items).toEqual([
+        expect.objectContaining({
+          id: paperProductId,
+          description: "Papel para impressoras a laser e jato de tinta.",
+          attributes: { gramatura: 75 },
+          eligibleOffers: [
+            expect.objectContaining({
+              supplierOrganizationId: brSupplierId,
+              referencePriceCents: 2500,
+            }),
+          ],
+        }),
+      ]);
+      const unknown = await searchCatalog(db, {
+        productId: crypto.randomUUID(),
+      });
+      expect(unknown.items).toEqual([]);
     });
 
     it("filters eligible suppliers by UF and CEP coverage", async () => {

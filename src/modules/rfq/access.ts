@@ -2,6 +2,23 @@ import { and, eq, ne } from "drizzle-orm";
 import { memberships, organizations } from "@/db/schema";
 import { AuthError } from "@/modules/auth-orgs/errors";
 import type { TenantIdentity, Transaction } from "@/modules/auth-orgs/session";
+import type { Viewer } from "@/modules/auth-orgs/viewer";
+
+function canWriteWorkflow(role: Viewer["role"], side: "buyer" | "supplier") {
+  return [
+    "OWNER",
+    "ADMIN",
+    side === "buyer" ? "BUYER_AGENT" : "SALES_AGENT",
+  ].includes(role);
+}
+
+export function canRequestQuote(viewer: Viewer | null): viewer is Viewer {
+  return Boolean(
+    viewer?.isBuyer &&
+    viewer.organizationStatus !== "SUSPENDED" &&
+    canWriteWorkflow(viewer.role, "buyer"),
+  );
+}
 
 export async function workflowActor(
   tx: Transaction,
@@ -24,8 +41,7 @@ export async function workflowActor(
         ),
       ),
     );
-  const agent = side === "buyer" ? "BUYER_AGENT" : "SALES_AGENT";
-  if (!actor || (write && !["OWNER", "ADMIN", agent].includes(actor.role)))
+  if (!actor || (write && !canWriteWorkflow(actor.role, side)))
     throw new AuthError(
       403,
       "Sua empresa ou perfil não tem permissão para esta ação.",
