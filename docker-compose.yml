@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: supplyhub
       POSTGRES_DB: supplyhub
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - supplyhub-pg:/var/lib/postgresql/data
     healthcheck:
