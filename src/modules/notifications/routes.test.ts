@@ -46,6 +46,7 @@ describe("notification routes", () => {
     expect((await verify(post({ token: "sample" }))).status).toBe(503);
     vi.stubEnv("DATABASE_URL", "test");
     vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("TRUST_PROXY", "1");
     const verification = vi
       .spyOn(MagicTokenService.prototype, "verifyToken")
       .mockResolvedValueOnce({ ok: false, reason: "invalid" })
@@ -88,10 +89,11 @@ describe("notification routes", () => {
     [{ "x-real-ip": "192.0.2.7" }, "192.0.2.7"],
     [{}, undefined],
   ] as const)(
-    "extracts the non-Vercel client IP from %j",
+    "extracts the non-Vercel client IP from trusted proxy headers %j",
     async (headers, ip) => {
       vi.stubEnv("DATABASE_URL", "test");
       vi.stubEnv("VERCEL", undefined);
+      vi.stubEnv("TRUST_PROXY", "1");
       const verification = vi
         .spyOn(MagicTokenService.prototype, "verifyToken")
         .mockResolvedValue({ ok: false, reason: "invalid" });
@@ -101,6 +103,27 @@ describe("notification routes", () => {
       expect(verification).toHaveBeenCalledExactlyOnceWith("sample", ip);
     },
   );
+
+  it("ignores client-supplied forwarding headers outside Vercel without proxy trust", async () => {
+    vi.stubEnv("DATABASE_URL", "test");
+    vi.stubEnv("VERCEL", undefined);
+    vi.stubEnv("TRUST_PROXY", undefined);
+    const verification = vi
+      .spyOn(MagicTokenService.prototype, "verifyToken")
+      .mockResolvedValue({ ok: false, reason: "invalid" });
+    const response = await verify(
+      post(
+        { token: "sample" },
+        {
+          "x-forwarded-for": "192.0.2.5",
+          "x-real-ip": "192.0.2.7",
+          "x-vercel-forwarded-for": "192.0.2.8",
+        },
+      ),
+    );
+    expect(response.status).toBe(401);
+    expect(verification).toHaveBeenCalledExactlyOnceWith("sample", undefined);
+  });
 
   it("renders WhatsApp without a phone and rejects invalid payload, phone, and URL schemes", async () => {
     const event = eventExamples[0];

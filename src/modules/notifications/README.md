@@ -26,10 +26,11 @@
   `/api/notifications/magic-links/verify` sem registrá-lo. O token dura até
   24 horas por padrão, limitado pelo prazo da RFQ. O fechamento da RFQ deve
   chamar `revokeRfqTokens`; a verificação também rejeita RFQs não abertas.
-  O limite é de 10 verificações por minuto por IP. Fora da Vercel, coloque
-  o app atrás de um proxy confiável que sobrescreva `X-Forwarded-For` e
-  `X-Real-IP` recebidos do cliente. Sem IP, o limite compartilhado se
-  aplica só a tentativas rejeitadas, não a convites válidos.
+  O limite é de 10 verificações por minuto por IP. Fora da Vercel, defina
+  `TRUST_PROXY=1` somente se todo o tráfego passar por um proxy confiável
+  que sobrescreva `X-Forwarded-For` e `X-Real-IP` recebidos do cliente. Sem
+  IP confiável, o limite compartilhado se aplica só a tentativas rejeitadas,
+  não a convites válidos.
 - WhatsApp é manual: `POST /api/notifications/whatsapp-link` formata
   `{ event, phone? }` em um link `wa.me` e não envia mensagem. Para eventos
   enfileirados, a URL gerada é devolvida somente ao processador autenticado;
