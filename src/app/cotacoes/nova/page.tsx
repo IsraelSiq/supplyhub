@@ -9,6 +9,7 @@ import { getViewer } from "@/modules/auth-orgs/viewer";
 import { searchCatalog } from "@/modules/catalog";
 import {
   normalizeCep,
+  normalizeState,
   resolveBuyerLocation,
   stateFromCep,
 } from "@/modules/catalog/coverage";
@@ -82,15 +83,18 @@ export default async function Page({
       const location = resolveBuyerLocation({ cep, state: uf, city: cidade });
       const cepState = stateFromCep(location.cep);
       const cityMatchesState = !cepState || location.state === cepState;
+      const isCompanyDestination =
+        cepState &&
+        location.cep === normalizeCep(company.cep) &&
+        cepState === normalizeState(company.state);
       if (location.cep || location.state || location.city) {
         delivery = {
           cep: location.cep ?? "",
           state: cepState ?? location.state ?? "",
           city:
             (cityMatchesState ? location.city : null) ??
-            (location.cep && location.cep === normalizeCep(company.cep)
-              ? (company.city ?? "")
-              : ""),
+            (isCompanyDestination ? company.city : null) ??
+            "",
         };
       }
       const supplier = catalogProduct.eligibleOffers.find(
