@@ -73,6 +73,9 @@ async function main() {
               and(
                 eq(schema.canonicalProducts.categoryId, cat.id),
                 eq(schema.canonicalProducts.name, product.name),
+                product.brand === undefined
+                  ? isNull(schema.canonicalProducts.brand)
+                  : eq(schema.canonicalProducts.brand, product.brand),
               ),
             )
             .orderBy(
