@@ -42,28 +42,39 @@ async function main() {
           description: segment.description,
           isRegulated: segment.isRegulated,
         })
-        .onConflictDoUpdate({
-          target: schema.segments.slug,
-          set: { slug: segment.slug },
-        })
+        .onConflictDoNothing({ target: schema.segments.slug })
         .returning({ id: schema.segments.id });
+      const segmentId =
+        seg?.id ??
+        (await tx.query.segments.findFirst({
+          columns: { id: true },
+          where: eq(schema.segments.slug, segment.slug),
+        }))!.id;
 
       for (const category of segment.categories) {
         const [cat] = await tx
           .insert(schema.categories)
           .values({
-            segmentId: seg.id,
+            segmentId,
             slug: category.slug,
             name: category.name,
             restrictionLevel: category.restrictionLevel,
             requiredBuyerDocTypes: category.requiredBuyerDocTypes,
             attributeSchema: category.attributeSchema,
           })
-          .onConflictDoUpdate({
+          .onConflictDoNothing({
             target: [schema.categories.segmentId, schema.categories.slug],
-            set: { slug: category.slug },
           })
           .returning({ id: schema.categories.id });
+        const categoryId =
+          cat?.id ??
+          (await tx.query.categories.findFirst({
+            columns: { id: true },
+            where: and(
+              eq(schema.categories.segmentId, segmentId),
+              eq(schema.categories.slug, category.slug),
+            ),
+          }))!.id;
 
         for (const product of category.products) {
           const [existing] = await tx
@@ -71,7 +82,7 @@ async function main() {
             .from(schema.canonicalProducts)
             .where(
               and(
-                eq(schema.canonicalProducts.categoryId, cat.id),
+                eq(schema.canonicalProducts.categoryId, categoryId),
                 eq(schema.canonicalProducts.name, product.name),
                 product.brand === undefined
                   ? isNull(schema.canonicalProducts.brand)
@@ -88,7 +99,7 @@ async function main() {
             : await tx
                 .insert(schema.canonicalProducts)
                 .values({
-                  categoryId: cat.id,
+                  categoryId,
                   name: product.name,
                   brand: product.brand,
                   gtinEan: product.gtinEan,
@@ -133,38 +144,44 @@ async function main() {
           state: org.state,
           city: org.city,
         })
-        .onConflictDoUpdate({
-          target: schema.organizations.cnpj,
-          set: { cnpj: org.cnpj },
-        })
+        .onConflictDoNothing({ target: schema.organizations.cnpj })
         .returning({ id: schema.organizations.id });
+      const organizationId =
+        organization?.id ??
+        (await tx.query.organizations.findFirst({
+          columns: { id: true },
+          where: eq(schema.organizations.cnpj, org.cnpj),
+        }))!.id;
 
       const [user] = await tx
         .insert(schema.users)
         .values({ name: org.user.name, email: org.user.email })
-        .onConflictDoUpdate({
-          target: schema.users.email,
-          set: { email: org.user.email },
-        })
+        .onConflictDoNothing({ target: schema.users.email })
         .returning({ id: schema.users.id });
+      const userId =
+        user?.id ??
+        (await tx.query.users.findFirst({
+          columns: { id: true },
+          where: eq(schema.users.email, org.user.email),
+        }))!.id;
       await tx
         .insert(schema.memberships)
         .values({
-          organizationId: organization.id,
-          userId: user.id,
+          organizationId,
+          userId,
           role: "OWNER",
         })
         .onConflictDoNothing();
       await tx
         .insert(schema.authCredentials)
         .values({
-          userId: user.id,
+          userId,
           passwordHash,
         })
         .onConflictDoNothing();
       demoOrganizations.set(org.user.email, {
-        organizationId: organization.id,
-        userId: user.id,
+        organizationId,
+        userId,
       });
 
       for (const area of org.coverage ?? []) {
@@ -174,7 +191,7 @@ async function main() {
           .from(coverage)
           .where(
             and(
-              eq(coverage.organizationId, organization.id),
+              eq(coverage.organizationId, organizationId),
               eq(coverage.type, area.type),
               "state" in area
                 ? eq(coverage.state, area.state)
@@ -192,9 +209,7 @@ async function main() {
           )
           .limit(1);
         if (!existing)
-          await tx
-            .insert(coverage)
-            .values({ ...area, organizationId: organization.id });
+          await tx.insert(coverage).values({ ...area, organizationId });
       }
 
       for (const offer of org.offers ?? []) {
@@ -204,7 +219,7 @@ async function main() {
         const [inserted] = await tx
           .insert(schema.supplierOffers)
           .values({
-            supplierOrganizationId: organization.id,
+            supplierOrganizationId: organizationId,
             productId,
             sku: offer.sku,
             priceMode: offer.priceMode,
