@@ -1,0 +1,85 @@
+import { z } from "zod";
+
+export const notificationLinkSchema = z.url({ protocol: /^https?$/ }).refine(
+  (link) => {
+    const url = new URL(link);
+    return !url.username && !url.password;
+  },
+  { message: "O link não pode conter credenciais." },
+);
+
+const inviteFields = z.object({
+  supplierName: z.string().trim().min(1),
+  buyerName: z.string().trim().min(1),
+  itemCount: z.number().int().positive(),
+});
+
+export const rfqInviteSentSchema = z.object({
+  type: z.literal("RFQ_INVITE_SENT"),
+  payload: inviteFields.extend({ link: notificationLinkSchema }),
+});
+
+export const quoteSubmittedSchema = z.object({
+  type: z.literal("QUOTE_SUBMITTED"),
+  payload: z.object({
+    buyerName: z.string().trim().min(1),
+    supplierName: z.string().trim().min(1),
+    rfqReference: z.string().trim().min(1),
+    link: notificationLinkSchema,
+  }),
+});
+
+export const orderConfirmedSchema = z.object({
+  type: z.literal("ORDER_CONFIRMED"),
+  payload: z.object({
+    recipientName: z.string().trim().min(1),
+    orderReference: z.string().trim().min(1),
+    link: notificationLinkSchema,
+  }),
+});
+
+export const notificationEventSchema = z.discriminatedUnion("type", [
+  rfqInviteSentSchema,
+  quoteSubmittedSchema,
+  orderConfirmedSchema,
+]);
+
+export type RfqInviteSent = z.infer<typeof rfqInviteSentSchema>;
+export type QuoteSubmitted = z.infer<typeof quoteSubmittedSchema>;
+export type OrderConfirmed = z.infer<typeof orderConfirmedSchema>;
+export type NotificationEvent = z.infer<typeof notificationEventSchema>;
+
+export const queuedEventSchema = z.discriminatedUnion("type", [
+  rfqInviteSentSchema.extend({
+    payload: inviteFields.extend({ inviteId: z.uuid() }).strict(),
+  }),
+  quoteSubmittedSchema,
+  orderConfirmedSchema,
+]);
+
+export const notificationChannelSchema = z.enum([
+  "EMAIL",
+  "WHATSAPP_LINK",
+  "IN_APP",
+]);
+
+export type NotificationChannel = z.infer<typeof notificationChannelSchema>;
+
+const outboxMetadataSchema = z.object({
+  aggregateType: z.string().trim().min(1).max(60),
+  aggregateId: z.uuid(),
+  channel: notificationChannelSchema,
+  recipientEmail: z.email().optional(),
+  phone: z.string().trim().min(1).nullish(),
+  idempotencyKey: z.string().trim().min(1).max(256).optional(),
+  availableAt: z.date().optional(),
+});
+
+export const outboxEventInputSchema = z
+  .intersection(queuedEventSchema, outboxMetadataSchema)
+  .refine((input) => input.channel !== "EMAIL" || !!input.recipientEmail, {
+    path: ["recipientEmail"],
+    message: "O canal de e-mail exige um destinatário.",
+  });
+
+export type OutboxEventInput = z.infer<typeof outboxEventInputSchema>;

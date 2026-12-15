@@ -1,0 +1,69 @@
+import type { NotificationEvent } from "./events";
+
+export type EmailTemplate = { subject: string; html: string; text: string };
+
+const htmlEntities: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => htmlEntities[character]);
+}
+
+function template(
+  subject: string,
+  greeting: string,
+  body: string,
+  action: string,
+  link: string,
+): EmailTemplate {
+  return {
+    subject,
+    text: [greeting, body, `${action}: ${link}`, "Equipe SupplyHub"].join(
+      "\n\n",
+    ),
+    html: `<p>${escapeHtml(greeting)}</p><p>${escapeHtml(body)}</p><p><a href="${escapeHtml(link)}">${escapeHtml(action)}</a></p><p>Equipe SupplyHub</p>`,
+  };
+}
+
+export function renderNotificationEmail(
+  event: NotificationEvent,
+): EmailTemplate {
+  switch (event.type) {
+    case "RFQ_INVITE_SENT": {
+      const { supplierName, buyerName, itemCount, link } = event.payload;
+      const items = itemCount === 1 ? "1 item" : `${itemCount} itens`;
+      return template(
+        "Convite para cotação no SupplyHub",
+        `Olá, ${supplierName}!`,
+        `${buyerName} solicitou uma cotação com ${items}. Use seu link pessoal para responder sem fazer login.`,
+        "Responder à cotação",
+        link,
+      );
+    }
+    case "QUOTE_SUBMITTED": {
+      const { buyerName, supplierName, rfqReference, link } = event.payload;
+      return template(
+        "Nova proposta recebida no SupplyHub",
+        `Olá, ${buyerName}!`,
+        `${supplierName} enviou uma proposta para a cotação ${rfqReference}.`,
+        "Consultar proposta",
+        link,
+      );
+    }
+    case "ORDER_CONFIRMED": {
+      const { recipientName, orderReference, link } = event.payload;
+      return template(
+        "Pedido fechado no SupplyHub",
+        `Olá, ${recipientName}!`,
+        `O pedido ${orderReference} foi confirmado.`,
+        "Acompanhar pedido",
+        link,
+      );
+    }
+  }
+}
