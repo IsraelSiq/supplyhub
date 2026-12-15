@@ -40,6 +40,17 @@ export function SiteHeader() {
           </Link>
         </div>
       </div>
+      <nav className="flex gap-4 overflow-x-auto border-t px-4 py-2 text-sm whitespace-nowrap text-muted-foreground md:hidden">
+        {navItems.map((item) => (
+          <Link
+            key={item.href}
+            href={item.href}
+            className="hover:text-foreground"
+          >
+            {item.label}
+          </Link>
+        ))}
+      </nav>
     </header>
   );
 }
