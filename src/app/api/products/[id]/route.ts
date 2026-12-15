@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
+import { assertSameOrigin } from "@/modules/auth-orgs/http";
 import {
   deleteProduct,
   getProductById,
   toCatalogErrorResponse,
   updateProduct,
 } from "@/modules/catalog";
+import { requireCatalogAdmin } from "@/modules/catalog/access";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +29,8 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
+    assertSameOrigin(request);
+    await requireCatalogAdmin();
     const { id } = await context.params;
     const body = await request.json();
     const product = await updateProduct(getDb(), id, body);
@@ -37,10 +41,12 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
   try {
+    assertSameOrigin(request);
+    await requireCatalogAdmin();
     const { id } = await context.params;
     await deleteProduct(getDb(), id);
     return NextResponse.json({ deleted: true });

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
+import { assertSameOrigin } from "@/modules/auth-orgs/http";
 import {
   CSV_TEMPLATE,
   CatalogError,
@@ -7,6 +8,10 @@ import {
   importOffersFromCsv,
   toCatalogErrorResponse,
 } from "@/modules/catalog";
+import {
+  requireSupplierCatalogAccess,
+  resolveSupplierOrganizationId,
+} from "@/modules/catalog/access";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +28,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    assertSameOrigin(request);
+    const viewer = await requireSupplierCatalogAccess();
     const db = getDb();
     const contentType = request.headers.get("content-type") ?? "";
     let supplierOrganizationId = "";
@@ -51,14 +58,19 @@ export async function POST(request: Request) {
         );
       }
     } else {
-      const parsed = csvImportBodySchema.parse(await request.json());
-      supplierOrganizationId = parsed.supplierOrganizationId;
+      const parsed = csvImportBodySchema
+        .partial({ supplierOrganizationId: true })
+        .parse(await request.json());
+      supplierOrganizationId = parsed.supplierOrganizationId ?? "";
       csv = parsed.csv;
       dryRun = parsed.dryRun;
     }
 
     const validated = csvImportBodySchema.parse({
-      supplierOrganizationId,
+      supplierOrganizationId: resolveSupplierOrganizationId(
+        viewer,
+        supplierOrganizationId,
+      ),
       csv,
       dryRun,
     });

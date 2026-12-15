@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { buttonVariants } from "@/components/ui/button";
 import { getDb } from "@/db";
 import {
@@ -7,6 +8,8 @@ import {
   listProducts,
   listSuppliers,
 } from "@/modules/catalog";
+import { canManageSupplierCatalog } from "@/modules/catalog/access";
+import { currentViewer, type Viewer } from "@/modules/auth-orgs/viewer";
 import { SupplierCatalogClient } from "./supplier-catalog-client";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +18,35 @@ export const metadata = {
 };
 
 export default async function FornecedorCatalogoPage() {
+  let viewer: Viewer | null = null;
+  let sessionError = false;
+  try {
+    viewer = await currentViewer();
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("[fornecedores/catalogo]", error);
+    sessionError = true;
+  }
+  if (!viewer && !sessionError) redirect("/login");
+  if (viewer && !canManageSupplierCatalog(viewer)) {
+    return (
+      <div role="alert" className="mx-auto max-w-xl space-y-4 px-4 py-16">
+        <h1 className="text-2xl font-semibold">Acesso restrito</h1>
+        <p className="text-muted-foreground">
+          {viewer.isSupplier
+            ? "Seu papel na empresa não permite gerenciar o catálogo. Peça acesso a um proprietário ou administrador."
+            : "O catálogo é exclusivo de empresas fornecedoras. Ative o perfil de fornecedor no perfil da empresa."}
+        </p>
+        <Link
+          href="/empresa"
+          className={buttonVariants({ variant: "outline" })}
+        >
+          Ir para o perfil da empresa
+        </Link>
+      </div>
+    );
+  }
+
   let suppliers: Awaited<ReturnType<typeof listSuppliers>> = [];
   let categories: Awaited<ReturnType<typeof listCategories>> = [];
   let products: Awaited<ReturnType<typeof listProducts>> = [];
@@ -22,17 +54,17 @@ export default async function FornecedorCatalogoPage() {
   let dbError: string | null = null;
 
   try {
+    if (!viewer) throw new Error("Sessão indisponível.");
+    const organizationId = viewer.organizationId;
     const db = getDb();
-    [suppliers, categories, products] = await Promise.all([
-      listSuppliers(db),
+    [suppliers, categories, products, offers] = await Promise.all([
+      listSuppliers(db).then((rows) =>
+        rows.filter((supplier) => supplier.id === organizationId),
+      ),
       listCategories(db),
       listProducts(db),
+      listOffers(db, { supplierOrganizationId: organizationId }),
     ]);
-    if (suppliers[0]) {
-      offers = await listOffers(db, {
-        supplierOrganizationId: suppliers[0].id,
-      });
-    }
   } catch (error) {
     console.error("[fornecedores/catalogo]", error);
     dbError =

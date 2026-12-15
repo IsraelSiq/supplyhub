@@ -1,56 +1,38 @@
-import Link from "next/link";
-import { Boxes } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
+import { unstable_rethrow } from "next/navigation";
+import { currentViewer } from "@/modules/auth-orgs/viewer";
+import { SiteHeaderView } from "./site-header-view";
 
-export const navItems = [
-  { href: "/buscar", label: "Buscar produtos" },
-  { href: "/segmentos", label: "Segmentos" },
-  { href: "/cotacoes", label: "Minhas cotações" },
-  { href: "/fornecedores", label: "Para fornecedores" },
-];
+async function headerViewer() {
+  try {
+    const viewer = await currentViewer();
+    if (!viewer) return null;
+    const {
+      userName,
+      email,
+      organizationName,
+      organizationStatus,
+      isBuyer,
+      isSupplier,
+      isPlatformAdmin,
+      role,
+    } = viewer;
+    return {
+      userName,
+      email,
+      organizationName,
+      organizationStatus,
+      isBuyer,
+      isSupplier,
+      isPlatformAdmin,
+      role,
+    };
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("[site-header]", error);
+    return null;
+  }
+}
 
-export function SiteHeader() {
-  return (
-    <header className="border-b bg-background/95 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4">
-        <Link href="/" className="flex items-center gap-2 font-semibold">
-          <Boxes className="size-5 text-primary" />
-          SupplyHub
-        </Link>
-        <nav className="hidden flex-1 items-center gap-4 text-sm text-muted-foreground md:flex">
-          {navItems.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="hover:text-foreground"
-            >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-        <div className="ml-auto flex items-center gap-2">
-          <Link
-            href="/fornecedores"
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-          >
-            Sou fornecedor
-          </Link>
-          <Link href="/buscar" className={buttonVariants({ size: "sm" })}>
-            Pedir cotação
-          </Link>
-        </div>
-      </div>
-      <nav className="flex gap-4 overflow-x-auto border-t px-4 py-2 text-sm whitespace-nowrap text-muted-foreground md:hidden">
-        {navItems.map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            className="hover:text-foreground"
-          >
-            {item.label}
-          </Link>
-        ))}
-      </nav>
-    </header>
-  );
+export async function SiteHeader() {
+  return <SiteHeaderView viewer={await headerViewer()} />;
 }
