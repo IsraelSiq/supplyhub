@@ -9,8 +9,8 @@ export const organizationStatus = pgEnum("organization_status", [
 export const membershipRole = pgEnum("membership_role", [
   "OWNER",
   "ADMIN",
-  "BUYER",
-  "SUPPLIER_AGENT",
+  "BUYER_AGENT",
+  "SALES_AGENT",
   "VIEWER",
 ]);
 

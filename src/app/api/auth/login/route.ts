@@ -1,0 +1,17 @@
+import { login } from "@/modules/auth-orgs/auth";
+import {
+  assertSameOrigin,
+  authResponse,
+  readInput,
+  respond,
+  sessionFromCookie,
+} from "@/modules/auth-orgs/http";
+import { loginInput } from "@/modules/auth-orgs/validation";
+
+export function POST(request: Request) {
+  return respond(async () => {
+    assertSameOrigin(request);
+    const input = await readInput(request, loginInput);
+    return authResponse(await login(input, await sessionFromCookie()));
+  });
+}
