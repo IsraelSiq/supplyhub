@@ -9,6 +9,7 @@ import {
   listSuppliers,
 } from "@/modules/catalog";
 import { canManageSupplierCatalog } from "@/modules/catalog/access";
+import { withTenant } from "@/modules/auth-orgs/tenant";
 import { currentViewer, type Viewer } from "@/modules/auth-orgs/viewer";
 import { SupplierCatalogClient } from "./supplier-catalog-client";
 
@@ -63,7 +64,7 @@ export default async function FornecedorCatalogoPage() {
       ),
       listCategories(db),
       listProducts(db),
-      listOffers(db, { supplierOrganizationId: organizationId }),
+      withTenant(viewer, "company:read", (tx) => listOffers(tx)),
     ]);
   } catch (error) {
     console.error("[fornecedores/catalogo]", error);

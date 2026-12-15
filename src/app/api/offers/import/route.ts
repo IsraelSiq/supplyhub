@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/db";
 import { assertSameOrigin } from "@/modules/auth-orgs/http";
+import { withTenant } from "@/modules/auth-orgs/tenant";
 import {
   CSV_TEMPLATE,
   CatalogError,
@@ -30,7 +30,6 @@ export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
     const viewer = await requireSupplierCatalogAccess();
-    const db = getDb();
     const contentType = request.headers.get("content-type") ?? "";
     let supplierOrganizationId = "";
     let csv = "";
@@ -75,7 +74,9 @@ export async function POST(request: Request) {
       dryRun,
     });
 
-    const report = await importOffersFromCsv(db, validated);
+    const report = await withTenant(viewer, "company:read", (tx) =>
+      importOffersFromCsv(tx, validated),
+    );
     return NextResponse.json({ report });
   } catch (error) {
     return toCatalogErrorResponse(error);

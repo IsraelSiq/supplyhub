@@ -1,14 +1,15 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { assertSameOrigin } from "@/modules/auth-orgs/http";
+import { withTenant } from "@/modules/auth-orgs/tenant";
 import {
   deleteOffer,
   getOfferById,
+  CatalogError,
   toCatalogErrorResponse,
   updateOffer,
 } from "@/modules/catalog";
 import {
-  offerNotFound,
   optionalCatalogViewer,
   requireSupplierCatalogAccess,
   resolveSupplierOrganizationId,
@@ -16,30 +17,31 @@ import {
 
 export const dynamic = "force-dynamic";
 
-async function getOwnOffer(id: string) {
-  const viewer = await requireSupplierCatalogAccess();
-  const offer = await getOfferById(getDb(), id);
-  if (offer.supplierOrganizationId !== viewer.organizationId) {
-    throw offerNotFound();
-  }
-  return { viewer, offer };
-}
-
 export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
   try {
     const { id } = await context.params;
-    const offer = await getOfferById(getDb(), id);
-    if (!offer.isActive) {
-      const viewer = await optionalCatalogViewer();
-      if (
-        !viewer?.isPlatformAdmin &&
-        viewer?.organizationId !== offer.supplierOrganizationId
-      ) {
-        throw offerNotFound();
+    const viewer = await optionalCatalogViewer();
+    let offer;
+    if (viewer?.isPlatformAdmin) {
+      offer = await getOfferById(getDb(), id);
+    } else if (viewer) {
+      try {
+        offer = await getOfferById(getDb(), id, true);
+      } catch (error) {
+        if (
+          !(error instanceof CatalogError) ||
+          error.code !== "OFFER_NOT_FOUND"
+        )
+          throw error;
+        offer = await withTenant(viewer, "company:read", (tx) =>
+          getOfferById(tx, id),
+        );
       }
+    } else {
+      offer = await getOfferById(getDb(), id, true);
     }
     return NextResponse.json(
       { offer },
@@ -57,10 +59,12 @@ export async function PATCH(
   try {
     assertSameOrigin(request);
     const { id } = await context.params;
-    const { viewer } = await getOwnOffer(id);
-    const body = await request.json();
-    resolveSupplierOrganizationId(viewer, body?.supplierOrganizationId);
-    const offer = await updateOffer(getDb(), id, body);
+    const viewer = await requireSupplierCatalogAccess();
+    const offer = await withTenant(viewer, "company:read", async (tx) => {
+      const body = await request.json();
+      resolveSupplierOrganizationId(viewer, body?.supplierOrganizationId);
+      return updateOffer(tx, id, body);
+    });
     return NextResponse.json({ offer });
   } catch (error) {
     return toCatalogErrorResponse(error);
@@ -74,8 +78,8 @@ export async function DELETE(
   try {
     assertSameOrigin(request);
     const { id } = await context.params;
-    await getOwnOffer(id);
-    await deleteOffer(getDb(), id);
+    const viewer = await requireSupplierCatalogAccess();
+    await withTenant(viewer, "company:read", (tx) => deleteOffer(tx, id));
     return NextResponse.json({ deleted: true });
   } catch (error) {
     return toCatalogErrorResponse(error);

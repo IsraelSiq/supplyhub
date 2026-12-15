@@ -23,11 +23,42 @@ cp .env.example .env
 npm install
 npm run db:up        # Postgres 16 via docker compose
 npm run db:migrate   # aplica as migrations de drizzle/
-npm run db:seed      # 2 segmentos (1 regulado, 1 comum), produtos, fornecedores e comprador
+npm run db:seed      # catálogo, contas e cotação de demonstração
 npm run dev          # http://localhost:3000
 ```
 
 `GET /api/health` mostra se o app está conectado ao banco.
+
+### Dados de demonstração
+
+Use o seed somente em um banco descartável de demonstração ou de teste: as
+credenciais abaixo são públicas. O seed pode ser executado novamente sem limpar o
+banco, duplicar os dados demo ou redefinir senhas já gravadas.
+
+| Papel                             | Login                             |
+| --------------------------------- | --------------------------------- |
+| Comprador PJ — Pet Bem Estar      | `carla@petbemestar.example`       |
+| Fornecedor 1 — VetSul             | `ana@vetsul.example`              |
+| Fornecedor 2 — Brasil Suprimentos | `bruno@brasilsuprimentos.example` |
+| Admin da plataforma               | `admin@supplyhub.example`         |
+
+Senha inicial das quatro contas: `SupplyHubDemo2026!`.
+
+- Em `/buscar`, explore os segmentos `saude-animal` e `escritorio-limpeza`.
+- Entre como compradora e abra **Cotação demo — materiais para a clínica** em
+  `/cotacoes`. Os fornecedores veem o convite em `/fornecedores/cotacoes`.
+- Na primeira execução, o seed imprime um link `/responder/<token>` por
+  fornecedor. Abra o link sem login para testar a resposta por convite. Os
+  links expiram em até 30 dias e não são impressos novamente nem renovados
+  pelo seed. Fora desse cenário, envie uma nova cotação e use seu link de convite.
+- Entre como admin e abra `/admin/empresas` para revisar as empresas.
+
+Para enviar novas cotações, exporte uma chave de convites antes de subir o app:
+`export NOTIFICATIONS_MAGIC_SECRET="$(openssl rand -hex 32)"`. Em produção,
+configure também `NEXT_PUBLIC_APP_URL` e `AUTH_ORIGIN` com a origem HTTPS
+pública exata. Mantenha a chave de convites estável enquanto houver convites
+pendentes. As sessões usam tokens opacos armazenados no Postgres e não
+precisam de um segredo de sessão separado.
 
 ## Scripts
 
@@ -62,7 +93,7 @@ lá com testes ao lado (`*.test.ts`); as rotas em `src/app` apenas orquestram.
 
 - Valores monetários em centavos (`*_cents`, inteiros); quantidades e embalagens em `numeric`.
 - Todo item normaliza para uma unidade base (`UN`, `ML`, `G`, `KG`, `M`).
-- Tabelas de tenant carregam `organization_id` (RLS chega no PR 2).
+- O catálogo canônico é compartilhado; no papel de tenant, fornecedores autorizados podem inserir produtos, mas não editar ou excluir os existentes. As ofertas e suas faixas ficam isoladas na área do fornecedor; busca e catálogo público continuam exibindo as ofertas ativas.
 - Alterou `src/db/schema`? Rode `npm run db:generate` e commite a migration; o CI falha se faltar.
 - Venda restrita: `categories.restriction_level` + `canonical_products.restricted` e
   `required_buyer_doc_types`. Nesta fase só o selo aparece; a verificação documental é da Fase 2.
