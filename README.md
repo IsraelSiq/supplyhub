@@ -60,6 +60,14 @@ pública exata. Mantenha a chave de convites estável enquanto houver convites
 pendentes. As sessões usam tokens opacos armazenados no Postgres e não
 precisam de um segredo de sessão separado.
 
+### Importação de catálogo por CSV
+
+Em `/fornecedores/catalogo`, baixe o modelo na aba **Importar CSV** e use
+**Validar CSV (simulação)** para conferir as linhas antes de gravá-las. Ao
+atualizar uma oferta com preço público, omita a coluna `tiers` ou a célula da
+linha para manter as faixas atuais. Para removê-las, inclua a célula vazia
+(mantenha o delimitador se for a última coluna).
+
 ## Scripts
 
 | Script                                         | O que faz                                                         |

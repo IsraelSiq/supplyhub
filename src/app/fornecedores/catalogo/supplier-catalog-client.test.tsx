@@ -1,0 +1,132 @@
+// @vitest-environment jsdom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import type { SupplierOfferRecord } from "@/modules/catalog/offers";
+import { SupplierCatalogClient } from "./supplier-catalog-client";
+
+const offer: SupplierOfferRecord = {
+  id: "offer-1",
+  supplierOrganizationId: "supplier-1",
+  supplierName: "VetSul",
+  productId: "product-1",
+  productName: "Seringa",
+  productBrand: null,
+  productBaseUnit: "UN",
+  categoryName: "Uso clínico",
+  sku: null,
+  priceMode: "ON_QUOTE",
+  referencePriceCents: null,
+  packUnit: "CX",
+  packQuantity: 10,
+  packLabel: "cx c/ 10 un",
+  normalizedUnitPriceCents: null,
+  minOrderQuantity: 1,
+  isActive: true,
+  tiers: [],
+  createdAt: new Date(),
+  updatedAt: new Date(),
+};
+
+function renderCatalog() {
+  render(
+    <SupplierCatalogClient
+      initialSuppliers={[
+        {
+          id: offer.supplierOrganizationId,
+          legalName: "VetSul",
+          tradeName: null,
+          cnpj: "11222333000181",
+          city: null,
+          state: null,
+        },
+      ]}
+      initialCategories={[]}
+      initialProducts={[]}
+      initialOffers={[offer]}
+    />,
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it("deactivates and reactivates an offer without deleting it", async () => {
+  let active = true;
+  const fetchMock = vi.fn((_url: string, init?: RequestInit) => {
+    if (init?.method === "PATCH") {
+      active = JSON.parse(String(init.body)).isActive;
+    }
+    return Promise.resolve(
+      Response.json({ offers: [{ ...offer, isActive: active }] }),
+    );
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  renderCatalog();
+
+  fireEvent.click(screen.getByRole("button", { name: "Desativar" }));
+  expect(await screen.findByText("Inativa")).toBeVisible();
+  expect(fetchMock).toHaveBeenCalledWith(
+    "/api/offers/offer-1",
+    expect.objectContaining({ method: "PATCH", body: '{"isActive":false}' }),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Reativar" }));
+  await waitFor(() =>
+    expect(screen.queryByText("Inativa")).not.toBeInTheDocument(),
+  );
+  expect(fetchMock).toHaveBeenCalledWith(
+    "/api/offers/offer-1",
+    expect.objectContaining({ method: "PATCH", body: '{"isActive":true}' }),
+  );
+});
+
+it("only sends DELETE after the supplier confirms removal", async () => {
+  const confirm = vi
+    .spyOn(window, "confirm")
+    .mockReturnValueOnce(false)
+    .mockReturnValueOnce(true);
+  const fetchMock = vi.fn().mockResolvedValue(Response.json({ offers: [] }));
+  vi.stubGlobal("fetch", fetchMock);
+  renderCatalog();
+
+  fireEvent.click(screen.getByTitle("Remover oferta"));
+  expect(confirm).toHaveBeenCalledWith('Remover a oferta de "Seringa"?');
+  expect(fetchMock).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByTitle("Remover oferta"));
+  expect(await screen.findByText("Nenhuma oferta ainda")).toBeVisible();
+  expect(fetchMock).toHaveBeenCalledWith("/api/offers/offer-1", {
+    method: "DELETE",
+  });
+});
+
+it("shows the API's specific offer validation message", async () => {
+  const message =
+    "Ofertas PUBLIC_PRICE exigem preço de referência ou ao menos uma faixa de preço.";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(
+      Response.json(
+        {
+          error: {
+            message: "Dados inválidos na requisição.",
+            details: [{ path: "referencePriceCents", message }],
+          },
+        },
+        { status: 400 },
+      ),
+    ),
+  );
+  renderCatalog();
+  fireEvent.click(screen.getByRole("button", { name: "Cadastrar oferta" }));
+  expect(await screen.findByText(message)).toBeVisible();
+});

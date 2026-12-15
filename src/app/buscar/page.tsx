@@ -83,6 +83,7 @@ export default async function BuscarPage({
     .trim()
     .toUpperCase();
   const cep = firstParam(params.cep).trim();
+  const cidade = firstParam(params.cidade).trim();
   const restricaoRaw = firstParam(params.restricao || params.restricted).trim();
   const restricted =
     restricaoRaw === "restricted" || restricaoRaw === "unrestricted"
@@ -107,6 +108,7 @@ export default async function BuscarPage({
       categorySlug: categoria || undefined,
       ean: ean || undefined,
       state: uf || undefined,
+      city: cidade || undefined,
       cep: cep || undefined,
       restricted,
       attributes,
@@ -132,6 +134,7 @@ export default async function BuscarPage({
     if (nextSegment) sp.set("segmento", nextSegment);
     if (ean) sp.set("ean", ean);
     if (uf) sp.set("uf", uf);
+    if (cidade) sp.set("cidade", cidade);
     if (cep) sp.set("cep", cep);
     if (restricted !== "all") sp.set("restricao", restricted);
     const qs = sp.toString();
@@ -144,6 +147,7 @@ export default async function BuscarPage({
     categoria,
     ean,
     uf,
+    cidade,
     cep,
     restricted,
     attributes,
@@ -299,6 +303,7 @@ export default async function BuscarPage({
           </div>
 
           {segmento && <input type="hidden" name="segmento" value={segmento} />}
+          {cidade && <input type="hidden" name="cidade" value={cidade} />}
 
           <div className="flex items-end gap-2 md:col-span-5 md:justify-end">
             <button type="submit" className={buttonVariants() + " h-9 px-4"}>

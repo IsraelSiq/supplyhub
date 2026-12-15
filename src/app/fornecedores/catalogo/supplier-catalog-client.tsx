@@ -115,6 +115,7 @@ export function SupplierCatalogClient({
   const [minOrderQuantity, setMinOrderQuantity] = useState("1");
   const [tiers, setTiers] = useState<TierDraft[]>([]);
   const [offerSaving, setOfferSaving] = useState(false);
+  const [offerActionPending, setOfferActionPending] = useState(false);
   const [offerFeedback, setOfferFeedback] = useState<{
     type: "success" | "error";
     message: string;
@@ -311,7 +312,10 @@ export function SupplierCatalogClient({
       if (!res.ok) {
         setOfferFeedback({
           type: "error",
-          message: data?.error?.message ?? "Erro ao salvar oferta.",
+          message:
+            data?.error?.details?.[0]?.message ??
+            data?.error?.message ??
+            "Erro ao salvar oferta.",
         });
         return;
       }
@@ -332,15 +336,56 @@ export function SupplierCatalogClient({
     }
   };
 
-  const handleDeleteOffer = async (offer: SupplierOfferRecord) => {
-    const res = await fetch(`/api/offers/${offer.id}`, { method: "DELETE" });
-    if (res.ok) {
-      if (editingOfferId === offer.id) resetOfferForm();
+  const handleOfferAction = async (
+    offer: SupplierOfferRecord,
+    action: "toggle" | "remove",
+  ) => {
+    const remove = action === "remove";
+    if (
+      remove &&
+      !window.confirm(`Remover a oferta de "${offer.productName}"?`)
+    )
+      return;
+
+    setOfferActionPending(true);
+    setOfferFeedback(null);
+    try {
+      const res = await fetch(
+        `/api/offers/${offer.id}`,
+        remove
+          ? { method: "DELETE" }
+          : {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ isActive: !offer.isActive }),
+            },
+      );
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(
+          data?.error?.message ?? "Não foi possível alterar a oferta.",
+        );
+      }
+      if (remove && editingOfferId === offer.id) resetOfferForm();
       await loadSupplierOffers(supplierId);
       setOfferFeedback({
         type: "success",
-        message: `Oferta de "${offer.productName}" removida.`,
+        message: remove
+          ? `Oferta de "${offer.productName}" removida.`
+          : offer.isActive
+            ? "Oferta desativada."
+            : "Oferta reativada.",
       });
+    } catch (error) {
+      setOfferFeedback({
+        type: "error",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Não foi possível alterar a oferta.",
+      });
+    } finally {
+      setOfferActionPending(false);
     }
   };
 
@@ -553,6 +598,9 @@ export function SupplierCatalogClient({
                               ? "Preço de referência"
                               : "Sob cotação"}
                           </Badge>
+                          {!offer.isActive && (
+                            <Badge variant="outline">Inativa</Badge>
+                          )}
                         </div>
                         <p className="text-xs text-muted-foreground">
                           {offer.categoryName} · {offer.packLabel} · Pedido
@@ -594,6 +642,15 @@ export function SupplierCatalogClient({
                         <Button
                           type="button"
                           variant="ghost"
+                          size="xs"
+                          disabled={offerSaving || offerActionPending}
+                          onClick={() => handleOfferAction(offer, "toggle")}
+                        >
+                          {offer.isActive ? "Desativar" : "Reativar"}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
                           size="icon-sm"
                           onClick={() => startEditOffer(offer)}
                           title="Editar oferta"
@@ -604,7 +661,8 @@ export function SupplierCatalogClient({
                           type="button"
                           variant="ghost"
                           size="icon-sm"
-                          onClick={() => handleDeleteOffer(offer)}
+                          disabled={offerSaving || offerActionPending}
+                          onClick={() => handleOfferAction(offer, "remove")}
                           title="Remover oferta"
                         >
                           <Trash2 className="size-3.5 text-destructive" />
@@ -846,7 +904,9 @@ export function SupplierCatalogClient({
                   <div className="flex gap-2">
                     <Button
                       type="submit"
-                      disabled={offerSaving || !supplierId}
+                      disabled={
+                        offerSaving || offerActionPending || !supplierId
+                      }
                       className="flex-1"
                     >
                       {offerSaving
