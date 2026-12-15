@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import Link from "next/link";
 import { QuoteForm } from "@/modules/quotes/quote-form";
 import { readInvitation } from "@/modules/quotes/service";
 import { layout } from "@/modules/rfq/client";
@@ -25,6 +26,9 @@ export default async function Page({
     });
     return (
       <div className={layout}>
+        <Link href="/fornecedores/cotacoes" className="underline">
+          Área do fornecedor · Cotações recebidas
+        </Link>
         <QuoteForm invite={invite} endpoint="/api/magic" magicToken={token} />
       </div>
     );

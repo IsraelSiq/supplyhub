@@ -1,19 +1,35 @@
-import { ComingSoon } from "@/components/coming-soon";
+import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
 
 export const metadata = { title: "Para fornecedores · SupplyHub" };
 
 export default function FornecedoresPage() {
   return (
-    <ComingSoon
-      title="Venda para empresas de qualquer segmento"
-      description="Cadastre seu catálogo e responda cotações em poucos cliques, até pelo celular."
-      items={[
-        "Cadastro por CNPJ e áreas atendidas (Brasil, UFs, cidades ou faixas de CEP)",
-        "Catálogo manual ou por CSV, com preço de referência ou sob cotação",
-        "Aviso de nova cotação por e-mail, com link fácil para abrir no WhatsApp",
-        "Resposta com frete, prazo, pedido mínimo, descontos por quantidade e pagamento B2B",
-      ]}
-      pr="PRs 2, 4, 7 e 8 da Fase 1"
-    />
+    <div className="mx-auto max-w-3xl space-y-4 px-4 py-12">
+      <h1 className="text-3xl font-bold">
+        Venda para empresas de qualquer segmento
+      </h1>
+      <p className="text-muted-foreground">
+        Cadastre seu catálogo e responda cotações em poucos cliques, até pelo
+        celular.
+      </p>
+      <nav aria-label="Área do fornecedor" className="flex flex-wrap gap-2">
+        <Link
+          href="/fornecedores/catalogo"
+          className={buttonVariants({ variant: "outline" })}
+        >
+          Meu catálogo
+        </Link>
+        <Link href="/fornecedores/cotacoes" className={buttonVariants()}>
+          Cotações recebidas
+        </Link>
+        <Link
+          href="/fornecedores/pedidos"
+          className={buttonVariants({ variant: "outline" })}
+        >
+          Pedidos recebidos
+        </Link>
+      </nav>
+    </div>
   );
 }
