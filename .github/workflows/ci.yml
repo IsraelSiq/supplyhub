@@ -28,6 +28,7 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgres://supplyhub:supplyhub@localhost:5432/supplyhub
+      AUTH_ORGS_TEST_DATABASE_URL: postgres://supplyhub:supplyhub@localhost:5432/supplyhub
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

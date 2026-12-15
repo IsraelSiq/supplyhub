@@ -1,0 +1,22 @@
+# Autenticação e empresas
+
+- Cadastro: `/cadastro` → `POST /api/auth/register`. Cria empresa, usuário, credencial e vínculo `OWNER` na mesma transação.
+- Login e saída: `/login`, `POST /api/auth/login` e `POST /api/auth/logout`. O cookie HTTP-only é vinculado a um único membership, expira em sete dias e é revogado ao sair. O login usa o vínculo não suspenso mais antigo do usuário; não há troca de empresa nesta entrega.
+- Perfil: `/empresa`, `GET /api/organizations/me` e `PUT /api/organizations/me`. O PUT substitui as áreas de cobertura e só altera os endereços adicionais se `addresses` for enviado. Uma lista vazia remove todos os endereços adicionais. Todos os papéis leem o próprio perfil; apenas `OWNER` e `ADMIN` editam.
+
+## Postgres e fronteira de confiança
+
+Aplique as migrations com o usuário proprietário das tabelas, com permissão de criar e conceder o papel `supplyhub_tenant` (ou com o papel já provisionado e permissão para concedê-lo). Por padrão a aplicação usa esse mesmo usuário em `DATABASE_URL`. Se rodar com outro usuário de aplicação, ele deve poder assumir `supplyhub_tenant` e ter os privilégios de bootstrap e autenticação necessários.
+
+Resolva a identidade via sessão no servidor e execute acesso a registros da empresa por meio de `withTenant`. O helper usa uma transação com `SET LOCAL ROLE supplyhub_tenant`, configura o usuário e a empresa apenas nessa transação e verifica o vínculo atual. As políticas se aplicam a empresas, vínculos, endereços e áreas de cobertura; não use a conexão privilegiada diretamente para operações de perfil. Cadastro, lookup de credenciais e sessões e seed são operações privilegiadas. A credencial do banco não é exposta aos clientes. Não exponha o schema `supplyhub_auth` em APIs de dados.
+
+Use HTTPS em produção. Se `AUTH_ORIGIN` estiver definido, ele deve ser a origem pública exata (por exemplo, `https://app.example.com`, sem barra final). Caso contrário, a aplicação usa `X-Forwarded-Host` (ou `Host`) e `X-Forwarded-Proto` quando presente. O login limita tentativas por e-mail e IP. No proxy público, sobrescreva os cabeçalhos encaminhados com os valores verificados, incluindo `X-Forwarded-For` com o IP do cliente, e bloqueie acesso direto ao servidor Next.js. Aplique também limites de requisições na borda para abuso distribuído de login e cadastro.
+
+## Testes
+
+```sh
+npm run db:up
+AUTH_ORGS_TEST_DATABASE_URL=postgres://supplyhub:supplyhub@localhost:5432/supplyhub npm test
+```
+
+A suíte de integração cria e descarta um banco isolado no servidor de testes e aplica as migrations reais. Use um Postgres 16 de teste com permissões de `CREATEDB` e de provisionamento do papel; sem `AUTH_ORGS_TEST_DATABASE_URL`, apenas os testes sem Postgres rodam.

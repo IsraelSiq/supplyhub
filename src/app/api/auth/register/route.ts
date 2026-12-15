@@ -1,0 +1,20 @@
+import { registerCompany } from "@/modules/auth-orgs/auth";
+import {
+  assertSameOrigin,
+  authResponse,
+  readInput,
+  respond,
+  sessionFromCookie,
+} from "@/modules/auth-orgs/http";
+import { registrationInput } from "@/modules/auth-orgs/validation";
+
+export function POST(request: Request) {
+  return respond(async () => {
+    assertSameOrigin(request);
+    const input = await readInput(request, registrationInput);
+    return authResponse(
+      await registerCompany(input, await sessionFromCookie()),
+      201,
+    );
+  });
+}

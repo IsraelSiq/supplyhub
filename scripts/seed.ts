@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { getTableName, is, sql } from "drizzle-orm";
+import { is, sql } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
 import { closeDb, getDb, schema } from "@/db";
 import { seedOrganizations, seedSegments } from "@/db/seed-data";
@@ -13,7 +13,7 @@ async function main() {
   await db.transaction(async (tx) => {
     const tables = (Object.values(schema) as unknown[])
       .filter((value: unknown): value is PgTable => is(value, PgTable))
-      .map((table) => sql.identifier(getTableName(table)));
+      .map((table) => sql`${table}`);
     await tx.execute(
       sql`TRUNCATE ${sql.join(tables, sql`, `)} RESTART IDENTITY CASCADE`,
     );
