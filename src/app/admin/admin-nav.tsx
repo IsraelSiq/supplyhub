@@ -15,7 +15,7 @@ export function AdminNav() {
   return (
     <nav
       aria-label="Administração"
-      className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 pt-6 text-sm"
+      className="mx-auto flex max-w-6xl flex-wrap gap-2 px-4 pt-6 text-sm"
     >
       {tabs.map((tab) => {
         const active = pathname === tab.href;

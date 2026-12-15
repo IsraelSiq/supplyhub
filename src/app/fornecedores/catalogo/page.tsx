@@ -69,7 +69,7 @@ export default async function FornecedorCatalogoPage() {
   } catch (error) {
     console.error("[fornecedores/catalogo]", error);
     dbError =
-      "Não foi possível conectar ao PostgreSQL para carregar o catálogo.";
+      "Não foi possível carregar o catálogo. Tente novamente em instantes.";
   }
 
   return (
@@ -94,7 +94,10 @@ export default async function FornecedorCatalogoPage() {
       </div>
 
       {dbError ? (
-        <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
+        <div
+          role="alert"
+          className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive"
+        >
           {dbError}
         </div>
       ) : (

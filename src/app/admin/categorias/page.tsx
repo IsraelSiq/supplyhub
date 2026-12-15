@@ -23,7 +23,7 @@ export default async function AdminCategoriasPage() {
   } catch (error) {
     console.error("[admin/categorias]", error);
     dbError =
-      "Não foi possível conectar ao PostgreSQL para carregar as categorias.";
+      "Não foi possível carregar as categorias. Tente novamente em instantes.";
   }
 
   return (
@@ -39,7 +39,10 @@ export default async function AdminCategoriasPage() {
       </div>
 
       {dbError ? (
-        <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
+        <div
+          role="alert"
+          className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive"
+        >
           {dbError}
         </div>
       ) : (

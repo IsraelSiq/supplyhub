@@ -108,8 +108,20 @@ export function ModerationTable({
           {feedback.message}
         </p>
       )}
-      <div className="overflow-x-auto rounded-xl border">
-        <table className="w-full text-sm">
+      <p
+        id="moderation-scroll-help"
+        className="text-sm text-muted-foreground lg:hidden"
+      >
+        Deslize a tabela para o lado para ver as ações de cada empresa.
+      </p>
+      <div
+        role="region"
+        aria-label="Empresas para moderação"
+        aria-describedby="moderation-scroll-help"
+        tabIndex={0}
+        className="overflow-x-auto rounded-xl border focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <table className="w-full min-w-3xl text-sm">
           <thead className="bg-muted/50 text-left text-xs text-muted-foreground uppercase">
             <tr>
               <th className="px-3 py-2">Empresa</th>
@@ -129,7 +141,7 @@ export function ModerationTable({
                 docs.PENDING + docs.APPROVED + docs.REJECTED + docs.EXPIRED;
               return (
                 <tr key={row.id} className="border-t align-top">
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-2 wrap-anywhere">
                     <p className="font-medium">
                       {row.tradeName || row.legalName}
                     </p>

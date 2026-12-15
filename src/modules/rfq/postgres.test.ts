@@ -11,6 +11,7 @@ import {
   memberships,
   organizations,
   outboxEvents,
+  productAliases,
   purchaseOrders,
   rfqInvites,
   segments,
@@ -30,7 +31,7 @@ import {
 import { quoteInput } from "@/modules/quotes/input";
 import { readInvitation, submitQuote } from "@/modules/quotes/service";
 import { sendInput } from "./input";
-import { previewSuppliers } from "./matching";
+import { previewSuppliers, searchBasketProducts } from "./matching";
 import { buyerBasket, listSupplierInvites, sendRfq } from "./service";
 
 const url = process.env.AUTH_ORGS_TEST_DATABASE_URL;
@@ -154,6 +155,40 @@ describe.skipIf(!url)("fluxo de cotação em PostgreSQL", () => {
     if (created && admin) await admin`DROP DATABASE ${admin(dbName)}`;
     await admin?.end();
     vi.unstubAllEnvs();
+  });
+
+  it("encontra produtos na cesta por nomes sem acento, erros de digitação, apelidos e EAN", async () => {
+    const db = getDb();
+    const [existing] = await db
+      .select({ categoryId: canonicalProducts.categoryId })
+      .from(canonicalProducts)
+      .where(eq(canonicalProducts.id, productId));
+    const product = {
+      name: "Luva de procedimento nitrílica M",
+      gtinEan: "7891234567895",
+      categoryId: existing.categoryId,
+    };
+    const [inserted] = await db
+      .insert(canonicalProducts)
+      .values(product)
+      .returning({ id: canonicalProducts.id });
+    await db
+      .insert(productAliases)
+      .values({ productId: inserted.id, alias: "barreira clínica" });
+
+    for (const query of [
+      "luva nitrilica",
+      "luva nitrilcia",
+      "barreira clinica",
+      product.gtinEan,
+    ]) {
+      expect((await searchBasketProducts(query))[0]).toEqual({
+        id: inserted.id,
+        name: product.name,
+        unit: "UN",
+        category: "Essenciais",
+      });
+    }
   });
 
   it("filtra cobertura/UF e catálogo, admite equivalentes e limita broadcast", async () => {

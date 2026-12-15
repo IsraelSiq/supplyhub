@@ -117,7 +117,7 @@ export default async function BuscarPage({
   } catch (error) {
     console.error("[buscar]", error);
     dbError =
-      "Não foi possível consultar o catálogo no PostgreSQL. Verifique se o banco está em execução e migrado.";
+      "Não foi possível carregar os resultados. Tente novamente em instantes.";
   }
 
   const categoryTree = result
@@ -159,8 +159,8 @@ export default async function BuscarPage({
         <div className="space-y-1">
           <h1 className="text-3xl font-bold tracking-tight">Buscar produtos</h1>
           <p className="text-sm text-muted-foreground">
-            Busca multi-segmento com tolerância a erros de digitação, filtros
-            por atributos, EAN/GTIN e cobertura geográfica por UF/CEP.
+            Encontre produtos por nome, marca ou código de barras e filtre pela
+            região de entrega.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -199,7 +199,7 @@ export default async function BuscarPage({
                 id="buscar-q"
                 name="q"
                 defaultValue={q}
-                placeholder="Ex.: vermifugo, luva nitrilica, papel A4..."
+                placeholder="Ex.: vermífugo ou papel A4"
                 className="h-9 pl-8"
               />
             </div>
@@ -407,9 +407,9 @@ export default async function BuscarPage({
       )}
 
       {dbError ? (
-        <Card>
+        <Card role="alert">
           <CardHeader>
-            <CardTitle>Banco indisponível</CardTitle>
+            <CardTitle>Busca temporariamente indisponível</CardTitle>
             <CardDescription>{dbError}</CardDescription>
           </CardHeader>
         </Card>
@@ -443,6 +443,14 @@ export default async function BuscarPage({
                   ampliar a UF/CEP de entrega.
                 </CardDescription>
               </CardHeader>
+              <CardContent>
+                <Link
+                  href="/buscar"
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  Limpar busca e filtros
+                </Link>
+              </CardContent>
             </Card>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

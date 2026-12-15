@@ -17,7 +17,7 @@ export async function adminGuard(): Promise<AdminGuard> {
       denied: (
         <AdminNotice
           title="Painel indisponível"
-          message="Não foi possível conectar ao PostgreSQL para validar o acesso."
+          message="Não foi possível verificar seu acesso. Tente novamente em instantes."
         />
       ),
     };

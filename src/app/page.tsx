@@ -39,7 +39,7 @@ export default function Home() {
   return (
     <div className="mx-auto max-w-6xl space-y-16 px-4 py-12">
       <section className="space-y-6 text-center">
-        <Badge variant="secondary">Marketplace B2B multi-segmento</Badge>
+        <Badge variant="secondary">Compras B2B em vários segmentos</Badge>
         <h1 className="mx-auto max-w-3xl text-4xl font-bold tracking-tight sm:text-5xl">
           Cote insumos com vários fornecedores de uma vez
         </h1>
@@ -51,7 +51,7 @@ export default function Home() {
         <form action="/buscar" className="mx-auto flex max-w-xl gap-2">
           <Input
             name="q"
-            placeholder="Ex.: luva nitrílica, papel A4, vermífugo..."
+            placeholder="Ex.: papel A4 ou luva nitrílica"
             aria-label="Buscar produtos"
             className="h-10"
           />
