@@ -561,6 +561,33 @@ describe.skipIf(!hasDb)(
       });
     });
 
+    it("reports the existing product's base unit even when the CSV row is invalid", async () => {
+      const supplierOrganizationId = rsSupplierId;
+      const csv = [
+        "gtin_ean,pack_unit,pack_quantity,price_mode,reference_price",
+        "7899990001234,FR,10,PUBLIC_PRICE,21474836.48",
+      ].join("\n");
+      for (const dryRun of [true, false]) {
+        const report = await importOffersFromCsv(getDb(), {
+          supplierOrganizationId,
+          csv,
+          dryRun,
+        });
+        expect(report).toMatchObject({
+          validRows: 0,
+          importedRows: 0,
+          errorRows: 1,
+        });
+        expect(report.rows[0]).toMatchObject({
+          status: "error",
+          packLabel: "fr c/ 10 ml",
+        });
+        expect(report.rows[0].errors).toContain(
+          "reference_price excede o máximo de R$ 21.474.836,47.",
+        );
+      }
+    });
+
     it("reports overflowing reference and tier prices as row errors during dry run", async () => {
       const report = await importOffersFromCsv(getDb(), {
         supplierOrganizationId: brSupplierId,

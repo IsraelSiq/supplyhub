@@ -313,13 +313,26 @@ function parseBooleanFlag(raw: string): boolean {
   return ["true", "1", "sim", "s", "yes", "y"].includes(lower);
 }
 
+type CsvOfferLookup = Pick<
+  CsvParsedOfferRow,
+  | "productName"
+  | "brand"
+  | "segmentSlug"
+  | "categorySlug"
+  | "gtinEan"
+  | "baseUnit"
+  | "baseUnitProvided"
+  | "packUnit"
+  | "packQuantity"
+>;
+
 export function validateCatalogCsv(csvText: string): {
   delimiter: "," | ";";
-  parsedRows: Array<{
-    rowNumber: number;
-    data: CsvParsedOfferRow | null;
-    report: CsvImportRowReport;
-  }>;
+  parsedRows: Array<
+    { rowNumber: number; report: CsvImportRowReport } & (
+      { data: CsvParsedOfferRow } | { data: null; lookup: CsvOfferLookup }
+    )
+  >;
 } {
   const { delimiter, rows } = parseCsvMatrix(csvText);
   if (rows.length < 2) {
@@ -459,6 +472,17 @@ export function validateCatalogCsv(csvText: string): {
 
     const restricted = parseBooleanFlag(record.restricted || "");
     const safePackQty = packQuantity && packQuantity > 0 ? packQuantity : 1;
+    const lookup: CsvOfferLookup = {
+      productName,
+      brand,
+      segmentSlug,
+      categorySlug,
+      gtinEan,
+      baseUnit,
+      baseUnitProvided,
+      packUnit,
+      packQuantity: safePackQty,
+    };
     const packLabel = formatPackLabel(packUnit, safePackQty, baseUnit);
     const effectivePrice =
       priceMode === "PUBLIC_PRICE"
@@ -473,6 +497,7 @@ export function validateCatalogCsv(csvText: string): {
       return {
         rowNumber,
         data: null,
+        lookup,
         report: {
           rowNumber,
           status: "error" as const,
@@ -489,18 +514,10 @@ export function validateCatalogCsv(csvText: string): {
     }
 
     const data: CsvParsedOfferRow = {
+      ...lookup,
       rowNumber,
       sku,
-      productName,
-      brand,
-      segmentSlug,
-      categorySlug,
-      gtinEan,
       ncm,
-      baseUnit,
-      baseUnitProvided,
-      packUnit,
-      packQuantity: safePackQty,
       priceMode,
       referencePriceCents:
         priceMode === "ON_QUOTE" ? null : referencePriceCents,
@@ -636,55 +653,65 @@ export async function importOffersFromCsv(
   let errorRows = 0;
 
   for (const item of parsedRows) {
-    if (!item.data) {
-      errorRows++;
-      finalReports.push(item.report);
-      continue;
-    }
-
-    const row = item.data;
-    const rowErrors: string[] = [];
-
-    let matchedProduct: IndexedProduct | undefined = row.gtinEan
-      ? productByEan.get(row.gtinEan)
+    const lookup = item.data ?? item.lookup;
+    let matchedProduct: IndexedProduct | undefined = lookup.gtinEan
+      ? productByEan.get(lookup.gtinEan)
       : undefined;
 
     let categoryId: string | undefined;
     let ambiguousCategoryError: string | null = null;
-    if (row.categorySlug) {
-      const candidates = categoriesBySlug.get(row.categorySlug) ?? [];
-      if (row.segmentSlug) {
+    if (lookup.categorySlug) {
+      const candidates = categoriesBySlug.get(lookup.categorySlug) ?? [];
+      if (lookup.segmentSlug) {
         categoryId = candidates.find(
-          (c) => c.segmentSlug === row.segmentSlug,
+          (c) => c.segmentSlug === lookup.segmentSlug,
         )?.id;
       } else if (candidates.length === 1) {
         categoryId = candidates[0].id;
       } else if (candidates.length > 1) {
         const segList = candidates.map((c) => c.segmentSlug).join(", ");
-        ambiguousCategoryError = `Categoria "${row.categorySlug}" existe em múltiplos segmentos (${segList}); informe a coluna segment_slug.`;
+        ambiguousCategoryError = `Categoria "${lookup.categorySlug}" existe em múltiplos segmentos (${segList}); informe a coluna segment_slug.`;
       }
     }
 
-    if (!matchedProduct && categoryId && row.productName) {
+    if (!matchedProduct && categoryId && lookup.productName) {
       const candidates = (
         productByCategoryAndName.get(
-          `${categoryId}::${normalizeName(row.productName)}`,
+          `${categoryId}::${normalizeName(lookup.productName)}`,
         ) ?? []
       ).filter(
         (candidate) =>
-          (!row.gtinEan ||
+          (!lookup.gtinEan ||
             !candidate.gtinEan ||
-            candidate.gtinEan === row.gtinEan) &&
-          (!row.brand ||
+            candidate.gtinEan === lookup.gtinEan) &&
+          (!lookup.brand ||
             !candidate.brand ||
-            normalizeName(candidate.brand) === normalizeName(row.brand)),
+            normalizeName(candidate.brand) === normalizeName(lookup.brand)),
       );
       matchedProduct =
-        (row.baseUnitProvided
-          ? candidates.find((candidate) => candidate.baseUnit === row.baseUnit)
+        (lookup.baseUnitProvided
+          ? candidates.find(
+              (candidate) => candidate.baseUnit === lookup.baseUnit,
+            )
           : undefined) ?? candidates[0];
     }
 
+    const report = {
+      ...item.report,
+      packLabel: formatPackLabel(
+        lookup.packUnit,
+        lookup.packQuantity,
+        matchedProduct?.baseUnit ?? lookup.baseUnit,
+      ),
+    };
+    const row = item.data;
+    if (!row) {
+      errorRows++;
+      finalReports.push(report);
+      continue;
+    }
+
+    const rowErrors: string[] = [];
     if (
       matchedProduct &&
       row.baseUnitProvided &&
@@ -718,7 +745,7 @@ export async function importOffersFromCsv(
     if (rowErrors.length > 0) {
       errorRows++;
       finalReports.push({
-        ...item.report,
+        ...report,
         status: "error",
         action: "none",
         errors: rowErrors,
@@ -729,14 +756,6 @@ export async function importOffersFromCsv(
     const action: CsvImportRowReport["action"] = matchedProduct
       ? "upsert_offer"
       : "create_product_and_offer";
-    const report = {
-      ...item.report,
-      packLabel: formatPackLabel(
-        row.packUnit,
-        row.packQuantity,
-        matchedProduct?.baseUnit ?? row.baseUnit,
-      ),
-    };
     validRows++;
 
     if (dryRun) {
