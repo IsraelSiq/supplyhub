@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Database } from "@/db";
+import type { Transaction } from "@/modules/auth-orgs/session";
 import { organizations } from "@/db/schema/auth-orgs";
 import {
   canonicalProducts,
@@ -21,7 +22,6 @@ import {
 import { CatalogError } from "./errors";
 import {
   createOfferSchema,
-  updateOfferSchema,
   type CreateOfferInput,
   type UpdateOfferInput,
 } from "./schemas";
@@ -130,7 +130,7 @@ const offerSelect = {
 };
 
 async function hydrateOffers(
-  db: Database,
+  db: Database | Transaction,
   rows: Array<{
     id: string;
     supplierOrganizationId: string;
@@ -213,7 +213,7 @@ async function hydrateOffers(
 }
 
 export async function listOffers(
-  db: Database,
+  db: Database | Transaction,
   filters?: {
     supplierOrganizationId?: string;
     productId?: string;
@@ -252,8 +252,9 @@ export async function listOffers(
 }
 
 export async function getOfferById(
-  db: Database,
+  db: Database | Transaction,
   id: string,
+  activeOnly = false,
 ): Promise<SupplierOfferRecord> {
   const rows = await db
     .select(offerSelect)
@@ -267,7 +268,12 @@ export async function getOfferById(
       eq(supplierOffers.productId, canonicalProducts.id),
     )
     .innerJoin(categories, eq(canonicalProducts.categoryId, categories.id))
-    .where(eq(supplierOffers.id, id))
+    .where(
+      and(
+        eq(supplierOffers.id, id),
+        activeOnly ? eq(supplierOffers.isActive, true) : undefined,
+      ),
+    )
     .limit(1);
 
   if (rows.length === 0) {
@@ -278,7 +284,7 @@ export async function getOfferById(
 }
 
 export async function createOffer(
-  db: Database,
+  db: Database | Transaction,
   rawInput: CreateOfferInput,
 ): Promise<SupplierOfferRecord> {
   const input = createOfferSchema.parse(rawInput);
@@ -352,11 +358,10 @@ export async function createOffer(
 }
 
 export async function updateOffer(
-  db: Database,
+  db: Database | Transaction,
   id: string,
-  rawInput: UpdateOfferInput,
+  input: UpdateOfferInput,
 ): Promise<SupplierOfferRecord> {
-  const input = updateOfferSchema.parse(rawInput);
   const existing = await getOfferById(db, id);
 
   if (input.tiers !== undefined) {
@@ -436,7 +441,7 @@ export async function updateOffer(
   return getOfferById(db, id);
 }
 
-export async function deleteOffer(db: Database, id: string): Promise<void> {
+export async function deleteOffer(db: Transaction, id: string): Promise<void> {
   await getOfferById(db, id);
   await db.delete(supplierOffers).where(eq(supplierOffers.id, id));
 }

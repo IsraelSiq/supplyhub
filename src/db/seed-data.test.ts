@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BASE_UNITS } from "@/modules/catalog/units";
+import { registrationInput } from "@/modules/auth-orgs/validation";
 import { allSeedProducts, seedOrganizations, seedSegments } from "./seed-data";
 
 describe("seed data", () => {
@@ -45,6 +46,11 @@ describe("seed data", () => {
   });
 
   it("uses valid 14-digit CNPJs", () => {
-    for (const org of seedOrganizations) expect(org.cnpj).toMatch(/^\d{14}$/);
+    for (const org of seedOrganizations) {
+      expect(org.cnpj).toMatch(/^\d{14}$/);
+      expect(registrationInput.shape.cnpj.safeParse(org.cnpj).success).toBe(
+        true,
+      );
+    }
   });
 });

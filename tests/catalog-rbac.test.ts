@@ -28,8 +28,10 @@ import {
   canonicalProducts,
   categories,
   segments,
+  supplierOfferPriceTiers,
   supplierOffers,
 } from "@/db/schema";
+import { withTenant } from "@/modules/auth-orgs/tenant";
 import {
   addMember,
   createTestDatabase,
@@ -120,6 +122,88 @@ describe.skipIf(!managementUrl)("RBAC das rotas de catálogo", () => {
   });
 
   const category = () => ({ segmentId, name: "Canetas", slug: "canetas" });
+
+  it("aplica isolamento de catálogo diretamente no papel do banco", async () => {
+    const db = getDb();
+    await db.insert(supplierOfferPriceTiers).values({
+      offerId: offerB,
+      minQuantity: 1,
+      unitPriceCents: 1000,
+    });
+
+    expect(
+      await withTenant(supplierB, "company:read", async (tx) => ({
+        offers: (
+          await tx.select({ id: supplierOffers.id }).from(supplierOffers)
+        )
+          .map(({ id }) => id)
+          .sort(),
+        tiers: await tx
+          .select({ offerId: supplierOfferPriceTiers.offerId })
+          .from(supplierOfferPriceTiers),
+      })),
+    ).toEqual({
+      offers: [offerB, inactiveOfferB].sort(),
+      tiers: [{ offerId: offerB }],
+    });
+
+    await withTenant(supplierA, "company:read", async (tx) => {
+      expect(await tx.select().from(supplierOffers)).toEqual([]);
+      expect(await tx.select().from(supplierOfferPriceTiers)).toEqual([]);
+      expect(
+        await tx
+          .update(supplierOffers)
+          .set({ sku: "NÃO PERMITIDO" })
+          .where(eq(supplierOffers.id, offerB))
+          .returning(),
+      ).toEqual([]);
+      expect(
+        await tx
+          .delete(supplierOffers)
+          .where(eq(supplierOffers.id, inactiveOfferB))
+          .returning(),
+      ).toEqual([]);
+      await expect(
+        tx.transaction((sp) =>
+          sp.insert(supplierOffers).values({
+            supplierOrganizationId: supplierB.organizationId,
+            productId,
+            packUnit: "FD",
+          }),
+        ),
+      ).rejects.toMatchObject({ cause: { code: "42501" } });
+      await expect(
+        tx.transaction((sp) =>
+          sp.insert(supplierOfferPriceTiers).values({
+            offerId: offerB,
+            minQuantity: 2,
+            unitPriceCents: 900,
+          }),
+        ),
+      ).rejects.toMatchObject({ cause: { code: "42501" } });
+      await expect(
+        tx.transaction((sp) =>
+          sp
+            .update(canonicalProducts)
+            .set({ name: "NÃO PERMITIDO" })
+            .where(eq(canonicalProducts.id, productId)),
+        ),
+      ).rejects.toMatchObject({ cause: { code: "42501" } });
+    });
+
+    await withTenant(buyer, "company:read", async (tx) => {
+      expect(
+        await tx.select({ id: canonicalProducts.id }).from(canonicalProducts),
+      ).toContainEqual({ id: productId });
+      await expect(
+        tx.transaction((sp) =>
+          sp
+            .insert(canonicalProducts)
+            .values({ categoryId, name: "NÃO PERMITIDO" }),
+        ),
+      ).rejects.toMatchObject({ cause: { code: "42501" } });
+    });
+  });
 
   it("restringe a escrita de categorias à administração da plataforma", async () => {
     as(undefined);

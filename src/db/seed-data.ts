@@ -359,7 +359,7 @@ export const seedOrganizations: SeedOrganization[] = [
   {
     legalName: "Brasil Suprimentos Comercial S.A.",
     tradeName: "Brasil Suprimentos",
-    cnpj: "44555666000199",
+    cnpj: "44555666000181",
     isBuyer: true,
     isSupplier: true,
     email: "comercial@brasilsuprimentos.example",
@@ -410,7 +410,7 @@ export const seedOrganizations: SeedOrganization[] = [
   {
     legalName: "Clínica e Hotel Pet Bem Estar Ltda",
     tradeName: "Pet Bem Estar",
-    cnpj: "77888999000155",
+    cnpj: "77888999000181",
     isBuyer: true,
     isSupplier: false,
     email: "compras@petbemestar.example",

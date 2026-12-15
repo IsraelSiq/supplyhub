@@ -62,7 +62,3 @@ export function resolveSupplierOrganizationId(
   }
   return viewer.organizationId;
 }
-
-export function offerNotFound() {
-  return new CatalogError("OFFER_NOT_FOUND", "Oferta não encontrada.", 404);
-}

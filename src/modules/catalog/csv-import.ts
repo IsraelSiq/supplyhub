@@ -1,4 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
+import type { Transaction } from "@/modules/auth-orgs/session";
 import type { Database } from "@/db";
 import { organizations } from "@/db/schema/auth-orgs";
 import {
@@ -517,7 +518,7 @@ export function validateCatalogCsv(csvText: string): {
 }
 
 export async function importOffersFromCsv(
-  db: Database,
+  db: Database | Transaction,
   params: {
     supplierOrganizationId: string;
     csv: string;

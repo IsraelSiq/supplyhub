@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { assertSameOrigin } from "@/modules/auth-orgs/http";
+import { withTenant } from "@/modules/auth-orgs/tenant";
 import {
   createOffer,
   listOffers,
@@ -30,11 +31,9 @@ export async function GET(request: Request) {
       (!requestedSupplierId || requestedSupplierId === viewer.organizationId);
 
     if (ownCatalog) {
-      const offers = await listOffers(db, {
-        supplierOrganizationId: viewer.organizationId,
-        productId,
-        activeOnly,
-      });
+      const offers = await withTenant(viewer, "company:read", (tx) =>
+        listOffers(tx, { productId, activeOnly }),
+      );
       const suppliers = (await listSuppliers(db)).filter(
         (supplier) => supplier.id === viewer.organizationId,
       );
@@ -70,10 +69,9 @@ export async function POST(request: Request) {
       viewer,
       body?.supplierOrganizationId,
     );
-    const offer = await createOffer(getDb(), {
-      ...body,
-      supplierOrganizationId,
-    });
+    const offer = await withTenant(viewer, "company:read", (tx) =>
+      createOffer(tx, { ...body, supplierOrganizationId }),
+    );
     return NextResponse.json({ offer }, { status: 201 });
   } catch (error) {
     return toCatalogErrorResponse(error);
