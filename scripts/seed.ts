@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { createHash } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { closeDb, getDb, schema } from "@/db";
 import { seedOrganizations, seedSegments } from "@/db/seed-data";
 import { hashPassword } from "@/modules/auth-orgs/password";
@@ -164,17 +164,34 @@ async function main() {
         userId: user.id,
       });
 
-      if (org.coverage?.length) {
-        await tx
-          .insert(schema.supplierCoverageAreas)
-          .values(
-            org.coverage.map((area, index) => ({
-              id: demoId(`coverage:${org.cnpj}:${index}`),
-              organizationId: organization.id,
-              ...area,
-            })),
+      for (const area of org.coverage ?? []) {
+        const coverage = schema.supplierCoverageAreas;
+        const [existing] = await tx
+          .select({ id: coverage.id })
+          .from(coverage)
+          .where(
+            and(
+              eq(coverage.organizationId, organization.id),
+              eq(coverage.type, area.type),
+              "state" in area
+                ? eq(coverage.state, area.state)
+                : isNull(coverage.state),
+              "city" in area
+                ? eq(coverage.city, area.city)
+                : isNull(coverage.city),
+              "cepStart" in area
+                ? eq(coverage.cepStart, area.cepStart)
+                : isNull(coverage.cepStart),
+              "cepEnd" in area
+                ? eq(coverage.cepEnd, area.cepEnd)
+                : isNull(coverage.cepEnd),
+            ),
           )
-          .onConflictDoNothing();
+          .limit(1);
+        if (!existing)
+          await tx
+            .insert(coverage)
+            .values({ ...area, organizationId: organization.id });
       }
 
       for (const offer of org.offers ?? []) {
