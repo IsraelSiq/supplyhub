@@ -16,7 +16,7 @@ O blueprint aprovado (produto, arquitetura e plano de entregas) está em [`docs/
 
 ## Rodando localmente
 
-Requisitos: Node.js 20.9+ (recomendado 22) e Docker.
+Requisitos: Node.js 22.22+ (exigido por Vitest e jsdom) e Docker.
 
 ```bash
 cp .env.example .env
