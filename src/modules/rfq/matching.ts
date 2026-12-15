@@ -43,11 +43,16 @@ export async function resolveBasket(tx: Transaction, basket: BasketInput) {
     const product = item.productId ? byId.get(item.productId) : undefined;
     if (item.productId && !product)
       throw new AuthError(400, "Produto do catálogo inválido.");
+    if (product && item.unit && item.unit !== product.unit)
+      throw new AuthError(
+        400,
+        `A unidade de ${product.name} mudou (${item.unit} → ${product.unit}). Remova e adicione o produto novamente para revisar a quantidade.`,
+      );
     return {
       productId: product?.id,
       categoryId: product?.categoryId ?? item.categoryId,
       description: product?.name ?? item.description!,
-      unit: product?.unit ?? item.unit,
+      unit: product?.unit ?? item.unit ?? "UN",
       quantity: String(item.quantity),
       position,
     };

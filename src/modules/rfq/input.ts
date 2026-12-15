@@ -20,7 +20,7 @@ const item = z
     categoryId: z.uuid().optional(),
     description: z.string().trim().min(1).max(240).optional(),
     quantity,
-    unit: z.enum(BASE_UNITS).default("UN"),
+    unit: z.enum(BASE_UNITS).optional(),
   })
   .refine(
     (row) => !!(row.productId || row.description),

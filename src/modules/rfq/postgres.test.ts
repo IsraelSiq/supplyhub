@@ -404,5 +404,23 @@ describe.skipIf(!url)("fluxo de cotação em PostgreSQL", () => {
     const basket = await buyerBasket(buyer, draft.id);
     expect(basket.rfq.status).toBe("DRAFT");
     expect(basket.items).toMatchObject([{ productId, quantity: "11.000" }]);
+    await getDb()
+      .update(canonicalProducts)
+      .set({ baseUnit: "KG" })
+      .where(eq(canonicalProducts.id, productId));
+    const copiedItems = basket.items.map((item) => ({
+      productId: item.productId!,
+      quantity: Number(item.quantity),
+      unit: item.unit,
+    }));
+    await expect(
+      sendRfq(buyer, { ...input, draftId: draft.id, items: copiedItems }),
+    ).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringContaining("UN → KG"),
+    });
+    expect((await buyerBasket(buyer, draft.id)).items).toMatchObject([
+      { productId, quantity: "11.000", unit: "UN" },
+    ]);
   });
 });
