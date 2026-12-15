@@ -38,9 +38,21 @@ export function json(body: object, status = 200) {
 
 export function assertSameOrigin(request: Request) {
   const origin = request.headers.get("origin");
-  const expected = process.env.AUTH_ORIGIN ?? externalOrigin(request);
-  if (origin !== expected)
-    throw new AuthError(403, "Origem da solicitação inválida.");
+  const parsedOrigin = origin && URL.parse(origin);
+  const fetchSite = request.headers.get("sec-fetch-site");
+  const expected =
+    process.env.AUTH_ORIGIN ??
+    (fetchSite === "same-origin" ? origin : externalOrigin(request));
+  if (
+    parsedOrigin &&
+    (parsedOrigin.protocol === "https:" || parsedOrigin.protocol === "http:") &&
+    parsedOrigin.origin === origin &&
+    (fetchSite === null || fetchSite === "same-origin") &&
+    origin === expected
+  ) {
+    return;
+  }
+  throw new AuthError(403, "Origem da solicitação inválida.");
 }
 
 function externalOrigin(request: Request) {
