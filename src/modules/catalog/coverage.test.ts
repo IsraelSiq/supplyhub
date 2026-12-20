@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildCoverageAreaMatchSql,
   isSupplierEligibleForLocation,
   normalizeCep,
   normalizeState,
@@ -132,5 +133,28 @@ describe("isSupplierEligibleForLocation", () => {
         city: "Campinas",
       }),
     ).toBe(false);
+  });
+
+  it("does not match CITY-only suppliers when UF conflicts with CEP", () => {
+    const caxiasOnly = [
+      {
+        type: "CITY" as const,
+        state: "RS",
+        city: "Caxias do Sul",
+        cepStart: null,
+        cepEnd: null,
+      },
+    ];
+    const conflict = { state: "SP", cep: "90450-000" };
+    const resolved = resolveBuyerLocation(conflict);
+
+    expect(isSupplierEligibleForLocation(southStates, conflict)).toBe(true);
+    expect(isSupplierEligibleForLocation(southStates, resolved)).toBe(true);
+    expect(isSupplierEligibleForLocation(caxiasOnly, conflict)).toBe(false);
+    expect(isSupplierEligibleForLocation(caxiasOnly, resolved)).toBe(false);
+
+    const sqlChunks = JSON.stringify(buildCoverageAreaMatchSql(resolved));
+    expect(sqlChunks).toContain("sca.type = 'STATE'");
+    expect(sqlChunks).not.toContain("sca.type = 'CITY'");
   });
 });
