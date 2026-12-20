@@ -7,6 +7,37 @@ com frete, descontos por quantidade, prazo e condições de pagamento B2B.
 
 O blueprint aprovado (produto, arquitetura e plano de entregas) está em [`docs/blueprint.md`](docs/blueprint.md).
 
+**App publicado:** [SupplyHub no Devin Apps](https://supplyhub--mptm7no1.preview.devinapps.com) (ambiente de preview).
+
+## MVP da Fase 1 — entregue na `main`
+
+O MVP definido no blueprint foi concluído no [PR #7](https://github.com/IsraelSiq/supplyhub/pull/7).
+O fluxo já vai do cadastro PJ ao pedido de compra, com pagamento fora da plataforma.
+
+| Área                     | O que foi entregue                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fundação                 | Navegação responsiva, schema e migrations do PostgreSQL, seed de demonstração e CI ([PR #1](https://github.com/IsraelSiq/supplyhub/pull/1)).                                                                                                                                                                                                                                                                            |
+| Empresas e administração | Cadastro PJ de compradores, fornecedores e empresas híbridas, login e perfil da empresa, controle de acesso por papel (RBAC) e políticas de isolamento no banco (RLS). O admin modera empresas e gerencia categorias, atributos e restrições ([PR #3](https://github.com/IsraelSiq/supplyhub/pull/3), [PR #6](https://github.com/IsraelSiq/supplyhub/pull/6) e [PR #7](https://github.com/IsraelSiq/supplyhub/pull/7)). |
+| Catálogo e busca         | Catálogo canônico multi-segmento, categorias e atributos, ofertas com preço público ou sob cotação, faixas por quantidade, embalagem e conversão de unidade, cobertura de entrega e importação CSV com simulação. A busca tolera acentos e erros de digitação e aceita apelidos e EAN/GTIN ([PR #4](https://github.com/IsraelSiq/supplyhub/pull/4) e [PR #9](https://github.com/IsraelSiq/supplyhub/pull/9)).           |
+| Cotações e notificações  | Cesta de cotação (RFQ) com seleção de fornecedores elegíveis ou envio a todos os elegíveis. Convites por e-mail via Resend (quando configurado), link de WhatsApp com mensagem pronta (sem envio automático) e resposta pelo link de convite, sem login ([PR #2](https://github.com/IsraelSiq/supplyhub/pull/2) e [PR #5](https://github.com/IsraelSiq/supplyhub/pull/5)).                                              |
+| Propostas e pedidos      | Propostas com equivalentes, faixas por volume, frete, prazo, pedido mínimo e condições de pagamento. Comparador com preços normalizados e opção de fechar com um fornecedor ou dividir por item (split). Pedidos registram os termos acordados, permitem acompanhar o status, imprimir/salvar em PDF e recotar ([PR #5](https://github.com/IsraelSiq/supplyhub/pull/5)).                                                |
+
+### QA e melhorias após o MVP
+
+Além do QA de integração com dois segmentos e quatro contas de demonstração do [PR #7](https://github.com/IsraelSiq/supplyhub/pull/7),
+o histórico registra cinco rodadas de validação manual com os fluxos de usuário:
+
+1. [PR #8](https://github.com/IsraelSiq/supplyhub/pull/8): validou cadastro, sessão e moderação; corrigiu a validação das chaves de atributos no admin e a sobreposição que escondia a opção **Sair** no menu da conta.
+2. [PR #9](https://github.com/IsraelSiq/supplyhub/pull/9): validou o fluxo do comprador até o pedido e passou a usar na cesta de cotação a mesma busca tolerante do catálogo.
+3. [PR #10](https://github.com/IsraelSiq/supplyhub/pull/10): revisou navegação e layout em telas pequenas e desktop, textos em português e estados de carregamento, erro e busca sem resultados.
+4. [PR #11](https://github.com/IsraelSiq/supplyhub/pull/11): validou o fluxo do fornecedor e corrigiu a cobertura por cidade, a desativação e reativação de ofertas e inconsistências na simulação e na importação CSV.
+5. [PR #13](https://github.com/IsraelSiq/supplyhub/pull/13): validou o caminho da busca até o envio de uma cotação. Os cards clicáveis em `/buscar` abrem `/produtos/[id]`, com descrição, especificações, restrições e ofertas ativas. Para compradores com permissão, o botão **Solicitar cotação** no card ou no detalhe abre `/cotacoes/nova` com o produto e os dados de entrega disponíveis preenchidos e, quando indicado e elegível, o fornecedor pré-selecionado.
+
+O [PR #12](https://github.com/IsraelSiq/supplyhub/pull/12) corrigiu o erro de origem que impedia o login atrás de proxies que reescrevem o host, mantendo a validação da origem.
+Na `main`, o [PR #14](https://github.com/IsraelSiq/supplyhub/pull/14) também impede o envio de propostas antes da hidratação, reutiliza o pool de conexões do PostgreSQL, prioriza a UF do CEP quando há conflito e carrega os segmentos da home e de `/segmentos` a partir do banco.
+
+**Testes automatizados na `main`:** 196 testes passaram em 36 arquivos com PostgreSQL 16 no commit `d6d1ed0`.
+
 ## Stack
 
 - Next.js 15 (App Router, TypeScript) + Tailwind CSS 4 + shadcn/ui
@@ -82,7 +113,7 @@ linha para manter as faixas atuais. Para removê-las, inclua a célula vazia
 
 ```
 src/
-  app/            rotas (App Router): home, /buscar, /segmentos, /cotacoes, /fornecedores, /api/health
+  app/            rotas (App Router): home, /buscar, /produtos/[id], /segmentos, /cotacoes, /pedidos, /fornecedores, /admin, /api/health
   components/     componentes de UI (shadcn/ui em components/ui)
   db/
     schema/       schema Drizzle por domínio (auth-orgs, compliance, catalog, rfq, quotes, orders, platform)
@@ -104,11 +135,164 @@ lá com testes ao lado (`*.test.ts`); as rotas em `src/app` apenas orquestram.
 - O catálogo canônico é compartilhado; no papel de tenant, fornecedores autorizados podem inserir produtos, mas não editar ou excluir os existentes. As ofertas e suas faixas ficam isoladas na área do fornecedor; busca e catálogo público continuam exibindo as ofertas ativas.
 - Alterou `src/db/schema`? Rode `npm run db:generate` e commite a migration; o CI falha se faltar.
 - Venda restrita: `categories.restriction_level` + `canonical_products.restricted` e
-  `required_buyer_doc_types`. Nesta fase só o selo aparece; a verificação documental é da Fase 2.
+  `required_buyer_doc_types`. O MVP exibe o selo; a verificação documental está prevista na Fase 2 do blueprint.
 
-## Roadmap da Fase 1
+O plano semanal abaixo é o roadmap pós-MVP; a numeração de suas fases é independente da do blueprint.
 
-1. **Fundação** (este PR): projeto, schema completo, seed, CI e shell navegável.
-2. `auth-orgs` · 3. `catalog` base · 4. produtos e ofertas · 5. busca · 6. `rfq` + `matching` ·
-3. `notifications` (e-mail + link fácil para WhatsApp) · 8. `quotes` · 9. comparador ·
-4. `orders` · 11. QA e endurecimento.
+## Plano de Fases por Cota Semanal — SupplyHub
+
+Mapeamento completo das **77 issues abertas** em `IsraelSiq/supplyhub` (**65 issues executáveis** + **12 Epics guarda-chuva** `#15` a `#26`), distribuídas em **4 fases semanais** calibradas para a cota semanal do plano **Max** (estimativa de 15 a 25 issues por semana, agrupando ajustes pequenos em lotes por PR).
+
+---
+
+### Fase 1 (Semana 1) — Segurança, fundação de plataforma e ganhos rápidos de UX
+
+**Volume:** 17 issues (2 P0, 4 P1, 6 P2, 5 P3)\
+**Objetivo:** Construir as fundações técnicas que desbloqueiam quase todos os módulos seguintes (storage privado, RLS, auditoria, worker, LGPD) e já entregar melhorias visíveis no app atual agrupando os ajustes de UI em poucos PRs.
+
+#### Fundação de plataforma e segurança (6 issues — 1 PR por issue)
+
+- **#74** `[P0, platform, security]` Criar storage privado reutilizável para documentos e mídia
+- **#70** `[P0, platform, security]` Ampliar testes de RLS e limites de taxa para novos domínios
+- **#86** `[P1, platform, security]` Verificar sessão ativa após suspensão da empresa
+- **#71** `[P1, platform, security]` Padronizar auditoria para mutações e decisões críticas
+- **#73** `[P1, platform, technical-debt]` Adicionar worker confiável e observabilidade estruturada
+- **#68** `[P1, platform, security]` Definir e implementar ciclo LGPD de dados da organização
+
+#### Validação em ambiente real e proteção de rotas (3 issues)
+
+- **#90** `[P2, platform, security]` Esconder atalhos de catálogo e admin na busca sem permissão
+- **#84** `[P2, rfq]` Validar entrega real de e-mail e WhatsApp
+- **#87** `[P2, platform]` Testar SupplyHub em HTTPS de produção e celular físico
+
+#### Lote rápido de UX e polimento (8 issues — agrupáveis em 2 a 3 PRs para economizar cota)
+
+- **#85** `[P2, pim]` Preservar filtros ao voltar do produto para a busca
+- **#89** `[P2, rfq]` Mostrar login e cotação ao visitante no produto
+- **#80** `[P2, pim]` Exportar catálogo e ofertas do fornecedor em CSV
+- **#91** `[P3, procurement]` Adicionar atalho de pedidos no menu da compradora
+- **#88** `[P3, platform]` Deixar o botão Sair visível fora do menu da conta
+- **#83** `[P3, pim]` Mostrar erro claro para atributo inválido no admin
+- **#82** `[P3, pim]` Adicionar filtro de preço na busca
+- **#81** `[P3, platform, technical-debt]` Corrigir aviso de hidratação no atributo style
+
+**Epic fechado ao final da Fase 1:** `#26` `[Epic] Segurança, confiabilidade e LGPD`
+
+---
+
+### Fase 2 (Semana 2) — Núcleo operacional B2B (todos os P1 restantes)
+
+**Volume:** 16 issues (13 P1, 3 P2)\
+**Objetivo:** Fechar 100% dos itens P1 do repositório: catálogo com mídia e atributos validados, compliance de fornecedores, negociação completa de RFQ, fluxo de compras/pedidos e ingestão assíncrona de XLSX.
+
+#### Catálogo, mídia e disponibilidade (3 issues)
+
+- **#28** `[P1, pim]` Validar atributos obrigatórios e tipos por categoria
+- **#32** `[P1, pim]` Adicionar mídia de produto com validação e proveniência _(usa #74)_
+- **#57** `[P1, inventory]` Registrar disponibilidade por oferta com data de atualização
+
+#### Fornecedores e compliance documental (2 issues)
+
+- **#46** `[P1, suppliers]` Publicar perfil e vitrine comercial do fornecedor
+- **#50** `[P1, suppliers, security]` Operar documentação de fornecedores com validade e revisão _(usa #74)_
+
+#### Central de cotações (RFQ) (2 issues)
+
+- **#41** `[P1, rfq]` Adicionar mensagens e contrapropostas versionadas às RFQs
+- **#40** `[P2, rfq, security]` Anexar documentos privados à negociação de cotação _(usa #74)_
+
+#### Procurement e ciclo de pedidos (5 issues)
+
+- **#48** `[P1, procurement]` Criar requisições internas de compra com contexto empresarial
+- **#49** `[P1, procurement]` Adicionar aprovação simples por papel para requisições
+- **#53** `[P1, procurement]` Completar ciclo de vida e confirmação de pedidos de compra
+- **#51** `[P2, procurement]` Registrar recebimento total/parcial e divergências do pedido
+- **#52** `[P2, procurement]` Conciliar pedido, recebimento e documento fiscal
+
+#### Ingestão, histórico de preços e governança de IA (4 issues)
+
+- **#38** `[P1, integrations, technical-debt]` Criar pipeline de ingestão assíncrona com rastreio e reprocessamento _(usa #73)_
+- **#36** `[P1, integrations]` Importar planilhas XLSX com mapeamento e prévia
+- **#60** `[P1, intelligence]` Construir histórico de preços públicos e próprios por produto
+- **#45** `[P1, ai, security]` Definir governança, confiança e proveniência para sugestões de IA
+
+**Epic fechado ao final da Fase 2:** `#18` `[Epic] Evolução da central de cotações (RFQ)`
+
+---
+
+### Fase 3 (Semana 3) — Escala de catálogo, inteligência comercial, logística e BI
+
+**Volume:** 19 issues (19 P2)\
+**Objetivo:** Transformar o operacional B2B em plataforma completa com PIM avançado, XML de NF-e, webhooks, inteligência de preços, logística e dashboards dedicados por perfil.
+
+#### PIM avançado (5 issues)
+
+- **#27** `[P2, pim]` Normalizar marcas e fabricantes no catálogo global
+- **#29** `[P2, pim]` Calcular completude e qualidade dos dados do catálogo
+- **#30** `[P2, pim]` Versionar alterações de produtos e ofertas
+- **#31** `[P2, pim]` Modelar variações de produtos e associação de ofertas
+- **#33** `[P2, pim]` Sugerir e revisar duplicatas do catálogo global
+
+#### Integrações de dados (2 issues)
+
+- **#34** `[P2, integrations]` Importar XML de produtos e NF-e com validação fiscal não prescritiva
+- **#37** `[P2, integrations, security]` Publicar API de sincronização e webhooks versionados
+
+#### Fornecedores, estoque e marketplace B2B (4 issues)
+
+- **#47** `[P2, suppliers]` Registrar ocorrências e resolução de problemas com fornecedores
+- **#54** `[P2, suppliers]` Definir indicadores objetivos de desempenho do fornecedor
+- **#56** `[P2, inventory]` Notificar mudanças relevantes e disponibilidade desatualizada
+- **#61** `[P2, marketplace]` Definir cancelamento e devolução no marketplace B2B
+
+#### Inteligência comercial e IA assistida (4 issues)
+
+- **#58** `[P2, intelligence]` Exibir radar de oportunidades de compra com evidências
+- **#62** `[P2, intelligence, security]` Mostrar competitividade ao fornecedor usando referências públicas
+- **#64** `[P2, intelligence]` Sugerir produtos equivalentes com critérios explicáveis
+- **#42** `[P2, ai]` Sugerir enriquecimento de produtos com revisão humana _(usa #45)_
+
+#### Logística e BI por perfil (4 issues)
+
+- **#66** `[P2, logistics]` Modelar remessas, rastreamento e comprovante de entrega
+- **#65** `[P2, bi]` Ampliar monitor administrativo com métricas de saúde e crescimento
+- **#69** `[P2, bi]` Criar painel do fornecedor com ofertas e desempenho
+- **#75** `[P2, bi]` Criar painel do comprador com compras e cotações
+
+**Epics fechados ao final da Fase 3:** `#19` (Fornecedores), `#23` (Inteligência comercial e de preços), `#25` (Dashboards e BI por perfil)
+
+---
+
+### Fase 4 (Semana 4) — Pesquisas estratégicas e automações avançadas (P3)
+
+**Volume:** 13 issues (2 P2 research, 11 P3)\
+**Objetivo:** Concluir todas as pesquisas técnicas (podem rodar em paralelo e consomem pouca cota) e entregar as últimas features P3 de maior especificidade.
+
+#### Pesquisas técnicas e de produto (9 issues `kind:research` — baixo consumo de cota)
+
+- **#35** `[P2, integrations, research]` Pesquisar conectores ERP e fontes de dados autorizadas
+- **#77** `[P2, ai, research, security]` Pesquisar provedores/modelos de IA e política de dados
+- **#43** `[P3, ai, research]` Pesquisar busca e correspondência de imagens oficiais licenciadas
+- **#55** `[P3, marketplace, research]` Pesquisar pagamentos, comissões e liquidação multivendedor
+- **#59** `[P3, inventory, research]` Pesquisar estoque multi-local, movimentações e previsão de reposição
+- **#63** `[P3, marketplace, research]` Pesquisar escopo e requisitos de marketplace B2C
+- **#72** `[P3, logistics, research]` Pesquisar APIs de frete e transportadoras para o Brasil
+- **#78** `[P3, procurement, research]` Pesquisar controle financeiro de compras pagas fora da plataforma
+- **#79** `[P3, pim, research]` Pesquisar catálogos segmentados por canal e regras de compartilhamento
+
+#### Features avançadas P3 (4 issues)
+
+- **#39** `[P3, integrations]` Definir e publicar formato XML próprio de catálogo
+- **#44** `[P3, ai, security]` Criar assistente operacional read-only com ações confirmadas
+- **#67** `[P3, logistics]` Integrar tracking de transportadora por adaptadores autorizados _(usa #66 e #72)_
+- **#76** `[P3, procurement]` Adicionar regras avançadas de aprovação por valor e departamento _(usa #49)_
+
+**Epics fechados ao final da Fase 4:** `#15` (PIM), `#16` (Integrações), `#17` (IA governada), `#20` (Procurement), `#21` (Marketplace B2B), `#22` (Disponibilidade e abastecimento), `#24` (Logística e rastreamento)
+
+---
+
+### Como otimizar a cota semanal durante a execução
+
+1. **Agrupar ajustes pequenos em lotes:** as 8 issues de UX/polimento da Fase 1 podem sair em 2 ou 3 PRs em vez de 8 sessões separadas, economizando bastante cota.
+2. **Pesquisas em lote leve:** as 9 issues `kind:research` da Fase 4 não precisam de banco/CI pesado e podem ser entregues de forma enxuta.
+3. **Checkpoint ao fim de cada semana:** se a cota semanal acabar antes do previsto ou sobrar espaço, a fila já está ordenada por dependência (o que sobrar escorrega para o topo da semana seguinte sem retrabalho).
