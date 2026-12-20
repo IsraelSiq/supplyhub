@@ -455,6 +455,20 @@ export default async function BuscarPage({
             )}
           </div>
 
+          {result.appliedLocation.conflictingState &&
+            result.appliedLocation.state &&
+            result.appliedLocation.cep && (
+              <p
+                role="status"
+                className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-foreground"
+              >
+                O CEP {result.appliedLocation.cep} pertence à UF{" "}
+                <strong>{result.appliedLocation.state}</strong> (não{" "}
+                {result.appliedLocation.conflictingState}). Exibindo
+                fornecedores que atendem {result.appliedLocation.state}.
+              </p>
+            )}
+
           {result.items.length === 0 ? (
             <Card>
               <CardHeader>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildCoverageAreaMatchSql,
   isSupplierEligibleForLocation,
   normalizeCep,
   normalizeState,
@@ -27,6 +28,21 @@ describe("coverage normalization", () => {
       state: "RS",
       city: null,
       cep: "90450000",
+    });
+  });
+
+  it("prefers the CEP UF and flags conflicting UF while dropping mismatched city", () => {
+    expect(
+      resolveBuyerLocation({
+        state: "SP",
+        city: "São Paulo",
+        cep: "90450-000",
+      }),
+    ).toEqual({
+      state: "RS",
+      city: null,
+      cep: "90450000",
+      conflictingState: "SP",
     });
   });
 });
@@ -117,5 +133,28 @@ describe("isSupplierEligibleForLocation", () => {
         city: "Campinas",
       }),
     ).toBe(false);
+  });
+
+  it("does not match CITY-only suppliers when UF conflicts with CEP", () => {
+    const caxiasOnly = [
+      {
+        type: "CITY" as const,
+        state: "RS",
+        city: "Caxias do Sul",
+        cepStart: null,
+        cepEnd: null,
+      },
+    ];
+    const conflict = { state: "SP", cep: "90450-000" };
+    const resolved = resolveBuyerLocation(conflict);
+
+    expect(isSupplierEligibleForLocation(southStates, conflict)).toBe(true);
+    expect(isSupplierEligibleForLocation(southStates, resolved)).toBe(true);
+    expect(isSupplierEligibleForLocation(caxiasOnly, conflict)).toBe(false);
+    expect(isSupplierEligibleForLocation(caxiasOnly, resolved)).toBe(false);
+
+    const sqlChunks = JSON.stringify(buildCoverageAreaMatchSql(resolved));
+    expect(sqlChunks).toContain("sca.type = 'STATE'");
+    expect(sqlChunks).not.toContain("sca.type = 'CITY'");
   });
 });

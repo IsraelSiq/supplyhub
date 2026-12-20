@@ -1,6 +1,7 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import type { Database } from "@/db";
 import {
+  canonicalProducts,
   categories,
   segments,
   type AttributeSchema,
@@ -141,6 +142,63 @@ export function collectDescendantCategoryIds(
     }
   }
   return result;
+}
+
+export type SegmentWithCategories = {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  isRegulated: boolean;
+  categories: Array<{
+    id: string;
+    slug: string;
+    name: string;
+    restrictionLevel: "NONE" | "RESTRICTED";
+    requiredBuyerDocTypes: DocumentType[];
+    productCount: number;
+  }>;
+};
+
+export async function listSegmentsWithCategories(
+  db: Database,
+): Promise<SegmentWithCategories[]> {
+  const [segmentRows, categoryRows, productCounts] = await Promise.all([
+    listSegments(db),
+    listCategories(db),
+    db
+      .select({
+        categoryId: canonicalProducts.categoryId,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(canonicalProducts)
+      .groupBy(canonicalProducts.categoryId),
+  ]);
+
+  const countByCategory = new Map(
+    productCounts.map((row) => [row.categoryId, row.count]),
+  );
+  const categoriesBySegment = new Map<
+    string,
+    SegmentWithCategories["categories"]
+  >();
+  for (const category of categoryRows) {
+    const list = categoriesBySegment.get(category.segmentId) ?? [];
+    list.push({
+      id: category.id,
+      slug: category.slug,
+      name: category.name,
+      restrictionLevel: category.restrictionLevel,
+      requiredBuyerDocTypes: category.requiredBuyerDocTypes,
+      productCount: countByCategory.get(category.id) ?? 0,
+    });
+    categoriesBySegment.set(category.segmentId, list);
+  }
+
+  return segmentRows.map((segment) => ({
+    ...segment,
+    categories: categoriesBySegment.get(segment.id) ?? [],
+  }));
 }
 
 export async function listSegments(db: Database) {

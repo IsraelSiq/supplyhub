@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import {
   control,
@@ -274,9 +274,14 @@ export function QuoteForm({
   const [freightType, setFreightType] = useState<Freight>("CIF");
   const [terms, setTerms] = useState([0]);
   const [next, setNext] = useState(1);
+  const [ready, setReady] = useState(false);
   const [pending, setPending] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    setReady(true);
+  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -356,7 +361,7 @@ export function QuoteForm({
             : "Esta cotação não está mais aberta para resposta."}
         </p>
       ) : (
-        <form onSubmit={submit} className="space-y-4">
+        <form method="post" onSubmit={submit} className="space-y-4">
           <p className="text-sm text-muted-foreground">
             Seus preços e condições são visíveis apenas para o comprador. As
             faixas são calculadas sobre a quantidade de embalagens.
@@ -451,7 +456,7 @@ export function QuoteForm({
                 {error}
               </p>
             )}
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" disabled={!ready || pending}>
               {pending ? "Enviando…" : "Enviar proposta"}
             </Button>
           </fieldset>

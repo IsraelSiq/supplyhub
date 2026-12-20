@@ -111,3 +111,27 @@ it.each([
     else expect(quote).not.toBeInTheDocument();
   },
 );
+
+it("warns the buyer when explicit UF conflicts with the entered CEP", async () => {
+  vi.mocked(searchCatalog).mockResolvedValue({
+    items: [],
+    total: 0,
+    limit: 50,
+    offset: 0,
+    appliedLocation: {
+      state: "RS",
+      city: null,
+      cep: "90450000",
+      conflictingState: "SP",
+    },
+    facets: { categories: [], segments: [], activeCategorySchema: {} },
+  });
+  render(
+    await BuscarPage({
+      searchParams: Promise.resolve({ uf: "SP", cep: "90450-000" }),
+    }),
+  );
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "O CEP 90450000 pertence à UF RS (não SP).",
+  );
+});

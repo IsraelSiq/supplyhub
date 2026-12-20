@@ -110,6 +110,7 @@ export type ResolvedBuyerLocation = {
   state: BrazilianState | null;
   city: string | null;
   cep: string | null;
+  conflictingState?: BrazilianState | null;
 };
 
 export function resolveBuyerLocation(
@@ -117,9 +118,16 @@ export function resolveBuyerLocation(
 ): ResolvedBuyerLocation {
   const cep = normalizeCep(location?.cep);
   const explicitState = normalizeState(location?.state);
-  const state = explicitState ?? (cep ? stateFromCep(cep) : null);
-  const city = location?.city?.trim() || null;
-  return { state, city, cep };
+  const cepState = cep ? stateFromCep(cep) : null;
+  const conflictingState =
+    cepState && explicitState && explicitState !== cepState
+      ? explicitState
+      : null;
+  const state = cepState ?? explicitState;
+  const city = conflictingState ? null : location?.city?.trim() || null;
+  return conflictingState
+    ? { state, city, cep, conflictingState }
+    : { state, city, cep };
 }
 
 function normalizeText(value: string): string {
@@ -150,6 +158,7 @@ export function matchesCoverageArea(
     case "CITY": {
       if (!location.state || !area.state) return false;
       if (area.state.trim().toUpperCase() !== location.state) return false;
+      if (location.conflictingState) return false;
       if (!location.city || !area.city) return true;
       return normalizeText(area.city) === normalizeText(location.city);
     }
@@ -164,9 +173,12 @@ export function matchesCoverageArea(
 
 export function isSupplierEligibleForLocation(
   areas: readonly CoverageAreaRecord[],
-  location: BuyerLocation,
+  location: BuyerLocation | ResolvedBuyerLocation,
 ): boolean {
-  const resolved = resolveBuyerLocation(location);
+  const resolved =
+    "conflictingState" in location && location.conflictingState
+      ? (location as ResolvedBuyerLocation)
+      : resolveBuyerLocation(location);
   if (!resolved.state && !resolved.cep && !resolved.city) {
     return true;
   }
@@ -190,7 +202,7 @@ export function buildCoverageAreaMatchSql(
       branches.push(
         sql`(sca.type = 'CITY' AND upper(trim(sca.state)) = ${location.state} AND immutable_unaccent(lower(coalesce(sca.city, ''))) = immutable_unaccent(lower(${location.city})))`,
       );
-    } else {
+    } else if (!location.conflictingState) {
       branches.push(
         sql`(sca.type = 'CITY' AND upper(trim(sca.state)) = ${location.state})`,
       );
