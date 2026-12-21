@@ -73,7 +73,6 @@ export const applyAiSuggestionInput = z.object({
   overwriteReason: z.string().trim().max(500).optional(),
   commercialActionConfirmed: z.boolean().default(false),
   confirmationSummary: z.string().trim().max(500).optional(),
-  confirmedPayload: z.record(z.string(), z.unknown()).optional(),
 });
 
 export type ApplyAiSuggestionInput = z.infer<typeof applyAiSuggestionInput>;

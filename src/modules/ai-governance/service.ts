@@ -846,7 +846,7 @@ export async function applyAiSuggestion(
     );
   }
 
-  const snapshot = input.confirmedPayload ?? existing.suggestedPayload;
+  const snapshot = existing.suggestedPayload;
   try {
     assertNoInventedFacts(snapshot);
   } catch (err) {
