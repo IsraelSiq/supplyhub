@@ -2,6 +2,7 @@ import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { MapPin, Search, SlidersHorizontal, Store, Tag } from "lucide-react";
 import { CatalogQuoteLink } from "@/components/catalog-quote-link";
+import { OfferAvailabilityBadge } from "@/components/offer-availability-badge";
 import { RestrictedBadge } from "@/components/restricted-badge";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -716,6 +717,12 @@ export default async function BuscarPage({
                                   ))}
                                 </div>
                               )}
+                              <div className="mt-1.5">
+                                <OfferAvailabilityBadge
+                                  availability={offer.availability}
+                                  compact
+                                />
+                              </div>
                               {quoteBuyer &&
                                 quoteBuyer.organizationId !==
                                   offer.supplierOrganizationId && (

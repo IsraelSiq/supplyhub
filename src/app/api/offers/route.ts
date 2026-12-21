@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { assertSameOrigin } from "@/modules/auth-orgs/http";
+import { recordAuditEvent } from "@/modules/audit";
+import { assertSameOrigin, getClientIp } from "@/modules/auth-orgs/http";
 import { withTenant } from "@/modules/auth-orgs/tenant";
 import { createOffer, listOffers, listSuppliers } from "@/modules/catalog";
 import { respondCatalog } from "@/modules/catalog/http";
@@ -67,8 +68,35 @@ export async function POST(request: Request) {
       body?.supplierOrganizationId,
     );
     const offer = await withTenant(viewer, "company:read", (tx) =>
-      createOffer(tx, { ...body, supplierOrganizationId }),
+      createOffer(
+        tx,
+        { ...body, supplierOrganizationId },
+        { actorUserId: viewer.userId, availabilitySource: "MANUAL" },
+      ),
     );
+    if (
+      body?.availabilityStatus !== undefined ||
+      body?.availabilityQuantity !== undefined
+    ) {
+      await recordAuditEvent(getDb(), {
+        organizationId: viewer.organizationId,
+        actorUserId: viewer.userId,
+        action: "catalog.offer.availability_updated",
+        entityType: "supplier_offer",
+        entityId: offer.id,
+        outcome: "SUCCESS",
+        source: "API",
+        correlationId,
+        ip: getClientIp(request),
+        metadata: {
+          previousStatus: null,
+          status: offer.availability.status,
+          previousQuantity: null,
+          quantity: offer.availability.quantity,
+          availabilitySource: offer.availability.source,
+        },
+      });
+    }
     return NextResponse.json({ offer }, { status: 201 });
   }, request);
 }

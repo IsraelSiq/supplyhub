@@ -7,6 +7,7 @@ import {
   type AttributeSchema,
 } from "@/db/schema/catalog";
 import type { DocumentType } from "@/modules/compliance/restriction";
+import { validateProductAttributesDetailed } from "./attribute-validation";
 import { CatalogError } from "./errors";
 import {
   createCategorySchema,
@@ -26,6 +27,9 @@ export type CategoryRecord = {
   attributeSchema: AttributeSchema;
   restrictionLevel: "NONE" | "RESTRICTED";
   requiredBuyerDocTypes: DocumentType[];
+  incompatibleProductCount?: number;
+  incompatibleProductIds?: string[];
+  checkedProductCount?: number;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -400,21 +404,64 @@ export async function updateCategory(
           ),
         );
 
-  await db
-    .update(categories)
-    .set({
-      ...(input.parentId !== undefined ? { parentId: input.parentId } : {}),
-      ...(input.slug !== undefined ? { slug: input.slug } : {}),
-      ...(input.name !== undefined ? { name: input.name } : {}),
-      ...(input.attributeSchema !== undefined
-        ? { attributeSchema: input.attributeSchema }
-        : {}),
-      restrictionLevel: nextRestrictionLevel,
-      requiredBuyerDocTypes: nextRequiredDocs,
-    })
-    .where(eq(categories.id, id));
+  const incompatibleProductIds: string[] = [];
+  let checkedProductCount = 0;
 
-  return getCategoryById(db, id);
+  await db.transaction(async (tx) => {
+    await tx
+      .update(categories)
+      .set({
+        ...(input.parentId !== undefined ? { parentId: input.parentId } : {}),
+        ...(input.slug !== undefined ? { slug: input.slug } : {}),
+        ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(input.attributeSchema !== undefined
+          ? { attributeSchema: input.attributeSchema }
+          : {}),
+        restrictionLevel: nextRestrictionLevel,
+        requiredBuyerDocTypes: nextRequiredDocs,
+      })
+      .where(eq(categories.id, id));
+
+    if (input.attributeSchema !== undefined) {
+      const checkedAt = new Date();
+      const existingProducts = await tx
+        .select({
+          id: canonicalProducts.id,
+          attributes: canonicalProducts.attributes,
+        })
+        .from(canonicalProducts)
+        .where(eq(canonicalProducts.categoryId, id));
+
+      checkedProductCount = existingProducts.length;
+      for (const product of existingProducts) {
+        const issues = validateProductAttributesDetailed(
+          product.attributes,
+          input.attributeSchema,
+        );
+        if (issues.length > 0) {
+          incompatibleProductIds.push(product.id);
+        }
+        await tx
+          .update(canonicalProducts)
+          .set({
+            attributeSchemaIssues: issues,
+            attributeSchemaCheckedAt: checkedAt,
+          })
+          .where(eq(canonicalProducts.id, product.id));
+      }
+    }
+  });
+
+  const updated = await getCategoryById(db, id);
+  if (input.attributeSchema !== undefined) {
+    return {
+      ...updated,
+      checkedProductCount,
+      incompatibleProductCount: incompatibleProductIds.length,
+      incompatibleProductIds,
+    };
+  }
+  return updated;
 }
 
 export async function deleteCategory(db: Database, id: string): Promise<void> {
