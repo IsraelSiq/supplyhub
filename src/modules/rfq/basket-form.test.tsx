@@ -72,3 +72,69 @@ it.each([true, false])(
     }
   },
 );
+
+it("sends the draft's initial general notes unless the buyer changes them", async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        maxSuppliers: 3,
+        suppliers: [
+          { id: "supplier", name: "Papelaria", matched: 1, exact: 1 },
+        ],
+      }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ id: "rfq-id", invites: [] }),
+    });
+  vi.stubGlobal("fetch", fetch);
+  render(
+    <BasketForm
+      categories={[]}
+      initial={{
+        draftId: "draft-id",
+        title: "Recotação · Compra",
+        cep: "01001-000",
+        state: "SP",
+        city: "São Paulo",
+        notes: "Observações copiadas da cotação anterior.",
+        items: [
+          {
+            productId: "paper",
+            description: "Papel A4",
+            unit: "UN",
+            quantity: 1,
+          },
+        ],
+      }}
+    />,
+  );
+
+  expect(screen.getByLabelText(/Observações/)).toHaveValue(
+    "Observações copiadas da cotação anterior.",
+  );
+  const form = screen
+    .getByRole("button", { name: "Ver fornecedores elegíveis" })
+    .closest("form")!;
+  fireEvent.submit(form);
+  await screen.findByRole("button", {
+    name: "Enviar cotação",
+  });
+  fireEvent.change(screen.getByLabelText(/Prazo para resposta/), {
+    target: { value: "2099-01-01T10:00" },
+  });
+  fireEvent.click(screen.getByRole("checkbox", { name: /Papelaria/ }));
+  fireEvent.submit(form);
+  await screen.findByText(/Cotação enviada/);
+
+  const body = JSON.parse(String(fetch.mock.calls[1][1]?.body)) as {
+    notes?: string;
+    draftId?: string;
+  };
+  expect(body).toMatchObject({
+    draftId: "draft-id",
+    notes: "Observações copiadas da cotação anterior.",
+  });
+});

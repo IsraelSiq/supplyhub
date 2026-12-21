@@ -5,13 +5,18 @@ import {
   categories,
   productAliases,
   segments,
-  type AttributeSchema,
+  type AttributeSchemaIssue,
 } from "@/db/schema/catalog";
 import {
   resolveRestriction,
   type DocumentType,
   type RestrictionInfo,
 } from "@/modules/compliance/restriction";
+import {
+  validateProductAttributes,
+  validateProductAttributesDetailed,
+} from "./attribute-validation";
+export { validateProductAttributes, validateProductAttributesDetailed };
 import type { BaseUnit } from "./units";
 import { CatalogError } from "./errors";
 import {
@@ -36,6 +41,9 @@ export type CanonicalProductRecord = {
   ncm: string | null;
   baseUnit: BaseUnit;
   attributes: Record<string, string | number | boolean>;
+  attributeSchemaIssues: AttributeSchemaIssue[];
+  attributeSchemaCheckedAt: Date | null;
+  hasIncompatibleAttributes: boolean;
   restricted: boolean;
   requiredBuyerDocTypes: DocumentType[];
   restriction: RestrictionInfo;
@@ -43,51 +51,6 @@ export type CanonicalProductRecord = {
   createdAt: Date;
   updatedAt: Date;
 };
-
-/**
- * Validates product attributes against a category's attribute_schema.
- * Extra attributes are allowed, but keys defined in the schema must match their type/options.
- */
-export function validateProductAttributes(
-  attributes: Record<string, string | number | boolean>,
-  schema: AttributeSchema,
-): string[] {
-  const errors: string[] = [];
-  for (const [key, value] of Object.entries(attributes)) {
-    const def = schema[key];
-    if (!def) continue;
-    switch (def.type) {
-      case "text":
-        if (typeof value !== "string") {
-          errors.push(`Atributo "${def.label}" deve ser texto.`);
-        }
-        break;
-      case "number":
-        if (typeof value !== "number" || !Number.isFinite(value)) {
-          errors.push(`Atributo "${def.label}" deve ser numérico.`);
-        }
-        break;
-      case "boolean":
-        if (typeof value !== "boolean") {
-          errors.push(`Atributo "${def.label}" deve ser verdadeiro ou falso.`);
-        }
-        break;
-      case "select":
-        if (
-          typeof value !== "string" ||
-          (def.options &&
-            def.options.length > 0 &&
-            !def.options.includes(value))
-        ) {
-          errors.push(
-            `Atributo "${def.label}" deve ser uma das opções: ${(def.options ?? []).join(", ")}.`,
-          );
-        }
-        break;
-    }
-  }
-  return errors;
-}
 
 async function hydrateProducts(
   db: Database,
@@ -108,6 +71,8 @@ async function hydrateProducts(
     ncm: string | null;
     baseUnit: BaseUnit;
     attributes: Record<string, string | number | boolean>;
+    attributeSchemaIssues: AttributeSchemaIssue[];
+    attributeSchemaCheckedAt: Date | null;
     restricted: boolean;
     requiredBuyerDocTypes: DocumentType[];
     createdAt: Date;
@@ -157,6 +122,9 @@ async function hydrateProducts(
       ncm: row.ncm ? row.ncm.trim() : null,
       baseUnit: row.baseUnit,
       attributes: row.attributes,
+      attributeSchemaIssues: row.attributeSchemaIssues,
+      attributeSchemaCheckedAt: row.attributeSchemaCheckedAt,
+      hasIncompatibleAttributes: row.attributeSchemaIssues.length > 0,
       restricted: row.restricted,
       requiredBuyerDocTypes: row.requiredBuyerDocTypes,
       restriction,
@@ -184,6 +152,8 @@ const productSelect = {
   ncm: canonicalProducts.ncm,
   baseUnit: canonicalProducts.baseUnit,
   attributes: canonicalProducts.attributes,
+  attributeSchemaIssues: canonicalProducts.attributeSchemaIssues,
+  attributeSchemaCheckedAt: canonicalProducts.attributeSchemaCheckedAt,
   restricted: canonicalProducts.restricted,
   requiredBuyerDocTypes: canonicalProducts.requiredBuyerDocTypes,
   createdAt: canonicalProducts.createdAt,
@@ -255,19 +225,20 @@ export async function createProduct(
     );
   }
 
-  const attrErrors = validateProductAttributes(
+  const attrIssues = validateProductAttributesDetailed(
     input.attributes,
     category.attributeSchema,
   );
-  if (attrErrors.length > 0) {
+  if (attrIssues.length > 0) {
     throw new CatalogError(
       "INVALID_ATTRIBUTES",
-      attrErrors.join(" "),
+      attrIssues.map((issue) => issue.message).join(" "),
       400,
-      attrErrors,
+      attrIssues,
     );
   }
 
+  const checkedAt = new Date();
   const productId = await db.transaction(async (tx) => {
     const [created] = await tx
       .insert(canonicalProducts)
@@ -280,6 +251,8 @@ export async function createProduct(
         ncm: input.ncm ?? null,
         baseUnit: input.baseUnit,
         attributes: input.attributes,
+        attributeSchemaIssues: [],
+        attributeSchemaCheckedAt: checkedAt,
         restricted: input.restricted,
         requiredBuyerDocTypes: Array.from(new Set(input.requiredBuyerDocTypes)),
       })
@@ -329,21 +302,25 @@ export async function updateProduct(
     );
   }
 
-  if (input.attributes !== undefined) {
-    const attrErrors = validateProductAttributes(
-      input.attributes,
+  const shouldValidateAttributes =
+    input.attributes !== undefined || input.categoryId !== undefined;
+  const nextAttributes = input.attributes ?? existing.attributes;
+  if (shouldValidateAttributes) {
+    const attrIssues = validateProductAttributesDetailed(
+      nextAttributes,
       category.attributeSchema,
     );
-    if (attrErrors.length > 0) {
+    if (attrIssues.length > 0) {
       throw new CatalogError(
         "INVALID_ATTRIBUTES",
-        attrErrors.join(" "),
+        attrIssues.map((issue) => issue.message).join(" "),
         400,
-        attrErrors,
+        attrIssues,
       );
     }
   }
 
+  const checkedAt = new Date();
   await db.transaction(async (tx) => {
     await tx
       .update(canonicalProducts)
@@ -361,6 +338,12 @@ export async function updateProduct(
         ...(input.baseUnit !== undefined ? { baseUnit: input.baseUnit } : {}),
         ...(input.attributes !== undefined
           ? { attributes: input.attributes }
+          : {}),
+        ...(shouldValidateAttributes
+          ? {
+              attributeSchemaIssues: [],
+              attributeSchemaCheckedAt: checkedAt,
+            }
           : {}),
         ...(input.restricted !== undefined
           ? { restricted: input.restricted }

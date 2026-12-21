@@ -139,6 +139,7 @@ export default async function Page({
                 ? `Cotação: ${catalogProduct.name}`.slice(0, 120)
                 : ""),
             ...delivery,
+            notes: draft?.rfq.notes ?? undefined,
             items:
               draft?.items.map(
                 ({ productId, description, notes, unit, quantity }) => ({

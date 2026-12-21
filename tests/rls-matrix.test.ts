@@ -26,6 +26,7 @@ const publicMatrix = {
   product_media: { update: "alt_text", delete: true },
   supplier_offers: { update: "sku", delete: true },
   supplier_offer_price_tiers: { delete: true },
+  supplier_offer_availability_history: {},
   rfqs: {},
   rfq_items: {},
   rfq_invites: {},
@@ -153,6 +154,8 @@ describe.skipIf(!managementUrl)("PostgreSQL isolation matrix", () => {
           VALUES (${ids.supplier_offers}, ${org}, ${productId})`);
         await tx.execute(sql`INSERT INTO supplier_offer_price_tiers (id, offer_id, min_quantity, unit_price_cents)
           VALUES (${ids.supplier_offer_price_tiers}, ${ids.supplier_offers}, 1, 100)`);
+        await tx.execute(sql`INSERT INTO supplier_offer_availability_history (id, offer_id, supplier_organization_id, actor_user_id, status, source)
+          VALUES (${ids.supplier_offer_availability_history}, ${ids.supplier_offers}, ${org}, ${user}, 'AVAILABLE', 'MANUAL')`);
         await tx.execute(sql`INSERT INTO rfqs (id, buyer_organization_id, delivery_cep, status, deadline_at)
           VALUES (${ids.rfqs}, ${org}, '01001000', 'OPEN', now() + interval '1 day')`);
         await tx.execute(sql`INSERT INTO rfq_items (id, rfq_id, description, quantity)

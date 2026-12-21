@@ -5,6 +5,7 @@ import {
   SUPPLIER_CATALOG_CSV_HEADER,
 } from "./csv-export";
 import { parseCsvMatrix, validateCatalogCsv } from "./csv-import";
+import { resolveOfferAvailability } from "./availability";
 import type { SupplierOfferRecord } from "./offers";
 
 function offer(
@@ -33,6 +34,12 @@ function offer(
     normalizedUnitPriceCents: 52.9,
     minOrderQuantity: 2,
     isActive: true,
+    availability: resolveOfferAvailability({
+      status: "UNKNOWN",
+      quantity: null,
+      updatedAt: null,
+      source: "MANUAL",
+    }),
     tiers: [
       {
         minQuantity: 1,

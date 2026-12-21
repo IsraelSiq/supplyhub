@@ -37,6 +37,8 @@ export const ROUTE_AUTHORIZATION = {
   "GET /api/offers/[id]": "catalog-read",
   "PATCH /api/offers/[id]": "supplier",
   "DELETE /api/offers/[id]": "supplier",
+  "GET /api/offers/[id]/availability": "supplier",
+  "PATCH /api/offers/[id]/availability": "supplier",
   "GET /api/offers/export": "supplier",
   "GET /api/offers/import": "public",
   "POST /api/offers/import": "supplier",

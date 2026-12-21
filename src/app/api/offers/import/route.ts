@@ -88,7 +88,7 @@ export const POST = limitRoute(
       });
 
       const report = await withTenant(viewer, "company:read", (tx) =>
-        importOffersFromCsv(tx, validated),
+        importOffersFromCsv(tx, { ...validated, actorUserId: viewer.userId }),
       );
       return NextResponse.json({ report });
     }, request);

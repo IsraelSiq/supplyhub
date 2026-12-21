@@ -19,6 +19,8 @@ import { id, timestamps } from "./columns";
 import {
   baseUnit,
   documentType,
+  offerAvailabilitySource,
+  offerAvailabilityStatus,
   priceMode,
   productMediaReviewStatus,
   productMediaScope,
@@ -27,15 +29,22 @@ import {
 } from "./enums";
 import { privateStorageObjects } from "./storage";
 
-export type AttributeSchema = Record<
-  string,
-  {
-    label: string;
-    type: "text" | "number" | "boolean" | "select";
-    options?: string[];
-    unit?: string;
-  }
->;
+export type AttributeFieldDefinition = {
+  label: string;
+  type: "text" | "number" | "boolean" | "select";
+  required?: boolean;
+  options?: string[];
+  unit?: string;
+};
+
+export type AttributeSchema = Record<string, AttributeFieldDefinition>;
+
+export type AttributeSchemaIssue = {
+  field: string;
+  label: string;
+  code: "REQUIRED" | "INVALID_TYPE" | "INVALID_OPTION";
+  message: string;
+};
 
 export const segments = pgTable(
   "segments",
@@ -98,6 +107,13 @@ export const canonicalProducts = pgTable(
       .$type<Record<string, string | number | boolean>>()
       .notNull()
       .default({}),
+    attributeSchemaIssues: jsonb("attribute_schema_issues")
+      .$type<AttributeSchemaIssue[]>()
+      .notNull()
+      .default([]),
+    attributeSchemaCheckedAt: timestamp("attribute_schema_checked_at", {
+      withTimezone: true,
+    }),
     // Venda restrita: product-level flag on top of the category restriction.
     restricted: boolean("restricted").notNull().default(false),
     requiredBuyerDocTypes: documentType("required_buyer_doc_types")
@@ -146,6 +162,16 @@ export const supplierOffers = pgTable(
       .default("1"),
     minOrderQuantity: integer("min_order_quantity").notNull().default(1),
     isActive: boolean("is_active").notNull().default(true),
+    availabilityStatus: offerAvailabilityStatus("availability_status")
+      .notNull()
+      .default("UNKNOWN"),
+    availabilityQuantity: integer("availability_quantity"),
+    availabilityUpdatedAt: timestamp("availability_updated_at", {
+      withTimezone: true,
+    }),
+    availabilitySource: offerAvailabilitySource("availability_source")
+      .notNull()
+      .default("MANUAL"),
     ...timestamps,
   },
   (t) => [
@@ -178,7 +204,6 @@ export const supplierOfferPriceTiers = pgTable(
     ),
   ],
 ).enableRLS();
-
 export const productMedia = pgTable(
   "product_media",
   {
@@ -223,5 +248,40 @@ export const productMedia = pgTable(
     index("product_media_org_review_idx").on(t.organizationId, t.reviewStatus),
     index("product_media_review_status_idx").on(t.reviewStatus, t.createdAt),
     uniqueIndex("product_media_storage_object_uq").on(t.storageObjectId),
+  ],
+).enableRLS();
+
+export const supplierOfferAvailabilityHistory = pgTable(
+  "supplier_offer_availability_history",
+  {
+    id: id(),
+    offerId: uuid("offer_id")
+      .notNull()
+      .references(() => supplierOffers.id, { onDelete: "cascade" }),
+    supplierOrganizationId: uuid("supplier_organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    actorUserId: uuid("actor_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    previousStatus: offerAvailabilityStatus("previous_status"),
+    status: offerAvailabilityStatus("status").notNull(),
+    previousQuantity: integer("previous_quantity"),
+    quantity: integer("quantity"),
+    source: offerAvailabilitySource("source").notNull().default("MANUAL"),
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("supplier_offer_availability_history_offer_created_idx").on(
+      t.offerId,
+      t.createdAt,
+    ),
+    index("supplier_offer_availability_history_org_created_idx").on(
+      t.supplierOrganizationId,
+      t.createdAt,
+    ),
   ],
 ).enableRLS();

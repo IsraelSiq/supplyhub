@@ -39,6 +39,7 @@ export function BasketForm({
     cep: string;
     state: string;
     city: string;
+    notes?: string;
     items: BasketRow[];
     preferredSupplier?: { id: string; name: string };
   };
@@ -258,7 +259,12 @@ export function BasketForm({
         </label>
         <label>
           Observações (opcional)
-          <textarea className={control} name="notes" maxLength={2000} />
+          <textarea
+            className={control}
+            name="notes"
+            maxLength={2000}
+            defaultValue={initial.notes}
+          />
         </label>
       </fieldset>
       <fieldset className={`${panel} space-y-4`} disabled={pending}>

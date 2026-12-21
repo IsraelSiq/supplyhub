@@ -1,5 +1,9 @@
 import { z } from "zod";
 import { BASE_UNITS } from "./units";
+import {
+  OFFER_AVAILABILITY_SOURCES,
+  OFFER_AVAILABILITY_STATUSES,
+} from "./availability";
 import { DOCUMENT_TYPES } from "@/modules/compliance/restriction";
 
 export const RESTRICTION_LEVELS = ["NONE", "RESTRICTED"] as const;
@@ -10,6 +14,7 @@ export const attributeFieldSchema = z
   .object({
     label: z.string().trim().min(1, "Label obrigatório").max(80),
     type: z.enum(["text", "number", "boolean", "select"]),
+    required: z.boolean().optional(),
     options: z.array(z.string().trim().min(1)).optional(),
     unit: z.string().trim().max(24).optional(),
   })
@@ -211,6 +216,15 @@ export const createOfferSchema = z
       .default(1),
     isActive: z.boolean().optional().default(true),
     tiers: z.array(priceTierInputSchema).optional().default([]),
+    availabilityStatus: z.enum(OFFER_AVAILABILITY_STATUSES).optional(),
+    availabilityQuantity: z
+      .number()
+      .int("Quantidade de disponibilidade deve ser um número inteiro")
+      .min(0, "Quantidade de disponibilidade não pode ser negativa")
+      .max(MAX_PG_INT32, `Quantidade deve ser <= ${MAX_PG_INT32}`)
+      .nullable()
+      .optional(),
+    availabilityNote: z.string().trim().max(280).nullable().optional(),
   })
   .superRefine((offer, ctx) => {
     if (
@@ -226,32 +240,95 @@ export const createOfferSchema = z
           "Ofertas PUBLIC_PRICE exigem preço de referência ou ao menos uma faixa de preço.",
       });
     }
+    if (
+      (offer.availabilityStatus === "AVAILABLE" ||
+        offer.availabilityStatus === "LIMITED") &&
+      offer.availabilityQuantity === 0
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["availabilityQuantity"],
+        message:
+          "Quantidade deve ser maior que zero para disponibilidade AVAILABLE ou LIMITED.",
+      });
+    }
   });
 
-export const updateOfferSchema = z.object({
-  sku: z.string().trim().max(64).nullable().optional(),
-  priceMode: z.enum(PRICE_MODES).optional(),
-  referencePriceCents: z
-    .number()
-    .int()
-    .min(0)
-    .max(MAX_PG_INT32, `Preço em centavos deve ser <= ${MAX_PG_INT32}`)
-    .nullable()
-    .optional(),
-  packUnit: z.string().trim().min(1).max(32).optional(),
-  packQuantity: z
-    .number()
-    .min(0.001, "packQuantity deve ser maior ou igual a 0,001")
-    .optional(),
-  minOrderQuantity: z
-    .number()
-    .int()
-    .min(1, "Quantidade mínima deve ser >= 1")
-    .max(MAX_PG_INT32, `Quantidade mínima deve ser <= ${MAX_PG_INT32}`)
-    .optional(),
-  isActive: z.boolean().optional(),
-  tiers: z.array(priceTierInputSchema).optional(),
-});
+export const updateOfferSchema = z
+  .object({
+    sku: z.string().trim().max(64).nullable().optional(),
+    priceMode: z.enum(PRICE_MODES).optional(),
+    referencePriceCents: z
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_PG_INT32, `Preço em centavos deve ser <= ${MAX_PG_INT32}`)
+      .nullable()
+      .optional(),
+    packUnit: z.string().trim().min(1).max(32).optional(),
+    packQuantity: z
+      .number()
+      .min(0.001, "packQuantity deve ser maior ou igual a 0,001")
+      .optional(),
+    minOrderQuantity: z
+      .number()
+      .int()
+      .min(1, "Quantidade mínima deve ser >= 1")
+      .max(MAX_PG_INT32, `Quantidade mínima deve ser <= ${MAX_PG_INT32}`)
+      .optional(),
+    isActive: z.boolean().optional(),
+    tiers: z.array(priceTierInputSchema).optional(),
+    availabilityStatus: z.enum(OFFER_AVAILABILITY_STATUSES).optional(),
+    availabilityQuantity: z
+      .number()
+      .int("Quantidade de disponibilidade deve ser um número inteiro")
+      .min(0, "Quantidade de disponibilidade não pode ser negativa")
+      .max(MAX_PG_INT32, `Quantidade deve ser <= ${MAX_PG_INT32}`)
+      .nullable()
+      .optional(),
+    availabilityNote: z.string().trim().max(280).nullable().optional(),
+  })
+  .superRefine((offer, ctx) => {
+    if (
+      (offer.availabilityStatus === "AVAILABLE" ||
+        offer.availabilityStatus === "LIMITED") &&
+      offer.availabilityQuantity === 0
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["availabilityQuantity"],
+        message:
+          "Quantidade deve ser maior que zero para disponibilidade AVAILABLE ou LIMITED.",
+      });
+    }
+  });
+
+export const updateOfferAvailabilitySchema = z
+  .object({
+    status: z.enum(OFFER_AVAILABILITY_STATUSES),
+    quantity: z
+      .number()
+      .int("Quantidade de disponibilidade deve ser um número inteiro")
+      .min(0, "Quantidade de disponibilidade não pode ser negativa")
+      .max(MAX_PG_INT32, `Quantidade deve ser <= ${MAX_PG_INT32}`)
+      .nullable()
+      .optional(),
+    source: z.enum(OFFER_AVAILABILITY_SOURCES).optional().default("MANUAL"),
+    note: z.string().trim().max(280).nullable().optional(),
+  })
+  .superRefine((input, ctx) => {
+    if (
+      (input.status === "AVAILABLE" || input.status === "LIMITED") &&
+      input.quantity === 0
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["quantity"],
+        message:
+          "Quantidade deve ser maior que zero para disponibilidade AVAILABLE ou LIMITED.",
+      });
+    }
+  });
 
 export const csvImportBodySchema = z.object({
   supplierOrganizationId: z
@@ -268,3 +345,6 @@ export type UpdateProductInput = z.infer<typeof updateProductSchema>;
 export type PriceTierInput = z.infer<typeof priceTierInputSchema>;
 export type CreateOfferInput = z.infer<typeof createOfferSchema>;
 export type UpdateOfferInput = z.infer<typeof updateOfferSchema>;
+export type UpdateOfferAvailabilityInput = z.infer<
+  typeof updateOfferAvailabilitySchema
+>;

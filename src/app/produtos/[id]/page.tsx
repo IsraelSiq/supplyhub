@@ -9,6 +9,7 @@ import {
   type RawSearchParams,
 } from "@/app/buscar/search-params";
 import { CatalogQuoteLink } from "@/components/catalog-quote-link";
+import { OfferAvailabilityBadge } from "@/components/offer-availability-badge";
 import { ProductMediaGallery } from "@/components/product-media-gallery";
 import { RestrictedBadge } from "@/components/restricted-badge";
 import { Badge } from "@/components/ui/badge";
@@ -259,6 +260,7 @@ export default async function ProductPage({
                       {offer.packLabel} · Pedido mínimo:{" "}
                       {offer.minOrderQuantity}
                     </p>
+                    <OfferAvailabilityBadge availability={offer.availability} />
                     {offer.sku && (
                       <p className="text-muted-foreground">SKU: {offer.sku}</p>
                     )}

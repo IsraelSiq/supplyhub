@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { assertSameOrigin } from "@/modules/auth-orgs/http";
+import { recordAuditEvent } from "@/modules/audit";
+import { assertSameOrigin, getClientIp } from "@/modules/auth-orgs/http";
 import { withTenant } from "@/modules/auth-orgs/tenant";
 import {
   deleteOffer,
@@ -66,8 +67,32 @@ export async function PATCH(
     resolveSupplierOrganizationId(viewer, body?.supplierOrganizationId);
     const input = updateOfferSchema.parse(body);
     const offer = await withTenant(viewer, "company:read", (tx) =>
-      updateOffer(tx, id, input),
+      updateOffer(tx, id, input, {
+        actorUserId: viewer.userId,
+        availabilitySource: "MANUAL",
+      }),
     );
+    if (
+      input.availabilityStatus !== undefined ||
+      input.availabilityQuantity !== undefined
+    ) {
+      await recordAuditEvent(getDb(), {
+        organizationId: viewer.organizationId,
+        actorUserId: viewer.userId,
+        action: "catalog.offer.availability_updated",
+        entityType: "supplier_offer",
+        entityId: offer.id,
+        outcome: "SUCCESS",
+        source: "API",
+        correlationId,
+        ip: getClientIp(request),
+        metadata: {
+          status: offer.availability.status,
+          quantity: offer.availability.quantity,
+          availabilitySource: offer.availability.source,
+        },
+      });
+    }
     return NextResponse.json({ offer });
   }, request);
 }

@@ -94,9 +94,16 @@
       "breakpoints": true
     },
     {
-      "idx": 18,
+      "idx": 10,
       "version": "7",
       "when": 1797869000000,
+      "tag": "0010_catalog_validation_availability",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797869500000,
       "tag": "0011_product_media",
       "breakpoints": true
     }

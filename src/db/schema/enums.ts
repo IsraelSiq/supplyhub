@@ -48,6 +48,19 @@ export const baseUnit = pgEnum("base_unit", ["UN", "ML", "G", "KG", "M"]);
 
 export const priceMode = pgEnum("price_mode", ["PUBLIC_PRICE", "ON_QUOTE"]);
 
+export const offerAvailabilityStatus = pgEnum("offer_availability_status", [
+  "AVAILABLE",
+  "LIMITED",
+  "UNAVAILABLE",
+  "UNKNOWN",
+]);
+
+export const offerAvailabilitySource = pgEnum("offer_availability_source", [
+  "MANUAL",
+  "CSV_IMPORT",
+  "API",
+]);
+
 export const rfqMode = pgEnum("rfq_mode", ["TARGETED", "BROADCAST"]);
 
 export const rfqStatus = pgEnum("rfq_status", [
