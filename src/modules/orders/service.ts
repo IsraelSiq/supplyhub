@@ -414,6 +414,7 @@ export async function requote(identity: TenantIdentity, id: string) {
         deliveryCep: previous.deliveryCep,
         deliveryState: previous.deliveryState,
         deliveryCity: previous.deliveryCity,
+        notes: previous.notes,
       })
       .returning({ id: rfqs.id });
     const lines = await tx
@@ -429,6 +430,7 @@ export async function requote(identity: TenantIdentity, id: string) {
         description: item.description,
         quantity: item.quantity,
         unit: item.unit,
+        notes: item.notes,
         position: item.position,
       })),
     );

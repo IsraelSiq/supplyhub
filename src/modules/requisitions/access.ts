@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import {
   memberships,
   organizations,
@@ -93,9 +93,9 @@ export async function requisitionActor(
 
 /**
  * Segregation of duties: anyone who created, edited, or submitted a
- * requisition cannot approve it unless they are the sole active OWNER
- * approver (no other active OWNER or ADMIN in the organization), preventing
- * solo/demo accounts from deadlocking.
+ * requisition cannot approve it while another active approver is independent
+ * of its content. An OWNER may override only when no independent approver
+ * exists, preventing solo accounts and small approver groups from deadlocking.
  */
 export async function checkSelfApprovalAllowed(
   tx: Transaction,
@@ -105,6 +105,7 @@ export async function checkSelfApprovalAllowed(
   actorRole: MembershipRole,
   requesterUserId: string,
 ): Promise<{ allowed: boolean; soloOwnerOverride: boolean }> {
+  const contentEventTypes = ["CREATED", "UPDATED", "SUBMITTED"] as const;
   let actorAuthoredContent = actorUserId === requesterUserId;
   if (!actorAuthoredContent) {
     const [authored] = await tx
@@ -114,11 +115,7 @@ export async function checkSelfApprovalAllowed(
         and(
           eq(purchaseRequisitionEvents.requisitionId, requisitionId),
           eq(purchaseRequisitionEvents.actorUserId, actorUserId),
-          inArray(purchaseRequisitionEvents.eventType, [
-            "CREATED",
-            "UPDATED",
-            "SUBMITTED",
-          ]),
+          inArray(purchaseRequisitionEvents.eventType, [...contentEventTypes]),
         ),
       )
       .limit(1);
@@ -130,10 +127,9 @@ export async function checkSelfApprovalAllowed(
   if (actorRole !== "OWNER") {
     return { allowed: false, soloOwnerOverride: false };
   }
-  const [counts] = await tx
-    .select({
-      activeApprovers: sql<number>`count(*)::int`,
-    })
+
+  const approvers = await tx
+    .select({ userId: memberships.userId })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
     .where(
@@ -143,6 +139,31 @@ export async function checkSelfApprovalAllowed(
         isNull(users.anonymizedAt),
       ),
     );
-  const soloOwner = (counts?.activeApprovers ?? 0) === 1;
-  return { allowed: soloOwner, soloOwnerOverride: soloOwner };
+  const otherApproverIds = approvers
+    .map(({ userId }) => userId)
+    .filter((userId) => userId !== actorUserId);
+  if (!otherApproverIds.length) {
+    return { allowed: true, soloOwnerOverride: true };
+  }
+
+  const authoredEvents = await tx
+    .select({ actorUserId: purchaseRequisitionEvents.actorUserId })
+    .from(purchaseRequisitionEvents)
+    .where(
+      and(
+        eq(purchaseRequisitionEvents.requisitionId, requisitionId),
+        inArray(purchaseRequisitionEvents.actorUserId, otherApproverIds),
+        inArray(purchaseRequisitionEvents.eventType, [...contentEventTypes]),
+      ),
+    );
+  const authoredApproverIds = new Set(
+    authoredEvents
+      .map(({ actorUserId: authorId }) => authorId)
+      .filter((authorId): authorId is string => Boolean(authorId)),
+  );
+  const hasIndependentApprover = otherApproverIds.some(
+    (userId) => userId !== requesterUserId && !authoredApproverIds.has(userId),
+  );
+  const override = !hasIndependentApprover;
+  return { allowed: override, soloOwnerOverride: override };
 }

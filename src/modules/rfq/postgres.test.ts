@@ -275,8 +275,13 @@ describe.skipIf(!url)("fluxo de cotação em PostgreSQL", () => {
       city: "São Paulo",
       deadlineAt: "2099-01-01T00:00:00Z",
       mode: "TARGETED",
+      notes: "Priorizar entrega no turno da manhã.",
       items: [
-        { productId, quantity: 11 },
+        {
+          productId,
+          quantity: 11,
+          notes: "Manter a mesma especificação da compra anterior.",
+        },
         { description: "Item livre", quantity: 1, unit: "G" },
       ],
       supplierIds: [first.organizationId, second.organizationId],
@@ -471,8 +476,17 @@ describe.skipIf(!url)("fluxo de cotação em PostgreSQL", () => {
     ).rejects.toThrow();
     const draft = await requote(buyer, own.id);
     const basket = await buyerBasket(buyer, draft.id);
-    expect(basket.rfq.status).toBe("DRAFT");
-    expect(basket.items).toMatchObject([{ productId, quantity: "11.000" }]);
+    expect(basket.rfq).toMatchObject({
+      status: "DRAFT",
+      notes: "Priorizar entrega no turno da manhã.",
+    });
+    expect(basket.items).toMatchObject([
+      {
+        productId,
+        quantity: "11.000",
+        notes: "Manter a mesma especificação da compra anterior.",
+      },
+    ]);
     await getDb()
       .update(canonicalProducts)
       .set({ baseUnit: "KG" })

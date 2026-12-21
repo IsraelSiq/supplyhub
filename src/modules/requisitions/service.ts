@@ -30,13 +30,6 @@ import type {
   UpdateRequisitionInput,
 } from "./input";
 
-const URGENCY_LABELS = {
-  LOW: "Baixa",
-  NORMAL: "Normal",
-  HIGH: "Alta",
-  URGENT: "Urgente",
-} as const;
-
 type ResolvedItem = {
   productId: string | null;
   description: string;
@@ -121,22 +114,6 @@ async function resolveRequisitionItems(
       position,
     };
   });
-}
-
-function buildConvertedRfqNotes(requisition: {
-  justification: string;
-  costCenter: string | null;
-  urgency: keyof typeof URGENCY_LABELS;
-}) {
-  const parts = [
-    `Origem: Requisição interna de compra`,
-    `Urgência: ${URGENCY_LABELS[requisition.urgency]}`,
-  ];
-  if (requisition.costCenter) {
-    parts.push(`Centro de custo: ${requisition.costCenter}`);
-  }
-  parts.push(`Justificativa: ${requisition.justification}`);
-  return parts.join(" · ").slice(0, 2000);
 }
 
 export async function listRequisitions(
@@ -913,7 +890,6 @@ export async function convertRequisitionToRfq(
         deliveryCep,
         deliveryState,
         deliveryCity,
-        notes: buildConvertedRfqNotes(existing),
       })
       .returning({ id: rfqs.id });
 
