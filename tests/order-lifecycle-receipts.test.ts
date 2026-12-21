@@ -925,11 +925,12 @@ describe.skipIf(!managementUrl)(
         .update(privateStorageObjects)
         .set({ scanStatus: "CLEAN" })
         .where(eq(privateStorageObjects.id, attachmentId));
+      const accessKey = "9999".repeat(11);
       const input = {
         attachmentId,
         documentType: "NFE",
         fields: {
-          reference: "9".repeat(44),
+          reference: Array(11).fill("9999").join(" "),
           total: "990",
           items: Array.from({ length: 990 }, (_, index) => ({
             line: String(index + 1),
@@ -959,7 +960,7 @@ describe.skipIf(!managementUrl)(
       expect(
         (await importFiscalRoute(request("POST", path, input), ctx)).status,
       ).toBe(201);
-      const xml = `<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe${input.fields.reference}">
+      const xml = `<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe${accessKey}">
         <det nItem="1"><prod><xProd>Item</xProd><uCom>UN</uCom>
         <qCom>1</qCom><vUnCom>990</vUnCom><vProd>990</vProd></prod></det>
         <total><ICMSTot><vNF>990</vNF></ICMSTot></total></infNFe></NFe>`;

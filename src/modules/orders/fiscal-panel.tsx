@@ -225,9 +225,16 @@ export function FiscalReconciliationPanel({
               <input
                 name="reference"
                 required
-                maxLength={attachmentType === "NFE" ? 44 : 64}
+                maxLength={attachmentType === "NFE" ? undefined : 64}
                 pattern={attachmentType === "NFE" ? "[0-9]{44}" : undefined}
                 inputMode={attachmentType === "NFE" ? "numeric" : undefined}
+                onInput={(event) => {
+                  if (attachmentType === "NFE") {
+                    const input = event.currentTarget;
+                    const key = input.value.replace(/\s+/g, "");
+                    if (input.value !== key) input.value = key;
+                  }
+                }}
                 className={control}
               />
             </label>

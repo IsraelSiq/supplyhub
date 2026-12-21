@@ -10,8 +10,8 @@ const decimal = (whole: number, scale: number) =>
 const reference = z.string().trim().min(1).max(64);
 const accessKey = z
   .string()
-  .trim()
-  .regex(/^\d{44}$/);
+  .transform((value) => value.replace(/\s+/g, ""))
+  .pipe(z.string().regex(/^\d{44}$/));
 const money = decimal(13, 2);
 const fields = z.object({
   reference,
