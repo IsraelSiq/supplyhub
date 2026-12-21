@@ -15,12 +15,20 @@ ALTER POLICY organization_documents_read ON organization_documents USING (
     retain_until IS NULL
     OR (supplyhub_auth.is_member(organization_id, true) AND EXISTS (
       SELECT 1 FROM public.organizations AS org
-      WHERE org.id = organization_documents.organization_id AND org.is_supplier
+      WHERE org.id = organization_documents.organization_id
+        AND org.is_supplier AND org.anonymized_at IS NULL
     ))
   )
 );--> statement-breakpoint
 ALTER POLICY private_storage_objects_read ON private_storage_objects USING (
   supplyhub_auth.is_member(organization_id)
   AND entity_type <> 'lgpd_export'
-  AND (entity_type <> 'supplier_compliance_document' OR supplyhub_auth.is_member(organization_id, true))
+  AND (
+    entity_type <> 'supplier_compliance_document'
+    OR (supplyhub_auth.is_member(organization_id, true) AND EXISTS (
+      SELECT 1 FROM public.organizations AS org
+      WHERE org.id = private_storage_objects.organization_id
+        AND org.is_supplier AND org.anonymized_at IS NULL
+    ))
+  )
 );

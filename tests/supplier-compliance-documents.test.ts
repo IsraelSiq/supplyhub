@@ -3,11 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { PATCH as moderate } from "@/app/api/admin/organizations/[id]/route";
 import {
   GET as adminDownload,
   PATCH as review,
 } from "@/app/api/admin/supplier-documents/[id]/route";
 import { GET as adminList } from "@/app/api/admin/supplier-documents/route";
+import { POST as login } from "@/app/api/auth/login/route";
 import { GET as download } from "@/app/api/organizations/me/supplier-documents/[id]/route";
 import {
   GET as list,
@@ -22,6 +24,7 @@ import {
   privateStorageObjects,
 } from "@/db/schema";
 import { withTenant } from "@/modules/auth-orgs/tenant";
+import { sessionCookie } from "@/modules/auth-orgs/session";
 import {
   enqueueSupplierDocumentReminders,
   purgeSupplierDocumentFiles,
@@ -261,6 +264,33 @@ describe.skipIf(!managementUrl)("supplier compliance documents", () => {
         )
       ).status,
     ).toBe(404);
+
+    expect(
+      (
+        await moderate(
+          request("PATCH", "/api/admin/organizations/" + owner.organizationId, {
+            status: "ACTIVE",
+          }),
+          params(owner.organizationId),
+        )
+      ).status,
+    ).toBe(200);
+    const newSession = await login(
+      request("POST", "/api/auth/login", {
+        email: "empresa8101@example.com",
+        password: "uma senha longa e exclusiva de teste",
+      }),
+    );
+    expect(newSession.status).toBe(200);
+    cookie.token = newSession.headers
+      .get("set-cookie")
+      ?.split(";")[0]
+      .slice(sessionCookie.length + 1);
+    const reactivatedList = await list(request("GET", supplierPath));
+    expect(reactivatedList.status).toBe(200);
+    await expect(reactivatedList.json()).resolves.toEqual({ documents: [] });
+    await expect(readTenantDocuments(owner)).resolves.toEqual([]);
+    await expect(readTenantFiles(owner)).resolves.toEqual([]);
   });
 
   it("sends each expiry threshold once, skips superseded files and never validates a submission", async () => {
