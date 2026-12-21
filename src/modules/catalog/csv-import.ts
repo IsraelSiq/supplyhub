@@ -567,6 +567,10 @@ export function validateCatalogCsv(csvText: string): {
               typeof v === "boolean"
             ) {
               rawAttributes[k] = v;
+            } else {
+              errors.push(
+                `Atributo "${k}" possui valor JSON inválido (use texto, número ou booleano).`,
+              );
             }
           }
         } else {
