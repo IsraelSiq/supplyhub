@@ -110,12 +110,16 @@ describe("audit metadata sanitization", () => {
     expect(serialized).not.toContain("rawtoken");
   });
 
-  it("trunca strings longas e limita profundidade", () => {
+  it("trunca strings longas sem partir emojis (pares substitutos) e limita profundidade", () => {
+    const emojiBoundary = `${"a".repeat(255)}🚨extra`;
     const sanitized = sanitizeAuditMetadata({
       longText: "a".repeat(400),
+      emojiBoundary,
       deep: { l1: { l2: { l3: { l4: "too-deep" } } } },
     });
     expect((sanitized.longText as string).length).toBeLessThanOrEqual(257);
+    expect(sanitized.emojiBoundary).toBe(`${"a".repeat(255)}🚨…`);
+    expect((sanitized.emojiBoundary as string).isWellFormed()).toBe(true);
     expect(JSON.stringify(sanitized.deep)).not.toContain("too-deep");
   });
 });

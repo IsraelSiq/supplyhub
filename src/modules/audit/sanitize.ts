@@ -59,8 +59,9 @@ function sanitizeString(value: string): string {
   if (SECRET_VALUE_PATTERNS.some((pattern) => pattern.test(trimmed))) {
     return "[REDACTED]";
   }
-  if (trimmed.length > MAX_STRING_LENGTH) {
-    return `${trimmed.slice(0, MAX_STRING_LENGTH)}…`;
+  const codePoints = Array.from(trimmed);
+  if (codePoints.length > MAX_STRING_LENGTH) {
+    return `${codePoints.slice(0, MAX_STRING_LENGTH).join("")}…`;
   }
   return trimmed;
 }
