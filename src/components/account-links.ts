@@ -39,6 +39,7 @@ export function accountLinkSections(
       title: "Comprador",
       links: [
         { href: "/buscar", label: "Buscar produtos" },
+        { href: "/requisicoes", label: "Requisições de compra" },
         { href: "/cotacoes", label: "Minhas cotações" },
         { href: "/pedidos", label: "Pedidos" },
       ],

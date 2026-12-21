@@ -164,3 +164,30 @@ export const productMediaReviewStatus = pgEnum("product_media_review_status", [
   "REJECTED",
   "REMOVED",
 ]);
+
+export const purchaseRequisitionStatus = pgEnum("purchase_requisition_status", [
+  "DRAFT",
+  "PENDING_APPROVAL",
+  "APPROVED",
+  "REJECTED",
+  "CONVERTED",
+  "CANCELLED",
+]);
+
+export const purchaseRequisitionUrgency = pgEnum(
+  "purchase_requisition_urgency",
+  ["LOW", "NORMAL", "HIGH", "URGENT"],
+);
+
+export const purchaseRequisitionEventType = pgEnum(
+  "purchase_requisition_event_type",
+  [
+    "CREATED",
+    "UPDATED",
+    "SUBMITTED",
+    "APPROVED",
+    "REJECTED",
+    "CANCELLED",
+    "CONVERTED_TO_RFQ",
+  ],
+);

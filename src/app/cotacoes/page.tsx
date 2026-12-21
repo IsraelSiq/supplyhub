@@ -25,6 +25,12 @@ export default async function CotacoesPage() {
           <h1 className="text-3xl font-bold">Minhas cotações</h1>
           <div className="flex items-center gap-3">
             <Link
+              href="/requisicoes"
+              className={buttonVariants({ variant: "outline" })}
+            >
+              Requisições
+            </Link>
+            <Link
               href="/pedidos"
               className={buttonVariants({ variant: "outline" })}
             >

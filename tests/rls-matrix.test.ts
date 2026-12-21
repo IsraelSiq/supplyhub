@@ -29,6 +29,9 @@ const publicMatrix = {
   rfqs: {},
   rfq_items: {},
   rfq_invites: {},
+  purchase_requisitions: {},
+  purchase_requisition_items: {},
+  purchase_requisition_events: {},
   quotes: {},
   quote_items: {},
   quote_item_discount_tiers: {},
@@ -152,6 +155,12 @@ describe.skipIf(!managementUrl)("PostgreSQL isolation matrix", () => {
           VALUES (${ids.rfq_items}, ${ids.rfqs}, 'Item', 1)`);
         await tx.execute(sql`INSERT INTO rfq_invites (id, rfq_id, supplier_organization_id, magic_token_hash, token_expires_at)
           VALUES (${ids.rfq_invites}, ${ids.rfqs}, ${org}, ${hashMagicToken(token)}, now() + interval '1 day')`);
+        await tx.execute(sql`INSERT INTO purchase_requisitions (id, organization_id, requester_user_id, title, justification)
+          VALUES (${ids.purchase_requisitions}, ${org}, ${user}, 'Req', 'Need items')`);
+        await tx.execute(sql`INSERT INTO purchase_requisition_items (id, requisition_id, description, quantity)
+          VALUES (${ids.purchase_requisition_items}, ${ids.purchase_requisitions}, 'Item', 1)`);
+        await tx.execute(sql`INSERT INTO purchase_requisition_events (id, requisition_id, organization_id, actor_user_id, event_type, to_status)
+          VALUES (${ids.purchase_requisition_events}, ${ids.purchase_requisitions}, ${org}, ${user}, 'CREATED', 'DRAFT')`);
         await tx.execute(sql`INSERT INTO quotes (id, rfq_id, invite_id, supplier_organization_id, status)
           VALUES (${ids.quotes}, ${ids.rfqs}, ${ids.rfq_invites}, ${org}, 'SUBMITTED')`);
         await tx.execute(sql`INSERT INTO quote_items (id, quote_id, rfq_item_id, availability)
