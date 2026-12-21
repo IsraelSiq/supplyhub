@@ -75,8 +75,8 @@ export async function POST(request: Request) {
         let email: EmailAdapter | undefined;
         const dispatcher = new OutboxDispatcher(createDrizzleOutboxStore(db), {
           logger,
-          resolveSupplierDocumentReminderRecipient: (id, threshold) =>
-            resolveSupplierDocumentReminderRecipient(db, id, threshold),
+          resolveSupplierDocumentReminderRecipient: (id) =>
+            resolveSupplierDocumentReminderRecipient(db, id),
           email: {
             send(message) {
               email ??= createEmailAdapter();

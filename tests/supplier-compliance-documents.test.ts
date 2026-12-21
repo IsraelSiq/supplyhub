@@ -309,17 +309,21 @@ describe.skipIf(!managementUrl)("supplier compliance documents", () => {
       clock: () => workerNow,
       email: { send },
       makeInviteLink: vi.fn(),
-      resolveSupplierDocumentReminderRecipient: (id, days) =>
-        resolveSupplierDocumentReminderRecipient(db, id, days, workerNow),
+      resolveSupplierDocumentReminderRecipient: (id) =>
+        resolveSupplierDocumentReminderRecipient(db, id, workerNow),
     });
     await enqueueSupplierDocumentReminders(db, now);
     expect(await db.select().from(outboxEvents)).toEqual([]);
     await enqueueSupplierDocumentReminders(db, workerNow);
     await enqueueSupplierDocumentReminders(db, workerNow);
+    expect(
+      await db.select({ key: outboxEvents.idempotencyKey }).from(outboxEvents),
+    ).toEqual([{ key: "30" }]);
     await db
       .update(organizations)
       .set({ email: "novo-email@example.com" })
       .where(eq(organizations.id, owner.organizationId));
+    workerNow = clock(24);
     await dispatcher.processPending();
     expect(send).toHaveBeenCalledOnce();
     expect(send).toHaveBeenCalledWith(
@@ -329,7 +333,6 @@ describe.skipIf(!managementUrl)("supplier compliance documents", () => {
       }),
     );
 
-    workerNow = clock(24);
     await enqueueSupplierDocumentReminders(db, workerNow);
     await enqueueSupplierDocumentReminders(db, workerNow);
     await dispatcher.processPending();

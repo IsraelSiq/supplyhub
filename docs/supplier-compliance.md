@@ -20,9 +20,10 @@ não é uma verificação documental nem uma inspeção antivírus.
 
 A validade inclui o dia informado (UTC). O agendamento existente de
 `POST /api/notifications/process` deve rodar regularmente. Ele enfileira,
-para o e-mail cadastrado na organização, um alerta por versão nas janelas
-de 30 a 8 e de 7 a 0 dias restantes. A segunda janela não reenvia a
-primeira, e versões substituídas ou vencidas não geram novos envios. Alertas
+um alerta por versão nas janelas de 30 a 8 e de 7 a 0 dias restantes.
+Se a fila atrasar, o alerta ainda pode ser entregue ao e-mail atual da
+organização enquanto a versão estiver vigente. Cada alerta é único, e
+versões substituídas ou vencidas não geram novos envios. Alertas
 não aprovam documentos, e o vencimento não altera a decisão histórica.
 
 Os arquivos, inclusive os substituídos, ficam disponíveis até 365 dias após

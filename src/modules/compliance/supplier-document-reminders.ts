@@ -100,15 +100,14 @@ export async function enqueueSupplierDocumentReminders(
 export async function resolveSupplierDocumentReminderRecipient(
   db: Database,
   id: string,
-  days: number,
   now = new Date(),
 ) {
-  const { filters, threshold } = eligible(now);
+  const { filters } = eligible(now);
   const [row] = await db
     .select({ email: organizations.email })
     .from(documents)
     .innerJoin(organizations, eq(organizations.id, documents.organizationId))
-    .where(and(...filters, eq(documents.id, id), sql`${threshold} = ${days}`));
+    .where(and(...filters, eq(documents.id, id)));
   return email.safeParse(row?.email).data;
 }
 

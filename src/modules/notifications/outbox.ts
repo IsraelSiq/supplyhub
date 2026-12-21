@@ -255,7 +255,6 @@ type DispatcherOptions = {
   makeInviteLink: (inviteId: string) => Promise<string>;
   resolveSupplierDocumentReminderRecipient?: (
     id: string,
-    threshold: number,
   ) => Promise<string | undefined>;
   workerId?: string;
   maxAttempts?: number;
@@ -356,10 +355,7 @@ export class OutboxDispatcher {
         this.options.resolveSupplierDocumentReminderRecipient;
       if (!resolveRecipient)
         throw new Error("Verificação do documento não configurada.");
-      recipientEmail = await resolveRecipient(
-        input.aggregateId,
-        input.payload.threshold,
-      );
+      recipientEmail = await resolveRecipient(input.aggregateId);
       if (!recipientEmail) return;
     }
 
