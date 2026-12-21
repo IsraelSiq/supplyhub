@@ -145,7 +145,13 @@ export function OrderDetailPanel({
       status === "PARTIALLY_RECEIVED" ||
       status === "DELIVERED");
   const hasOpenDivergences = divergences.some((div) => div.status === "OPEN");
-  const canFinalizeWithJustification =
+  const hasRemainingItems = itemsSummary.some(
+    (item) => Math.round(Number(item.remainingQuantity) * 1000) > 0,
+  );
+  const requiresFinalizeReason =
+    hasOpenDivergences ||
+    (status === "PARTIALLY_RECEIVED" && hasRemainingItems);
+  const canFinalizeOrder =
     side === "buyer" &&
     (status === "PARTIALLY_RECEIVED" ||
       (status === "SHIPPED" && hasOpenDivergences));
@@ -183,10 +189,11 @@ export function OrderDetailPanel({
     setBusy(true);
     setError("");
     try {
+      const trimmedReason = finalizeReason.trim();
       await requestJson(`/api/orders/${orderId}`, "PATCH", {
         status: "DELIVERED",
         side: "buyer",
-        reason: finalizeReason.trim(),
+        ...(trimmedReason ? { reason: trimmedReason } : {}),
       });
       setFinalizeReason("");
       router.refresh();
@@ -642,24 +649,33 @@ export function OrderDetailPanel({
           </div>
         )}
 
-        {canFinalizeWithJustification && (
+        {canFinalizeOrder && (
           <form
             onSubmit={handleFinalizeOrder}
             className="flex flex-wrap items-center gap-2 rounded border p-3 text-sm"
           >
             <input
               className="min-w-60 flex-1 rounded border px-2 py-1"
-              placeholder="Justificativa para concluir o pedido"
+              placeholder={
+                requiresFinalizeReason
+                  ? "Justificativa para concluir o pedido"
+                  : "Observação opcional de conclusão"
+              }
               value={finalizeReason}
               onChange={(e) => setFinalizeReason(e.target.value)}
-              minLength={3}
-              required
+              minLength={requiresFinalizeReason ? 3 : undefined}
+              required={requiresFinalizeReason}
             />
             <Button
               type="submit"
-              disabled={busy || finalizeReason.trim().length < 3}
+              disabled={
+                busy ||
+                (requiresFinalizeReason && finalizeReason.trim().length < 3)
+              }
             >
-              Concluir pedido com justificativa
+              {requiresFinalizeReason
+                ? "Concluir pedido com justificativa"
+                : "Concluir pedido"}
             </Button>
           </form>
         )}
