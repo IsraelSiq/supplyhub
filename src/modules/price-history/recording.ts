@@ -52,6 +52,7 @@ export type PublicOfferSnapshotInput = {
   referencePriceCents: number | null;
   tiers: ReadonlyArray<{
     minQuantity: number;
+    maxQuantity?: number | null;
     unitPriceCents: number;
   }>;
   observedAt?: Date;
@@ -74,23 +75,28 @@ export async function recordPublicOfferPriceSnapshots(
     taxesIncluded: null,
   });
 
+  const minOrderQuantity = Math.max(input.minOrderQuantity, 1);
   const points: Array<{ quantity: number; unitPriceCents: number }> = [];
   if (input.referencePriceCents !== null) {
     points.push({
-      quantity: Math.max(input.minOrderQuantity, 1),
+      quantity: minOrderQuantity,
       unitPriceCents: input.referencePriceCents,
     });
   }
   for (const tier of input.tiers) {
+    if (tier.maxQuantity != null && tier.maxQuantity < minOrderQuantity) {
+      continue;
+    }
+    const effectiveQuantity = Math.max(tier.minQuantity, minOrderQuantity);
     if (
       !points.some(
         (point) =>
-          point.quantity === tier.minQuantity &&
+          point.quantity === effectiveQuantity &&
           point.unitPriceCents === tier.unitPriceCents,
       )
     ) {
       points.push({
-        quantity: Math.max(tier.minQuantity, 1),
+        quantity: effectiveQuantity,
         unitPriceCents: tier.unitPriceCents,
       });
     }
