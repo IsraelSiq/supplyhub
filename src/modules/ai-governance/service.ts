@@ -229,7 +229,7 @@ export async function createAiSuggestion(
     }
     const declaredProvider = input.provider.startsWith("client-declared:")
       ? input.provider
-      : `client-declared:${input.provider}`.slice(0, 80);
+      : `client-declared:${input.provider}`;
     providerResult = {
       status: "OK",
       provider: declaredProvider,

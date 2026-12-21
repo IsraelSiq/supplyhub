@@ -29,7 +29,7 @@ export const createAiSuggestionInput = z.discriminatedUnion("mode", [
     mode: z.literal("ingest"),
     ...baseCreateFields,
     origin: z.enum(aiSuggestionOrigin.enumValues).default("AI_GENERATED"),
-    provider: z.string().trim().min(1).max(80),
+    provider: z.string().trim().min(1).max(64),
     modelName: z.string().trim().min(1).max(120),
     modelVersion: z.string().trim().min(1).max(80),
     confidenceScore: z.number().min(0).max(1),
