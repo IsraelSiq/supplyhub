@@ -104,6 +104,10 @@ export function OrderDetailPanel({
   const [file, setFile] = useState<File | null>(null);
   const [location, setLocation] = useState("");
   const [receiptNotes, setReceiptNotes] = useState("");
+  const [finalizeReason, setFinalizeReason] = useState("");
+  const [resolutionNotes, setResolutionNotes] = useState<
+    Record<string, string>
+  >({});
   const pendingReceiptRef = useRef<{
     fingerprint: string;
     key: string;
@@ -138,6 +142,58 @@ export function OrderDetailPanel({
     (status === "SHIPPED" ||
       status === "PARTIALLY_RECEIVED" ||
       status === "DELIVERED");
+  const hasOpenDivergences = divergences.some((div) => div.status === "OPEN");
+  const canFinalizeWithJustification =
+    side === "buyer" &&
+    (status === "PARTIALLY_RECEIVED" ||
+      (status === "SHIPPED" && hasOpenDivergences));
+
+  async function handleResolveDivergence(
+    divergenceId: string,
+    nextStatus: "RESOLVED" | "WAIVED",
+  ) {
+    setBusy(true);
+    setError("");
+    try {
+      await requestJson(
+        `/api/orders/${orderId}/divergences/${divergenceId}`,
+        "PATCH",
+        {
+          status: nextStatus,
+          resolutionNotes: resolutionNotes[divergenceId]?.trim() || undefined,
+        },
+      );
+      setResolutionNotes((prev) => {
+        const next = { ...prev };
+        delete next[divergenceId];
+        return next;
+      });
+      router.refresh();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleFinalizeOrder(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await requestJson(`/api/orders/${orderId}`, "PATCH", {
+        status: "DELIVERED",
+        side: "buyer",
+        reason: finalizeReason.trim(),
+      });
+      setFinalizeReason("");
+      router.refresh();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function handleUpload(event: React.FormEvent) {
     event.preventDefault();
@@ -531,16 +587,79 @@ export function OrderDetailPanel({
             <h4 className="font-medium">Ocorrências de divergência</h4>
             <ul className="space-y-1">
               {divergences.map((div) => (
-                <li key={div.id} className="rounded border p-2">
-                  <span className="font-medium">
-                    {orderDivergenceReasonLabels[div.reason]}
-                  </span>{" "}
-                  · Qtd: {Number(div.quantity)} ·{" "}
-                  {orderDivergenceStatusLabels[div.status]} · {div.description}
+                <li key={div.id} className="space-y-2 rounded border p-2">
+                  <div>
+                    <span className="font-medium">
+                      {orderDivergenceReasonLabels[div.reason]}
+                    </span>{" "}
+                    · Qtd: {Number(div.quantity)} ·{" "}
+                    {orderDivergenceStatusLabels[div.status]} ·{" "}
+                    {div.description}
+                    {div.resolutionNotes &&
+                      ` · Resolução: ${div.resolutionNotes}`}
+                  </div>
+                  {side === "buyer" && div.status === "OPEN" && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        className="min-w-52 flex-1 rounded border px-2 py-1 text-xs"
+                        placeholder="Observação da resolução"
+                        value={resolutionNotes[div.id] ?? ""}
+                        onChange={(e) =>
+                          setResolutionNotes((prev) => ({
+                            ...prev,
+                            [div.id]: e.target.value,
+                          }))
+                        }
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() =>
+                          handleResolveDivergence(div.id, "RESOLVED")
+                        }
+                      >
+                        Resolver
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() =>
+                          handleResolveDivergence(div.id, "WAIVED")
+                        }
+                      >
+                        Dispensar
+                      </Button>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
           </div>
+        )}
+
+        {canFinalizeWithJustification && (
+          <form
+            onSubmit={handleFinalizeOrder}
+            className="flex flex-wrap items-center gap-2 rounded border p-3 text-sm"
+          >
+            <input
+              className="min-w-60 flex-1 rounded border px-2 py-1"
+              placeholder="Justificativa para concluir o pedido"
+              value={finalizeReason}
+              onChange={(e) => setFinalizeReason(e.target.value)}
+              minLength={3}
+              required
+            />
+            <Button
+              type="submit"
+              disabled={busy || finalizeReason.trim().length < 3}
+            >
+              Concluir pedido com justificativa
+            </Button>
+          </form>
         )}
       </section>
     </div>
