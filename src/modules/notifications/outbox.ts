@@ -78,6 +78,8 @@ const defaultNotificationTypes = [
   "RFQ_INVITE_SENT",
   "QUOTE_SUBMITTED",
   "ORDER_CONFIRMED",
+  "REQUISITION_APPROVED",
+  "REQUISITION_REJECTED",
 ];
 
 export function createDrizzleOutboxStore(
@@ -283,6 +285,8 @@ export class OutboxDispatcher {
         RFQ_INVITE_SENT: handler,
         QUOTE_SUBMITTED: handler,
         ORDER_CONFIRMED: handler,
+        REQUISITION_APPROVED: handler,
+        REQUISITION_REJECTED: handler,
       },
       {
         workerId: options.workerId,

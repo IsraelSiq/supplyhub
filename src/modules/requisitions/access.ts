@@ -1,0 +1,122 @@
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { memberships, organizations, users } from "@/db/schema";
+import {
+  AuthError,
+  SUSPENDED_ORGANIZATION_MESSAGE,
+} from "@/modules/auth-orgs/errors";
+import type { MembershipRole } from "@/modules/auth-orgs/rbac";
+import type { TenantIdentity, Transaction } from "@/modules/auth-orgs/session";
+import type { Viewer } from "@/modules/auth-orgs/viewer";
+
+const WRITE_ROLES: readonly MembershipRole[] = [
+  "OWNER",
+  "ADMIN",
+  "BUYER_AGENT",
+];
+
+const APPROVAL_ROLES: readonly MembershipRole[] = ["OWNER", "ADMIN"];
+
+export function canWriteRequisitionRole(role: MembershipRole) {
+  return WRITE_ROLES.includes(role);
+}
+
+export function canApproveRequisitionRole(role: MembershipRole) {
+  return APPROVAL_ROLES.includes(role);
+}
+
+export function canCreateRequisition(viewer: Viewer | null): viewer is Viewer {
+  return Boolean(
+    viewer?.isBuyer &&
+    viewer.organizationStatus !== "SUSPENDED" &&
+    canWriteRequisitionRole(viewer.role),
+  );
+}
+
+export async function requisitionActor(
+  tx: Transaction,
+  identity: TenantIdentity,
+  mode: "read" | "write" | "approve" = "read",
+) {
+  const [actor] = await tx
+    .select({
+      company: organizations,
+      role: memberships.role,
+      userName: users.name,
+      userEmail: users.email,
+      anonymizedAt: users.anonymizedAt,
+    })
+    .from(memberships)
+    .innerJoin(organizations, eq(organizations.id, memberships.organizationId))
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(
+      and(
+        eq(memberships.organizationId, identity.organizationId),
+        eq(memberships.userId, identity.userId),
+      ),
+    );
+
+  if (!actor || actor.anonymizedAt) {
+    throw new AuthError(401, "Sessão inválida.");
+  }
+  if (actor.company.status === "SUSPENDED") {
+    throw new AuthError(
+      403,
+      SUSPENDED_ORGANIZATION_MESSAGE,
+      "ORGANIZATION_SUSPENDED",
+    );
+  }
+  if (!actor.company.isBuyer) {
+    throw new AuthError(
+      403,
+      "Apenas empresas compradoras podem acessar requisições de compra.",
+    );
+  }
+  if (mode === "write" && !canWriteRequisitionRole(actor.role)) {
+    throw new AuthError(
+      403,
+      "Seu perfil não tem permissão para criar ou alterar requisições de compra.",
+    );
+  }
+  if (mode === "approve" && !canApproveRequisitionRole(actor.role)) {
+    throw new AuthError(
+      403,
+      "Apenas proprietários e administradores podem aprovar ou rejeitar requisições.",
+    );
+  }
+  return actor;
+}
+
+/**
+ * Segregation of duties: a requester cannot approve their own requisition
+ * unless they are the sole active OWNER approver (no other active OWNER or
+ * ADMIN in the organization), preventing solo/demo accounts from deadlocking.
+ */
+export async function checkSelfApprovalAllowed(
+  tx: Transaction,
+  organizationId: string,
+  actorUserId: string,
+  actorRole: MembershipRole,
+  requesterUserId: string,
+): Promise<{ allowed: boolean; soloOwnerOverride: boolean }> {
+  if (actorUserId !== requesterUserId) {
+    return { allowed: true, soloOwnerOverride: false };
+  }
+  if (actorRole !== "OWNER") {
+    return { allowed: false, soloOwnerOverride: false };
+  }
+  const [counts] = await tx
+    .select({
+      activeApprovers: sql<number>`count(*)::int`,
+    })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(
+      and(
+        eq(memberships.organizationId, organizationId),
+        inArray(memberships.role, ["OWNER", "ADMIN"]),
+        isNull(users.anonymizedAt),
+      ),
+    );
+  const soloOwner = (counts?.activeApprovers ?? 0) === 1;
+  return { allowed: soloOwner, soloOwnerOverride: soloOwner };
+}
