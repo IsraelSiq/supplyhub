@@ -20,6 +20,7 @@ import {
   supplierOfferAvailabilityHistory,
   supplierOffers,
 } from "@/db/schema";
+import { withTenant } from "@/modules/auth-orgs/tenant";
 import { searchCatalog } from "@/modules/catalog";
 import { sendInput } from "@/modules/rfq/input";
 import { previewSuppliers } from "@/modules/rfq/matching";
@@ -563,6 +564,29 @@ describe.skipIf(!managementUrl)(
         params(offer.id),
       );
       expect(deactivateRes.status).toBe(200);
+
+      // Cross-tenant RLS: Supplier B cannot insert availability history pointing to Supplier A's offer
+      await expect(
+        withTenant(
+          {
+            organizationId: supplierB.organizationId,
+            userId: supplierB.userId,
+          },
+          "company:read",
+          (tx) =>
+            tx.insert(supplierOfferAvailabilityHistory).values({
+              offerId: offer.id,
+              supplierOrganizationId: supplierB.organizationId,
+              actorUserId: supplierB.userId,
+              previousStatus: "AVAILABLE",
+              status: "UNAVAILABLE",
+              previousQuantity: 80,
+              quantity: null,
+              source: "MANUAL",
+              note: "Cross-tenant tamper attempt",
+            }),
+        ),
+      ).rejects.toThrow();
 
       // Verify history rows exist in DB
       const historyRows = await getDb()

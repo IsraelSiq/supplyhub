@@ -183,3 +183,82 @@ it("caps minOrderQuantity at MAX_PG_INT32 and blocks overflow before submitting"
     ),
   );
 });
+
+it("warns when editing a stale offer and only revalidates availability when confirmed or changed", async () => {
+  const staleOffer: SupplierOfferRecord = {
+    ...offer,
+    availability: resolveOfferAvailability({
+      status: "AVAILABLE",
+      quantity: 25,
+      updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+      source: "MANUAL",
+    }),
+  };
+  const fetchMock = vi.fn().mockImplementation(() =>
+    Promise.resolve(
+      Response.json({
+        offer: staleOffer,
+        offers: [staleOffer],
+      }),
+    ),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+
+  render(
+    <SupplierCatalogClient
+      initialSuppliers={[
+        {
+          id: offer.supplierOrganizationId,
+          legalName: "VetSul",
+          tradeName: null,
+          cnpj: "11222333000181",
+          city: null,
+          state: null,
+        },
+      ]}
+      initialCategories={[]}
+      initialProducts={[]}
+      initialOffers={[staleOffer]}
+    />,
+  );
+
+  fireEvent.click(screen.getByTitle("Editar oferta"));
+  expect(
+    screen.getByText(
+      /Disponibilidade desatualizada \(expirada há mais de 7 dias\)/i,
+    ),
+  ).toBeVisible();
+
+  // Saving without checking revalidation or editing availability omits availabilityStatus
+  fireEvent.click(screen.getByRole("button", { name: "Salvar oferta" }));
+  await waitFor(() =>
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/offers/offer-1",
+      expect.objectContaining({ method: "PATCH" }),
+    ),
+  );
+  const firstPatchCall = fetchMock.mock.calls.find(
+    ([url, init]) => url === "/api/offers/offer-1" && init?.method === "PATCH",
+  );
+  expect(JSON.parse(String(firstPatchCall?.[1]?.body))).not.toHaveProperty(
+    "availabilityStatus",
+  );
+
+  // Re-open edit and opt in to revalidation
+  fireEvent.click(screen.getByTitle("Editar oferta"));
+  fireEvent.click(
+    screen.getByLabelText(/Revalidar disponibilidade selecionada ao salvar/i),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Salvar oferta" }));
+
+  await waitFor(() => {
+    const patchCalls = fetchMock.mock.calls.filter(
+      ([url, init]) =>
+        url === "/api/offers/offer-1" && init?.method === "PATCH",
+    );
+    expect(patchCalls.length).toBeGreaterThanOrEqual(2);
+    expect(JSON.parse(String(patchCalls[1][1]?.body))).toMatchObject({
+      availabilityStatus: "AVAILABLE",
+    });
+  });
+});

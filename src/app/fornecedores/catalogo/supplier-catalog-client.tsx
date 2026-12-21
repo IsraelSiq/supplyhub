@@ -123,6 +123,10 @@ export function SupplierCatalogClient({
     useState<OfferAvailabilityStatus>("UNKNOWN");
   const [initialAvailabilityQuantity, setInitialAvailabilityQuantity] =
     useState("");
+  const [editingOfferAvailabilityStale, setEditingOfferAvailabilityStale] =
+    useState(false);
+  const [confirmAvailabilityRevalidation, setConfirmAvailabilityRevalidation] =
+    useState(false);
   const [tiers, setTiers] = useState<TierDraft[]>([]);
   const [offerSaving, setOfferSaving] = useState(false);
   const [offerActionPending, setOfferActionPending] = useState(false);
@@ -228,6 +232,8 @@ export function SupplierCatalogClient({
     setAvailabilityQuantity("");
     setInitialAvailabilityStatus("UNKNOWN");
     setInitialAvailabilityQuantity("");
+    setEditingOfferAvailabilityStale(false);
+    setConfirmAvailabilityRevalidation(false);
     setTiers([]);
   };
 
@@ -252,6 +258,8 @@ export function SupplierCatalogClient({
     setAvailabilityQuantity(initQty);
     setInitialAvailabilityStatus(offer.availability.status);
     setInitialAvailabilityQuantity(initQty);
+    setEditingOfferAvailabilityStale(offer.availability.isStale);
+    setConfirmAvailabilityRevalidation(false);
     setTiers(
       offer.tiers.map((t) => ({
         minQuantity: String(t.minQuantity),
@@ -345,6 +353,7 @@ export function SupplierCatalogClient({
 
       const availabilityModified =
         !editingOfferId ||
+        confirmAvailabilityRevalidation ||
         availabilityStatus !== initialAvailabilityStatus ||
         trimmedAvailabilityQuantity !== initialAvailabilityQuantity;
 
@@ -986,44 +995,75 @@ export function SupplierCatalogClient({
                     </div>
                   )}
 
-                  <div className="grid grid-cols-2 gap-2 rounded-lg border p-2.5">
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                        Disponibilidade (indicativa)
-                      </label>
-                      <select
-                        value={availabilityStatus}
-                        onChange={(e) =>
-                          setAvailabilityStatus(
-                            e.target.value as OfferAvailabilityStatus,
-                          )
-                        }
-                        className="h-8 w-full rounded-lg border border-input bg-background px-2 text-xs"
+                  <div className="space-y-2 rounded-lg border p-2.5">
+                    {editingOfferId && editingOfferAvailabilityStale && (
+                      <div
+                        role="status"
+                        className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-900 dark:text-amber-200"
                       >
-                        <option value="UNKNOWN">Desconhecida</option>
-                        <option value="AVAILABLE">Disponível</option>
-                        <option value="LIMITED">Estoque limitado</option>
-                        <option value="UNAVAILABLE">Indisponível</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                        Qtd. estimada (opcional)
-                      </label>
-                      <Input
-                        type="text"
-                        inputMode="numeric"
-                        disabled={
-                          availabilityStatus !== "AVAILABLE" &&
-                          availabilityStatus !== "LIMITED"
-                        }
-                        value={availabilityQuantity}
-                        onChange={(e) =>
-                          setAvailabilityQuantity(e.target.value)
-                        }
-                        placeholder="Sem reserva"
-                        className="h-8 text-xs"
-                      />
+                        <p className="font-medium">
+                          Disponibilidade desatualizada (expirada há mais de 7
+                          dias)
+                        </p>
+                        <p className="mt-0.5 text-[11px] opacity-90">
+                          O último status registrado expirou para compradores.
+                          Alterar o status/quantidade ou marcar a opção abaixo
+                          revalida o estado escolhido ao salvar.
+                        </p>
+                        <label className="mt-1.5 flex cursor-pointer items-center gap-2 text-[11px] font-medium">
+                          <input
+                            type="checkbox"
+                            checked={confirmAvailabilityRevalidation}
+                            onChange={(e) =>
+                              setConfirmAvailabilityRevalidation(
+                                e.target.checked,
+                              )
+                            }
+                            className="size-3.5 rounded border-amber-600"
+                          />
+                          Revalidar disponibilidade selecionada ao salvar
+                        </label>
+                      </div>
+                    )}
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                          Disponibilidade (indicativa)
+                        </label>
+                        <select
+                          value={availabilityStatus}
+                          onChange={(e) =>
+                            setAvailabilityStatus(
+                              e.target.value as OfferAvailabilityStatus,
+                            )
+                          }
+                          className="h-8 w-full rounded-lg border border-input bg-background px-2 text-xs"
+                        >
+                          <option value="UNKNOWN">Desconhecida</option>
+                          <option value="AVAILABLE">Disponível</option>
+                          <option value="LIMITED">Estoque limitado</option>
+                          <option value="UNAVAILABLE">Indisponível</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                          Qtd. estimada (opcional)
+                        </label>
+                        <Input
+                          type="text"
+                          inputMode="numeric"
+                          disabled={
+                            availabilityStatus !== "AVAILABLE" &&
+                            availabilityStatus !== "LIMITED"
+                          }
+                          value={availabilityQuantity}
+                          onChange={(e) =>
+                            setAvailabilityQuantity(e.target.value)
+                          }
+                          placeholder="Sem reserva"
+                          className="h-8 text-xs"
+                        />
+                      </div>
                     </div>
                   </div>
 

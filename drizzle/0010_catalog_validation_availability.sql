@@ -39,7 +39,7 @@ CREATE POLICY supplier_offer_availability_history_insert ON supplier_offer_avail
     AND (actor_user_id IS NULL OR actor_user_id = supplyhub_auth.user_id())
     AND EXISTS (
       SELECT 1 FROM public.supplier_offers AS offer
-      WHERE offer.id = offer_id
-        AND offer.supplier_organization_id = supplier_organization_id
+      WHERE offer.id = supplier_offer_availability_history.offer_id
+        AND offer.supplier_organization_id = supplier_offer_availability_history.supplier_organization_id
     )
   );
