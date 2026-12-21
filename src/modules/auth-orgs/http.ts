@@ -6,6 +6,7 @@ import { getDb } from "@/db";
 import {
   recordAuditEvent,
   resolveCorrelationId,
+  runWithCorrelationId,
   withCorrelationHeader,
 } from "@/modules/audit";
 import { AuthError, SUSPENDED_ORGANIZATION_MESSAGE } from "./errors";
@@ -167,7 +168,10 @@ export async function respond(
 ) {
   const correlationId = resolveCorrelationId(request);
   try {
-    return withCorrelationHeader(await run(correlationId), correlationId);
+    const response = await runWithCorrelationId(correlationId, () =>
+      run(correlationId),
+    );
+    return withCorrelationHeader(response, correlationId);
   } catch (error) {
     if (error instanceof AuthError) {
       return withCorrelationHeader(

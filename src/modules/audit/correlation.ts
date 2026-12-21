@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { NextResponse } from "next/server";
 
@@ -5,6 +6,18 @@ export const CORRELATION_ID_HEADER = "x-correlation-id";
 export const REQUEST_ID_HEADER = "x-request-id";
 
 const CORRELATION_ID_PATTERN = /^[A-Za-z0-9._:-]{8,64}$/;
+const correlationStorage = new AsyncLocalStorage<string>();
+
+export function getCurrentCorrelationId(): string | undefined {
+  return correlationStorage.getStore();
+}
+
+export function runWithCorrelationId<T>(
+  correlationId: string,
+  fn: () => T,
+): T {
+  return correlationStorage.run(correlationId, fn);
+}
 
 export function normalizeCorrelationId(
   value: string | null | undefined,

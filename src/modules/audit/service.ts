@@ -2,7 +2,11 @@ import { isIP } from "node:net";
 import type { Database } from "@/db";
 import { auditLogs, type auditOutcome, type auditSource } from "@/db/schema";
 import type { Transaction } from "@/modules/auth-orgs/session";
-import { resolveCorrelationId } from "./correlation";
+import {
+  getCurrentCorrelationId,
+  normalizeCorrelationId,
+  resolveCorrelationId,
+} from "./correlation";
 import { computeRetainUntil } from "./retention";
 import { sanitizeAuditMetadata } from "./sanitize";
 
@@ -49,7 +53,10 @@ export function buildAuditRecord(input: AuditEventInput): AuditLogInsert {
     action,
     entityType,
     entityId: input.entityId ?? null,
-    correlationId: resolveCorrelationId(input.correlationId),
+    correlationId:
+      normalizeCorrelationId(input.correlationId) ??
+      getCurrentCorrelationId() ??
+      resolveCorrelationId(),
     outcome: input.outcome,
     source: input.source,
     metadata: sanitizeAuditMetadata(input.metadata),

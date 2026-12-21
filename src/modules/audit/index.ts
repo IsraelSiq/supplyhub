@@ -1,8 +1,10 @@
 export {
   CORRELATION_ID_HEADER,
   REQUEST_ID_HEADER,
+  getCurrentCorrelationId,
   normalizeCorrelationId,
   resolveCorrelationId,
+  runWithCorrelationId,
   withCorrelationHeader,
 } from "./correlation";
 export {
