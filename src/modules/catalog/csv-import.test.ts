@@ -104,11 +104,11 @@ describe("validateCatalogCsv", () => {
 
   it("validates optional product_id and is_active columns", () => {
     const valid = validateCatalogCsv(
-      "product_id,product_name,price_mode,reference_price,is_active\n11111111-1111-4111-8111-111111111111,Produto,PUBLIC_PRICE,10.00,false",
+      "product_id,product_name,price_mode,reference_price,is_active\nAAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA,Produto,PUBLIC_PRICE,10.00,false",
     );
     expect(valid.parsedRows[0].report.status).toBe("valid");
     expect(valid.parsedRows[0].data).toMatchObject({
-      productId: "11111111-1111-4111-8111-111111111111",
+      productId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       isActive: false,
     });
 

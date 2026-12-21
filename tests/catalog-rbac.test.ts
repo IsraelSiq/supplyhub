@@ -624,10 +624,14 @@ describe.skipIf(!managementUrl)("RBAC das rotas de catálogo", () => {
       ])
       .returning({ id: canonicalProducts.id });
 
-    const csvFor = (includeActive: boolean, price: string) =>
+    const csvFor = (
+      includeActive: boolean,
+      price: string,
+      productId = duplicateB.id,
+    ) =>
       [
         `product_id,sku,product_name,brand,category_slug,base_unit,pack_unit,pack_quantity,price_mode,reference_price${includeActive ? ",is_active" : ""}`,
-        `${duplicateB.id},SKU-DUP-ROUNDTRIP,Produto duplicado para exportação,Mesma marca,papel,UN,BX,10,PUBLIC_PRICE,${price}${includeActive ? ",false" : ""}`,
+        `${productId},SKU-DUP-ROUNDTRIP,Produto duplicado para exportação,Mesma marca,papel,UN,BX,10,PUBLIC_PRICE,${price}${includeActive ? ",false" : ""}`,
       ].join("\n");
 
     as(supplierA.token);
@@ -663,7 +667,7 @@ describe.skipIf(!managementUrl)("RBAC das rotas de catálogo", () => {
 
     const updateWithoutActive = await importOffers(
       request("POST", "/api/offers/import", {
-        csv: csvFor(false, "11.00"),
+        csv: csvFor(false, "11.00", duplicateB.id.toUpperCase()),
         dryRun: false,
       }),
     );
@@ -687,6 +691,33 @@ describe.skipIf(!managementUrl)("RBAC das rotas de catálogo", () => {
       isActive: false,
       referencePriceCents: 1100,
     });
+
+    const missingProductId = "99999999-9999-4999-8999-999999999999";
+    const wrongTargetResponse = await importOffers(
+      request("POST", "/api/offers/import", {
+        csv: [
+          "product_id,sku,product_name,brand,category_slug,base_unit,price_mode,reference_price",
+          `${missingProductId},SKU-UNKNOWN-ID,Produto duplicado para exportação,Mesma marca,papel,UN,PUBLIC_PRICE,12.00`,
+        ].join("\n"),
+        dryRun: false,
+      }),
+    );
+    expect(wrongTargetResponse.status).toBe(200);
+    const wrongTargetBody = await wrongTargetResponse.json();
+    expect(wrongTargetBody.report.rows[0].status).toBe("error");
+    expect(wrongTargetBody.report.rows[0].errors).toEqual(
+      expect.arrayContaining([expect.stringContaining("product_id")]),
+    );
+    const wrongTargetOffers = await db
+      .select({ id: supplierOffers.id })
+      .from(supplierOffers)
+      .where(
+        and(
+          eq(supplierOffers.sku, "SKU-UNKNOWN-ID"),
+          eq(supplierOffers.supplierOrganizationId, supplierA.organizationId),
+        ),
+      );
+    expect(wrongTargetOffers).toEqual([]);
   });
 
   it("importa CSV apenas para a empresa da sessão", async () => {

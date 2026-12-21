@@ -374,7 +374,7 @@ export function validateCatalogCsv(csvText: string): {
 
     const sku = record.sku?.trim() || null;
     const productIdRaw = record.product_id?.trim() || "";
-    const productId = productIdRaw || null;
+    const productId = productIdRaw ? productIdRaw.toLowerCase() : null;
     const productName = record.product_name?.trim() || "";
     const brand = record.brand?.trim() || null;
     const segmentSlug = record.segment_slug?.trim().toLowerCase() || null;
@@ -694,12 +694,16 @@ export async function importOffersFromCsv(
 
   for (const item of parsedRows) {
     const lookup = item.data ?? item.lookup;
-    let matchedProduct: IndexedProduct | undefined = lookup.productId
-      ? productById.get(lookup.productId)
-      : undefined;
-    matchedProduct ??= lookup.gtinEan
-      ? productByEan.get(lookup.gtinEan)
-      : undefined;
+    let matchedProduct: IndexedProduct | undefined;
+    let productIdNotFound = false;
+    if (lookup.productId) {
+      matchedProduct = productById.get(lookup.productId);
+      productIdNotFound = !matchedProduct;
+    } else {
+      matchedProduct = lookup.gtinEan
+        ? productByEan.get(lookup.gtinEan)
+        : undefined;
+    }
 
     let categoryId: string | undefined;
     let ambiguousCategoryError: string | null = null;
@@ -717,7 +721,12 @@ export async function importOffersFromCsv(
       }
     }
 
-    if (!matchedProduct && categoryId && lookup.productName) {
+    if (
+      !lookup.productId &&
+      !matchedProduct &&
+      categoryId &&
+      lookup.productName
+    ) {
       const candidates = (
         productByCategoryAndName.get(
           `${categoryId}::${normalizeName(lookup.productName)}`,
@@ -766,6 +775,11 @@ export async function importOffersFromCsv(
     }
 
     if (!matchedProduct) {
+      if (productIdNotFound) {
+        rowErrors.push(
+          `product_id "${lookup.productId}" não corresponde a um produto canônico existente.`,
+        );
+      }
       if (ambiguousCategoryError) {
         rowErrors.push(ambiguousCategoryError);
       }
