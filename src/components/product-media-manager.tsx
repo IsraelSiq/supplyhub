@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   FileText,
   Image as ImageIcon,
@@ -66,6 +66,7 @@ export function ProductMediaManager({
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState<"UPLOAD" | "AUTHORIZED_URL">("UPLOAD");
   const [file, setFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [externalUrl, setExternalUrl] = useState("");
   const [urlMime, setUrlMime] = useState<ProductMediaMime>("image/png");
   const [altText, setAltText] = useState("");
@@ -175,6 +176,9 @@ export function ProductMediaManager({
       }
 
       setFile(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
       setExternalUrl("");
       setAltText("");
       setProvenance("");
@@ -279,6 +283,7 @@ export function ProductMediaManager({
                   Arquivo (PNG, JPG, WEBP ou PDF · máx. 10 MiB)
                 </label>
                 <Input
+                  ref={fileInputRef}
                   id="media-file"
                   type="file"
                   accept=".png,.jpg,.jpeg,.webp,.pdf,image/png,image/jpeg,image/webp,application/pdf"
