@@ -88,7 +88,9 @@ export async function sendRfq(
         rfqId: rfq.id,
       })),
     );
-    const tokens = new MagicTokenService(createDrizzleMagicTokenStore(tx));
+    const tokens = new MagicTokenService(
+      createDrizzleMagicTokenStore(tx, correlationId),
+    );
     const invites = [];
     for (const supplier of selected) {
       const [invite] = await tx

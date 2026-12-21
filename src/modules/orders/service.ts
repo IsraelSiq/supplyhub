@@ -237,7 +237,7 @@ export async function checkout(
       .set({ status: "CLOSED", closedAt: now, updatedAt: now })
       .where(eq(rfqs.id, id));
     await new MagicTokenService(
-      createDrizzleMagicTokenStore(tx),
+      createDrizzleMagicTokenStore(tx, correlationId),
     ).revokeRfqTokens(id, identity.userId);
     return orders;
   });

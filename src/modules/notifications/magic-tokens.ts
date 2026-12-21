@@ -70,6 +70,7 @@ export interface MagicTokenStore {
 
 export function createDrizzleMagicTokenStore(
   db: Pick<Database, "transaction">,
+  correlationId?: string,
 ): MagicTokenStore {
   return {
     transaction: (work) =>
@@ -163,6 +164,7 @@ export function createDrizzleMagicTokenStore(
               entityId: entry.entityId,
               outcome: entry.action === rejected ? "DENIED" : "SUCCESS",
               source: isMagicLinkEvent ? "MAGIC_LINK" : "SYSTEM",
+              correlationId,
               ip: entry.ip,
               metadata: entry.metadata,
               createdAt: entry.createdAt,

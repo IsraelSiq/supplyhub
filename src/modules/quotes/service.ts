@@ -27,11 +27,11 @@ type Access =
   | { identity: TenantIdentity; inviteId: string }
   | { token: string; ip?: string };
 
-async function authorize(access: Access) {
+async function authorize(access: Access, correlationId?: string) {
   if ("identity" in access)
     return { ...access, supplierId: access.identity.organizationId };
   const result = await new MagicTokenService(
-    createDrizzleMagicTokenStore(getDb()),
+    createDrizzleMagicTokenStore(getDb(), correlationId),
   ).verifyToken(access.token, access.ip);
   if (!result.ok)
     throw new AuthError(
@@ -145,7 +145,7 @@ export async function submitQuote(
   input: QuoteInput,
   correlationId?: string,
 ) {
-  const authorized = await authorize(access);
+  const authorized = await authorize(access, correlationId);
   return getDb().transaction(async (tx) => {
     const { invite, rfq, buyer, items } = await inviteScope(
       tx,
