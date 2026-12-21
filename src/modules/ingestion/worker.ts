@@ -55,6 +55,7 @@ export async function processCatalogIngestionBatch(
           return await executeCatalogIngestionJob(db, parsed.data.jobId, {
             correlationId: context.correlationId,
             logger,
+            signal: context.signal,
           });
         } catch (error) {
           if (

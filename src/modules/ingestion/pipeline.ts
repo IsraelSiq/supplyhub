@@ -1006,8 +1006,17 @@ export async function executeCatalogIngestionJob(
   options: {
     correlationId?: string;
     logger?: StructuredLogger;
+    signal?: AbortSignal;
   } = {},
 ): Promise<IngestionJobRecord> {
+  const checkAborted = () => {
+    if (options.signal?.aborted) {
+      throw options.signal.reason instanceof Error
+        ? options.signal.reason
+        : new Error("Execução do job interrompida por tempo limite.");
+    }
+  };
+  checkAborted();
   const logger =
     options.logger ??
     createStructuredLogger({ component: "catalog-ingestion-worker" });
@@ -1054,6 +1063,7 @@ export async function executeCatalogIngestionJob(
     stage: IngestionJobRecord["stage"],
     extra: Partial<typeof ingestionJobs.$inferInsert> = {},
   ) => {
+    checkAborted();
     stageHistory = appendStage(stageHistory, stage);
     await withTenant(tenant, "company:read", async (tx) => {
       await tx
@@ -1173,6 +1183,7 @@ export async function executeCatalogIngestionJob(
     const batchCreatedByCatNameBrand = new Map<string, IndexedProduct>();
 
     for (const row of evaluatedRows) {
+      checkAborted();
       processedRows++;
 
       if (row.status === "DUPLICATE") {
@@ -1607,6 +1618,9 @@ export async function executeCatalogIngestionJob(
 
     return updatedJob;
   } catch (error) {
+    if (options.signal?.aborted) {
+      throw error;
+    }
     const finishedAt = new Date();
     const safeReason =
       error instanceof IngestionError ||
