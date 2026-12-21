@@ -187,7 +187,7 @@ describe("Protected factual guardrails", () => {
     expect(() =>
       assertNoInventedFacts({
         suggestedDescription:
-          "Seringa descartável indicada para uso clínico geral. Disponível em 3 tamanhos. Atendimento disponível 24 horas por dia, suporte disponível 24x7 e 24/7.",
+          "Seringa descartável indicada para uso clínico geral. 3 tamanhos disponíveis e 2 cores disponíveis. Atendimento disponível 24 horas por dia, suporte disponível 24x7 e 24/7.",
         suggestedAliases: ["seringa 10ml", "seringa descartavel"],
         categorySlug: "descartaveis-clinicos",
       }),
