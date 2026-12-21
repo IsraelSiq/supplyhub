@@ -736,6 +736,44 @@ describe.skipIf(!hasDb)(
         maxPriceCents: 1800,
       });
       expect(rjCheap.items).toHaveLength(0);
+
+      // Offer whose matching tier is strictly below minOrderQuantity must not match the price filter
+      const [moqProduct] = await db
+        .insert(canonicalProducts)
+        .values({
+          name: "Produto MOQ Faixa",
+          gtinEan: "7899990007777",
+          categoryId: officeCatId,
+        })
+        .returning({ id: canonicalProducts.id });
+      await createOffer(db, {
+        supplierOrganizationId: brSupplierId,
+        productId: moqProduct.id,
+        sku: `MOQ-TIER-${Date.now().toString(36)}`,
+        priceMode: "PUBLIC_PRICE",
+        referencePriceCents: 5000,
+        packUnit: "UN",
+        packQuantity: 1,
+        minOrderQuantity: 10,
+        isActive: true,
+        tiers: [
+          { minQuantity: 1, maxQuantity: 5, unitPriceCents: 1200 },
+          { minQuantity: 10, maxQuantity: null, unitPriceCents: 4000 },
+        ],
+      });
+
+      const unreachableTier = await searchCatalog(db, {
+        ean: "7899990007777",
+        maxPriceCents: 1500,
+      });
+      expect(unreachableTier.items).toHaveLength(0);
+
+      const reachableTier = await searchCatalog(db, {
+        ean: "7899990007777",
+        minPriceCents: 3500,
+        maxPriceCents: 4500,
+      });
+      expect(reachableTier.items).toHaveLength(1);
     });
   },
 );
@@ -766,6 +804,20 @@ describe("price filter helpers", () => {
         { minPriceCents: 2000, maxPriceCents: 2500 },
       ),
     ).toBe(true);
+    expect(
+      offerMatchesPriceFilter(
+        {
+          priceMode: "PUBLIC_PRICE",
+          referencePriceCents: 5000,
+          minOrderQuantity: 10,
+          tiers: [
+            { unitPriceCents: 1200, maxQuantity: 5 },
+            { unitPriceCents: 4000, maxQuantity: null },
+          ],
+        },
+        { maxPriceCents: 1500 },
+      ),
+    ).toBe(false);
     expect(
       offerMatchesPriceFilter(
         { priceMode: "ON_QUOTE", referencePriceCents: null, tiers: [] },

@@ -93,7 +93,11 @@ export function offerMatchesPriceFilter(
   offer: {
     priceMode: "PUBLIC_PRICE" | "ON_QUOTE";
     referencePriceCents: number | null;
-    tiers: readonly { unitPriceCents: number }[];
+    minOrderQuantity?: number;
+    tiers: readonly {
+      unitPriceCents: number;
+      maxQuantity?: number | null;
+    }[];
   },
   filter: PriceFilterOptions,
 ): boolean {
@@ -105,11 +109,19 @@ export function offerMatchesPriceFilter(
   if (offer.priceMode === "ON_QUOTE") {
     return Boolean(filter.includeOnQuote);
   }
+  const minOrderQuantity = offer.minOrderQuantity ?? 1;
   const prices: number[] = [];
   if (offer.referencePriceCents !== null) {
     prices.push(offer.referencePriceCents);
   }
   for (const tier of offer.tiers) {
+    if (
+      tier.maxQuantity !== undefined &&
+      tier.maxQuantity !== null &&
+      tier.maxQuantity < minOrderQuantity
+    ) {
+      continue;
+    }
     prices.push(tier.unitPriceCents);
   }
   return prices.some(
@@ -161,6 +173,7 @@ function buildPriceFilterMatchSql(
           SELECT 1
           FROM supplier_offer_price_tiers sopt
           WHERE sopt.offer_id = so.id
+            AND (sopt.max_quantity IS NULL OR sopt.max_quantity >= so.min_order_quantity)
             AND ${tierRange}
         )
       )
@@ -614,6 +627,7 @@ export async function searchCatalog(
         {
           priceMode: offer.priceMode,
           referencePriceCents: offer.referencePriceCents,
+          minOrderQuantity: offer.minOrderQuantity,
           tiers: offerTiers,
         },
         { minPriceCents, maxPriceCents, includeOnQuote },
