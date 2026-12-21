@@ -29,7 +29,10 @@ export const attributeSchemaValidator = z.record(
   z
     .string()
     .trim()
-    .regex(/^[a-zA-Z][a-zA-Z0-9_]*$/, "Chave deve ser alfanumérica"),
+    .regex(
+      /^[a-zA-Z][a-zA-Z0-9_]*$/,
+      "Chave deve começar por letra e usar apenas letras, números e sublinhado",
+    ),
   attributeFieldSchema,
 );
 

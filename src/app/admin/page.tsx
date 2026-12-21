@@ -345,21 +345,29 @@ export default async function AdminPage() {
                           </span>
                         </div>
                         <div
-                          className="h-1.5 rounded-full bg-muted"
+                          className="h-1.5 overflow-hidden rounded-full bg-muted"
                           role="progressbar"
                           aria-label={`Uso de ${usage.name}`}
                           aria-valuenow={usage.usagePercent}
                           aria-valuemin={0}
                           aria-valuemax={100}
                         >
-                          <div
+                          <svg
                             className={
                               usage.usagePercent >= 80
-                                ? "h-full rounded-full bg-destructive"
-                                : "h-full rounded-full bg-primary"
+                                ? "block h-full w-full text-destructive"
+                                : "block h-full w-full text-primary"
                             }
-                            style={{ width: `${usage.usagePercent}%` }}
-                          />
+                            width="100%"
+                            height="100%"
+                            aria-hidden="true"
+                          >
+                            <rect
+                              width={`${usage.usagePercent}%`}
+                              height="100%"
+                              fill="currentColor"
+                            />
+                          </svg>
                         </div>
                       </li>
                     ))}

@@ -40,6 +40,7 @@ export function accountLinkSections(
       links: [
         { href: "/buscar", label: "Buscar produtos" },
         { href: "/cotacoes", label: "Minhas cotações" },
+        { href: "/pedidos", label: "Pedidos" },
       ],
     });
   }

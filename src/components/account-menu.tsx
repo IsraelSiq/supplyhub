@@ -55,77 +55,80 @@ export function AccountMenu({ viewer }: { viewer: HeaderViewer }) {
   }
 
   return (
-    <div ref={container} className="relative">
+    <div ref={container} className="relative flex items-center gap-1">
+      <div className="relative">
+        <Button
+          variant="outline"
+          size="sm"
+          aria-haspopup="true"
+          aria-expanded={open}
+          aria-controls="account-menu"
+          onClick={() => setOpen((value) => !value)}
+          className="max-w-[min(12rem,38vw)]"
+        >
+          <Building2 />
+          <span className="truncate">{viewer.organizationName}</span>
+          <ChevronDown />
+        </Button>
+        {open && (
+          <div
+            id="account-menu"
+            className="absolute right-0 z-50 mt-2 w-72 max-w-[calc(100vw-3rem)] rounded-xl border bg-background p-2 text-sm shadow-lg"
+          >
+            <div className="space-y-1 border-b px-2 pt-1 pb-3">
+              <p className="font-medium wrap-anywhere">
+                {viewer.organizationName}
+              </p>
+              <p className="truncate text-muted-foreground">
+                {viewer.userName} · {viewer.email}
+              </p>
+              <div className="flex flex-wrap gap-1 pt-1">
+                <Badge variant="secondary">{ROLE_LABELS[viewer.role]}</Badge>
+                {viewer.organizationStatus === "PENDING" && (
+                  <Badge variant="outline">Em verificação</Badge>
+                )}
+                {viewer.isPlatformAdmin && <Badge>Admin da plataforma</Badge>}
+              </div>
+            </div>
+            <nav aria-label="Menu da empresa" className="py-1">
+              {accountLinkSections(viewer).map((section) => (
+                <div key={section.title} className="py-1">
+                  <p className="px-2 py-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                    {section.title}
+                  </p>
+                  {section.links.map((link) => (
+                    <Link
+                      key={link.href}
+                      href={link.href}
+                      onClick={() => setOpen(false)}
+                      className="block rounded-md px-2 py-1.5 hover:bg-muted"
+                    >
+                      {link.label}
+                    </Link>
+                  ))}
+                </div>
+              ))}
+            </nav>
+          </div>
+        )}
+      </div>
       <Button
         variant="outline"
         size="sm"
-        aria-haspopup="true"
-        aria-expanded={open}
-        aria-controls="account-menu"
-        onClick={() => setOpen((value) => !value)}
-        className="max-w-[min(14rem,50vw)]"
+        onClick={logout}
+        disabled={leaving}
+        className="px-2"
       >
-        <Building2 />
-        <span className="truncate">{viewer.organizationName}</span>
-        <ChevronDown />
+        <LogOut />
+        {leaving ? "Saindo…" : "Sair"}
       </Button>
-      {open && (
-        <div
-          id="account-menu"
-          className="absolute right-0 z-50 mt-2 w-72 max-w-[calc(100vw-3rem)] rounded-xl border bg-background p-2 text-sm shadow-lg"
+      {error && (
+        <p
+          role="alert"
+          className="absolute top-full right-0 z-50 mt-2 w-64 rounded-lg border border-destructive/40 bg-background px-3 py-2 text-xs text-destructive shadow-lg"
         >
-          <div className="space-y-1 border-b px-2 pt-1 pb-3">
-            <p className="font-medium wrap-anywhere">
-              {viewer.organizationName}
-            </p>
-            <p className="truncate text-muted-foreground">
-              {viewer.userName} · {viewer.email}
-            </p>
-            <div className="flex flex-wrap gap-1 pt-1">
-              <Badge variant="secondary">{ROLE_LABELS[viewer.role]}</Badge>
-              {viewer.organizationStatus === "PENDING" && (
-                <Badge variant="outline">Em verificação</Badge>
-              )}
-              {viewer.isPlatformAdmin && <Badge>Admin da plataforma</Badge>}
-            </div>
-          </div>
-          <nav aria-label="Menu da empresa" className="py-1">
-            {accountLinkSections(viewer).map((section) => (
-              <div key={section.title} className="py-1">
-                <p className="px-2 py-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                  {section.title}
-                </p>
-                {section.links.map((link) => (
-                  <Link
-                    key={link.href}
-                    href={link.href}
-                    onClick={() => setOpen(false)}
-                    className="block rounded-md px-2 py-1.5 hover:bg-muted"
-                  >
-                    {link.label}
-                  </Link>
-                ))}
-              </div>
-            ))}
-          </nav>
-          <div className="border-t pt-2">
-            {error && (
-              <p role="alert" className="px-2 pb-2 text-destructive">
-                {error}
-              </p>
-            )}
-            <Button
-              variant="ghost"
-              size="sm"
-              className="w-full justify-start"
-              onClick={logout}
-              disabled={leaving}
-            >
-              <LogOut />
-              {leaving ? "Saindo…" : "Sair"}
-            </Button>
-          </div>
-        </div>
+          {error}
+        </p>
       )}
     </div>
   );
