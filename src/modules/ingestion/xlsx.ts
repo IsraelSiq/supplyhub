@@ -511,7 +511,7 @@ function parseWorksheetXml(
     const formulaColumns: number[] = [];
     const cellErrors: string[] = [];
 
-    const cellRe = /<c\b([^>]*)(?:\/>|>([\s\S]*?)<\/c>)/g;
+    const cellRe = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
     let cellMatch: RegExpExecArray | null;
     let nextCol = 0;
 

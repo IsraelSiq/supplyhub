@@ -195,4 +195,31 @@ describe("XLSX parser & security", () => {
     expect(parsed.rows).toHaveLength(1);
     expect(parsed.rows[0].cellErrors.length).toBeGreaterThanOrEqual(2);
   });
+
+  it("preserves column alignment across self-closing empty formatted cells", () => {
+    const emptyCellZip = buildRawZip([
+      { name: "[Content_Types].xml", data: Buffer.from("<Types/>") },
+      {
+        name: "xl/workbook.xml",
+        data: Buffer.from(
+          '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Planilha1" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        ),
+      },
+      {
+        name: "xl/_rels/workbook.xml.rels",
+        data: Buffer.from(
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+        ),
+      },
+      {
+        name: "xl/worksheets/sheet1.xml",
+        data: Buffer.from(
+          '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>sku</t></is></c><c r="B1" t="inlineStr"><is><t>brand</t></is></c><c r="C1" t="inlineStr"><is><t>reference_price</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>SKU-9</t></is></c><c r="B2" s="1"/><c r="C2"><v>49.90</v></c></row></sheetData></worksheet>',
+        ),
+      },
+    ]);
+
+    const parsed = parseXlsxWorkbook(emptyCellZip);
+    expect(parsed.rows[0].cells).toEqual(["SKU-9", "", "49.90"]);
+  });
 });
