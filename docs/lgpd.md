@@ -41,3 +41,9 @@ Este documento registra o inventário inicial de dados pessoais e comerciais do 
 - **Isolamento multi-tenant:** `lgpd_requests` possui RLS habilitado para `supplyhub_tenant` e todas as consultas e downloads filtram por `organization_id` e escopo/propriedade. Tentativas cross-tenant retornam `404` sem vazar existência do protocolo.
 - **Sem dados de outros titulares/tenants na exportação:** exportações de escopo `USER` incluem apenas dados do próprio usuário na organização ativa (sem credenciais, tokens ou outros membros); exportações de escopo `ORGANIZATION` incluem apenas dados da organização solicitante.
 - **Auditoria versionada (`#71`):** abertura, geração de exportação, download, negação de acesso, atualização administrativa e anonimização gravam eventos em `audit_logs` com `schema_version = 1`, `correlation_id` e metadados sanitizados sem PII.
+
+A migration `0008_lgpd_lifecycle` introduz esse ciclo; a `0009_complete_rls_and_rate_limits`
+complementa o isolamento e limita requisições sensíveis, incluindo abertura de solicitações,
+exportação e anonimização. A anonimização invalida o download de exportações afetadas na
+transação, mesmo se a remoção física do objeto falhar. Veja o [guia de storage privado](storage-privado.md)
+e o [guia técnico da Fase 1](fase-1.md).
