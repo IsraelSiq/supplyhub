@@ -52,6 +52,10 @@ function schemaToDrafts(schema: AttributeSchema): AttributeDraft[] {
   }));
 }
 
+const ATTRIBUTE_KEY_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]*$/;
+const ATTRIBUTE_KEY_RULE =
+  "use apenas letras, números e sublinhado, começando por uma letra";
+
 function draftsToSchema(
   drafts: AttributeDraft[],
 ): { schema: AttributeSchema } | { error: string } {
@@ -61,6 +65,11 @@ function draftsToSchema(
     const label = draft.label.trim();
     if (!key || !label) {
       return { error: `Preencha a chave e o rótulo do atributo ${index + 1}.` };
+    }
+    if (!ATTRIBUTE_KEY_PATTERN.test(key)) {
+      return {
+        error: `A chave "${key}" do atributo ${index + 1} é inválida: ${ATTRIBUTE_KEY_RULE}.`,
+      };
     }
     if (fields.has(key)) {
       return {
@@ -82,6 +91,29 @@ function draftsToSchema(
     });
   }
   return { schema: Object.fromEntries(fields) };
+}
+
+function categorySaveErrorMessage(data: unknown): string {
+  const error = (
+    data as {
+      error?: {
+        message?: unknown;
+        details?: { path?: unknown; message?: unknown }[];
+      };
+    }
+  )?.error;
+  const attributeIssue = error?.details?.find(
+    (detail) =>
+      typeof detail.path === "string" &&
+      detail.path.startsWith("attributeSchema") &&
+      typeof detail.message === "string",
+  );
+  if (attributeIssue && typeof attributeIssue.message === "string") {
+    return attributeIssue.message;
+  }
+  return typeof error?.message === "string"
+    ? error.message
+    : "Erro ao salvar categoria.";
 }
 
 export function CategoriesAdminClient({
@@ -220,7 +252,7 @@ export function CategoriesAdminClient({
       if (!res.ok) {
         setFeedback({
           type: "error",
-          message: data?.error?.message ?? "Erro ao salvar categoria.",
+          message: categorySaveErrorMessage(data),
         });
         return;
       }
@@ -266,14 +298,11 @@ export function CategoriesAdminClient({
     });
   };
 
-  const renderTreeNodes = (nodes: CategoryTreeNode[]) => (
-    <ul className="space-y-2">
+  const renderTreeNodes = (nodes: CategoryTreeNode[], nested = false) => (
+    <ul className={nested ? "ml-5 space-y-2" : "space-y-2"}>
       {nodes.map((node) => (
         <li key={node.id} className="space-y-2">
-          <div
-            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 text-sm"
-            style={{ marginLeft: `${node.depth * 18}px` }}
-          >
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 text-sm">
             <div className="space-y-0.5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{node.name}</span>
@@ -314,7 +343,7 @@ export function CategoriesAdminClient({
               </Button>
             </div>
           </div>
-          {node.children.length > 0 && renderTreeNodes(node.children)}
+          {node.children.length > 0 && renderTreeNodes(node.children, true)}
         </li>
       ))}
     </ul>

@@ -12,11 +12,19 @@ import {
   inputValue,
   sendForm,
 } from "./form-controls";
+import { buildAuthHref, sanitizeReturnPath } from "./redirect";
 
-export function AuthForm({ register = false }: { register?: boolean }) {
+export function AuthForm({
+  register = false,
+  nextPath,
+}: {
+  register?: boolean;
+  nextPath?: string;
+}) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const destination = sanitizeReturnPath(nextPath);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -42,7 +50,7 @@ export function AuthForm({ register = false }: { register?: boolean }) {
             }
           : credentials,
       );
-      router.replace("/empresa");
+      router.replace(destination);
       router.refresh();
     } catch (error) {
       setError(
@@ -120,7 +128,7 @@ export function AuthForm({ register = false }: { register?: boolean }) {
         )}
       </form>
       <Link
-        href={register ? "/login" : "/cadastro"}
+        href={buildAuthHref(register ? "/login" : "/cadastro", nextPath)}
         className="text-sm text-primary underline"
       >
         {register ? "Já tenho uma conta" : "Cadastrar minha empresa"}

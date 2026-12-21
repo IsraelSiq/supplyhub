@@ -5,6 +5,7 @@ import { organizations } from "@/db/schema/auth-orgs";
 import {
   canonicalProducts,
   categories,
+  segments,
   supplierOfferPriceTiers,
   supplierOffers,
 } from "@/db/schema/catalog";
@@ -34,6 +35,11 @@ export type SupplierOfferRecord = {
   productName: string;
   productBrand: string | null;
   productBaseUnit: BaseUnit;
+  productGtinEan: string | null;
+  productNcm: string | null;
+  productRestricted: boolean;
+  segmentSlug: string;
+  categorySlug: string;
   categoryName: string;
   sku: string | null;
   priceMode: "PUBLIC_PRICE" | "ON_QUOTE";
@@ -117,6 +123,11 @@ const offerSelect = {
   productName: canonicalProducts.name,
   productBrand: canonicalProducts.brand,
   productBaseUnit: canonicalProducts.baseUnit,
+  productGtinEan: canonicalProducts.gtinEan,
+  productNcm: canonicalProducts.ncm,
+  productRestricted: canonicalProducts.restricted,
+  segmentSlug: segments.slug,
+  categorySlug: categories.slug,
   categoryName: categories.name,
   sku: supplierOffers.sku,
   priceMode: supplierOffers.priceMode,
@@ -140,6 +151,11 @@ async function hydrateOffers(
     productName: string;
     productBrand: string | null;
     productBaseUnit: BaseUnit;
+    productGtinEan: string | null;
+    productNcm: string | null;
+    productRestricted: boolean;
+    segmentSlug: string;
+    categorySlug: string;
     categoryName: string;
     sku: string | null;
     priceMode: "PUBLIC_PRICE" | "ON_QUOTE";
@@ -195,6 +211,11 @@ async function hydrateOffers(
       productName: row.productName,
       productBrand: row.productBrand,
       productBaseUnit: row.productBaseUnit,
+      productGtinEan: row.productGtinEan,
+      productNcm: row.productNcm,
+      productRestricted: row.productRestricted,
+      segmentSlug: row.segmentSlug,
+      categorySlug: row.categorySlug,
       categoryName: row.categoryName,
       sku: row.sku,
       priceMode: row.priceMode,
@@ -217,6 +238,7 @@ export async function listOffers(
   filters?: {
     supplierOrganizationId?: string;
     productId?: string;
+    priceMode?: "PUBLIC_PRICE" | "ON_QUOTE";
     activeOnly?: boolean;
   },
 ): Promise<SupplierOfferRecord[]> {
@@ -228,6 +250,9 @@ export async function listOffers(
   }
   if (filters?.productId) {
     conditions.push(eq(supplierOffers.productId, filters.productId));
+  }
+  if (filters?.priceMode) {
+    conditions.push(eq(supplierOffers.priceMode, filters.priceMode));
   }
   if (filters?.activeOnly) {
     conditions.push(eq(supplierOffers.isActive, true));
@@ -245,6 +270,7 @@ export async function listOffers(
       eq(supplierOffers.productId, canonicalProducts.id),
     )
     .innerJoin(categories, eq(canonicalProducts.categoryId, categories.id))
+    .innerJoin(segments, eq(categories.segmentId, segments.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(asc(canonicalProducts.name), asc(supplierOffers.packUnit));
 
@@ -268,6 +294,7 @@ export async function getOfferById(
       eq(supplierOffers.productId, canonicalProducts.id),
     )
     .innerJoin(categories, eq(canonicalProducts.categoryId, categories.id))
+    .innerJoin(segments, eq(categories.segmentId, segments.id))
     .where(
       and(
         eq(supplierOffers.id, id),

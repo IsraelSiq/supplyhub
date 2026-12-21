@@ -63,10 +63,20 @@ export function toCatalogErrorResponse(error: unknown): NextResponse {
         error: {
           code: "VALIDATION_ERROR",
           message: "Dados inválidos na requisição.",
-          details: error.issues.map((issue) => ({
-            path: issue.path.join("."),
-            message: issue.message,
-          })),
+          details: error.issues.map((issue) => {
+            const nestedMessage =
+              issue.code === "invalid_key" && "issues" in issue
+                ? issue.issues[0]?.message
+                : undefined;
+            const key = issue.path.at(-1);
+            return {
+              path: issue.path.join("."),
+              message:
+                nestedMessage && typeof key === "string"
+                  ? `Chave "${key}" inválida: ${nestedMessage}.`
+                  : issue.message,
+            };
+          }),
         },
       },
       { status: 400 },

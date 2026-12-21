@@ -6,11 +6,15 @@ import { searchCatalog } from "@/modules/catalog";
 import BuscarPage from "./page";
 
 vi.mock("@/db", () => ({ getDb: vi.fn() }));
-vi.mock("@/modules/catalog", () => ({
-  BRAZILIAN_STATES: [],
-  buildCategoryTree: () => [],
-  searchCatalog: vi.fn(),
-}));
+vi.mock("@/modules/catalog", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/modules/catalog")>();
+  return {
+    ...actual,
+    BRAZILIAN_STATES: [],
+    buildCategoryTree: () => [],
+    searchCatalog: vi.fn(),
+  };
+});
 vi.mock("@/modules/auth-orgs/viewer", () => ({ currentViewer: vi.fn() }));
 
 afterEach(cleanup);
@@ -133,5 +137,158 @@ it("warns the buyer when explicit UF conflicts with the entered CEP", async () =
   );
   expect(screen.getByRole("status")).toHaveTextContent(
     "O CEP 90450000 pertence à UF RS (não SP).",
+  );
+});
+
+it.each([
+  ["guest", null, false, false],
+  [
+    "buyer",
+    {
+      isBuyer: true,
+      isSupplier: false,
+      isPlatformAdmin: false,
+      role: "BUYER_AGENT",
+    },
+    false,
+    false,
+  ],
+  [
+    "supplier owner",
+    { isBuyer: false, isSupplier: true, isPlatformAdmin: false, role: "OWNER" },
+    true,
+    false,
+  ],
+  [
+    "supplier viewer",
+    {
+      isBuyer: false,
+      isSupplier: true,
+      isPlatformAdmin: false,
+      role: "VIEWER",
+    },
+    false,
+    false,
+  ],
+  [
+    "platform admin",
+    { isBuyer: false, isSupplier: false, isPlatformAdmin: true, role: "OWNER" },
+    false,
+    true,
+  ],
+  [
+    "supplier and platform admin",
+    { isBuyer: false, isSupplier: true, isPlatformAdmin: true, role: "ADMIN" },
+    true,
+    true,
+  ],
+] as const)(
+  "renders catalog and admin shortcuts strictly by role for %s",
+  async (_actor, viewer, expectsCatalog, expectsAdmin) => {
+    vi.mocked(currentViewer).mockResolvedValue(viewer as Viewer | null);
+    vi.mocked(searchCatalog).mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 50,
+      offset: 0,
+      appliedLocation: { state: null, city: null, cep: null },
+      facets: { categories: [], segments: [], activeCategorySchema: {} },
+    });
+
+    render(await BuscarPage({ searchParams: Promise.resolve({}) }));
+
+    const catalogLink = screen.queryByRole("link", {
+      name: "Catálogo do fornecedor",
+    });
+    const adminLink = screen.queryByRole("link", {
+      name: "Gerenciar categorias",
+    });
+    if (expectsCatalog) {
+      expect(catalogLink).toHaveAttribute("href", "/fornecedores/catalogo");
+    } else {
+      expect(catalogLink).not.toBeInTheDocument();
+    }
+    if (expectsAdmin) {
+      expect(adminLink).toHaveAttribute("href", "/admin/categorias");
+    } else {
+      expect(adminLink).not.toBeInTheDocument();
+    }
+  },
+);
+
+it("forwards price filter params and preserves all filters on product and pagination links", async () => {
+  vi.mocked(currentViewer).mockResolvedValue(null);
+  vi.mocked(searchCatalog).mockResolvedValue({
+    items: [
+      {
+        id: "demo-product",
+        name: "Papel A4",
+        brand: null,
+        description: null,
+        ncm: null,
+        gtinEan: null,
+        baseUnit: "UN",
+        attributes: {},
+        aliases: [],
+        categoryId: "paper",
+        categorySlug: "papel",
+        categoryName: "Papel",
+        segmentId: "office",
+        segmentSlug: "escritorio",
+        segmentName: "Escritório",
+        relevanceScore: 0,
+        restriction: { restricted: false, requiredDocs: [] },
+        eligibleSupplierCount: 1,
+        eligibleOffers: [],
+      },
+    ],
+    total: 80,
+    limit: 50,
+    offset: 50,
+    appliedLocation: { state: "SP", city: null, cep: null },
+    facets: { categories: [], segments: [], activeCategorySchema: {} },
+  });
+
+  render(
+    await BuscarPage({
+      searchParams: Promise.resolve({
+        q: "papel",
+        segmento: "escritorio",
+        categoria: "papel",
+        uf: "sp",
+        restricao: "unrestricted",
+        precoMin: "20,00",
+        precoMax: "45,50",
+        incluirSobCotacao: "1",
+        pagina: "2",
+        "attr.gramatura": "75",
+      }),
+    }),
+  );
+
+  expect(searchCatalog).toHaveBeenLastCalledWith(
+    undefined,
+    expect.objectContaining({
+      q: "papel",
+      segmentSlug: "escritorio",
+      categorySlug: "papel",
+      state: "SP",
+      restricted: "unrestricted",
+      minPriceCents: 2000,
+      maxPriceCents: 4550,
+      includeOnQuote: true,
+      limit: 50,
+      offset: 50,
+      attributes: { gramatura: "75" },
+    }),
+  );
+
+  expect(screen.getByRole("link", { name: "Papel A4" })).toHaveAttribute(
+    "href",
+    "/produtos/demo-product?q=papel&segmento=escritorio&categoria=papel&uf=SP&restricao=unrestricted&precoMin=20%2C00&precoMax=45%2C50&incluirSobCotacao=1&pagina=2&attr.gramatura=75",
+  );
+  expect(screen.getByRole("link", { name: "Anterior" })).toHaveAttribute(
+    "href",
+    "/buscar?q=papel&segmento=escritorio&categoria=papel&uf=SP&restricao=unrestricted&precoMin=20%2C00&precoMax=45%2C50&incluirSobCotacao=1&attr.gramatura=75",
   );
 });

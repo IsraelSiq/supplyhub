@@ -41,6 +41,11 @@ describe("Categorias: atributos técnicos", () => {
     [" peso ", "Carga", 'A chave "peso" está repetida'],
     ["carga", "", "Preencha a chave e o rótulo do atributo 2."],
     ["", "Carga", "Preencha a chave e o rótulo do atributo 2."],
+    [
+      "tipo-atributo",
+      "Tipo",
+      'A chave "tipo-atributo" do atributo 2 é inválida: use apenas letras, números e sublinhado',
+    ],
   ])(
     "preserva a edição e impede salvar a linha inválida (%j, %j)",
     async (key, label, message) => {

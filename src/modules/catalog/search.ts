@@ -43,10 +43,147 @@ export type CatalogSearchParams = {
   cep?: string;
   restricted?: "all" | "restricted" | "unrestricted";
   attributes?: Record<string, string>;
+  minPriceCents?: number;
+  maxPriceCents?: number;
+  includeOnQuote?: boolean;
   onlyEligible?: boolean;
   limit?: number;
   offset?: number;
 };
+
+export type PriceFilterOptions = {
+  minPriceCents?: number;
+  maxPriceCents?: number;
+  includeOnQuote?: boolean;
+};
+
+export function normalizePriceBoundCents(
+  value: number | undefined,
+): number | undefined {
+  if (value === undefined || !Number.isFinite(value) || value < 0) {
+    return undefined;
+  }
+  return Math.round(value);
+}
+
+export function parsePriceReaisToCents(raw: string): number | undefined {
+  const cleaned = raw
+    .trim()
+    .replace(/^R\$\s*/i, "")
+    .replace(/\s+/g, "");
+  if (!cleaned) return undefined;
+  let normalized: string;
+  if (cleaned.includes(",") && cleaned.includes(".")) {
+    if (!/^\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/.test(cleaned)) {
+      return undefined;
+    }
+    normalized = cleaned.replace(/\./g, "").replace(",", ".");
+  } else if (/^\d{1,3}(?:\.\d{3})+$/.test(cleaned)) {
+    normalized = cleaned.replace(/\./g, "");
+  } else {
+    normalized = cleaned.replace(",", ".");
+  }
+  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) return undefined;
+  const value = Number(normalized);
+  if (!Number.isFinite(value) || value < 0) return undefined;
+  return Math.round(value * 100);
+}
+
+export function offerMatchesPriceFilter(
+  offer: {
+    priceMode: "PUBLIC_PRICE" | "ON_QUOTE";
+    referencePriceCents: number | null;
+    minOrderQuantity?: number;
+    tiers: readonly {
+      unitPriceCents: number;
+      maxQuantity?: number | null;
+    }[];
+  },
+  filter: PriceFilterOptions,
+): boolean {
+  const minPriceCents = normalizePriceBoundCents(filter.minPriceCents);
+  const maxPriceCents = normalizePriceBoundCents(filter.maxPriceCents);
+  if (minPriceCents === undefined && maxPriceCents === undefined) {
+    return true;
+  }
+  if (offer.priceMode === "ON_QUOTE") {
+    return Boolean(filter.includeOnQuote);
+  }
+  const minOrderQuantity = offer.minOrderQuantity ?? 1;
+  const prices: number[] = [];
+  if (offer.referencePriceCents !== null) {
+    prices.push(offer.referencePriceCents);
+  }
+  for (const tier of offer.tiers) {
+    if (
+      tier.maxQuantity !== undefined &&
+      tier.maxQuantity !== null &&
+      tier.maxQuantity < minOrderQuantity
+    ) {
+      continue;
+    }
+    prices.push(tier.unitPriceCents);
+  }
+  return prices.some(
+    (price) =>
+      (minPriceCents === undefined || price >= minPriceCents) &&
+      (maxPriceCents === undefined || price <= maxPriceCents),
+  );
+}
+
+function buildPriceRangeSql(
+  column: SQL,
+  minPriceCents: number | undefined,
+  maxPriceCents: number | undefined,
+): SQL {
+  const parts: SQL[] = [];
+  if (minPriceCents !== undefined) {
+    parts.push(sql`${column} >= ${minPriceCents}`);
+  }
+  if (maxPriceCents !== undefined) {
+    parts.push(sql`${column} <= ${maxPriceCents}`);
+  }
+  return parts.length === 2 ? sql`(${parts[0]} AND ${parts[1]})` : parts[0];
+}
+
+function buildPriceFilterMatchSql(
+  minPriceCents: number | undefined,
+  maxPriceCents: number | undefined,
+  includeOnQuote: boolean,
+): SQL | null {
+  if (minPriceCents === undefined && maxPriceCents === undefined) {
+    return null;
+  }
+  const refRange = buildPriceRangeSql(
+    sql`so.reference_price_cents`,
+    minPriceCents,
+    maxPriceCents,
+  );
+  const tierRange = buildPriceRangeSql(
+    sql`sopt.unit_price_cents`,
+    minPriceCents,
+    maxPriceCents,
+  );
+  const publicPriceMatch = sql`
+    (
+      so.price_mode = 'PUBLIC_PRICE'
+      AND (
+        (so.reference_price_cents IS NOT NULL AND ${refRange})
+        OR EXISTS (
+          SELECT 1
+          FROM supplier_offer_price_tiers sopt
+          WHERE sopt.offer_id = so.id
+            AND (sopt.max_quantity IS NULL OR sopt.max_quantity >= so.min_order_quantity)
+            AND ${tierRange}
+        )
+      )
+    )
+  `;
+  if (includeOnQuote) {
+    return sql`(so.price_mode = 'ON_QUOTE' OR ${publicPriceMatch})`;
+  }
+  return publicPriceMatch;
+}
 
 export type SearchOfferSummary = {
   offerId: string;
@@ -180,6 +317,11 @@ export async function searchCatalog(
   });
   const hasLocation = Boolean(location.state || location.cep || location.city);
   const filterByCoverage = params.onlyEligible ?? hasLocation;
+  const minPriceCents = normalizePriceBoundCents(params.minPriceCents);
+  const maxPriceCents = normalizePriceBoundCents(params.maxPriceCents);
+  const hasPriceFilter =
+    minPriceCents !== undefined || maxPriceCents !== undefined;
+  const includeOnQuote = hasPriceFilter ? Boolean(params.includeOnQuote) : true;
 
   const [allSegments, allCategories] = await Promise.all([
     listSegments(db),
@@ -254,23 +396,58 @@ export async function searchCatalog(
     }
   }
 
-  if (filterByCoverage && hasLocation) {
-    const coverageMatch = buildCoverageAreaMatchSql(location);
-    if (coverageMatch) {
-      conditions.push(sql`
-        EXISTS (
-          SELECT 1
-          FROM supplier_offers so
-          INNER JOIN organizations o ON o.id = so.supplier_organization_id
-          INNER JOIN supplier_coverage_areas sca ON sca.organization_id = o.id
-          WHERE so.product_id = ${canonicalProducts.id}
-            AND so.is_active = true
-            AND o.is_supplier = true
-            AND o.status = 'ACTIVE'
-            AND ${coverageMatch}
-        )
-      `);
-    }
+  const coverageMatch =
+    filterByCoverage && hasLocation
+      ? buildCoverageAreaMatchSql(location)
+      : null;
+  const priceMatch = buildPriceFilterMatchSql(
+    minPriceCents,
+    maxPriceCents,
+    includeOnQuote,
+  );
+
+  if (coverageMatch && priceMatch) {
+    conditions.push(sql`
+      EXISTS (
+        SELECT 1
+        FROM supplier_offers so
+        INNER JOIN organizations o ON o.id = so.supplier_organization_id
+        INNER JOIN supplier_coverage_areas sca ON sca.organization_id = o.id
+        WHERE so.product_id = ${canonicalProducts.id}
+          AND so.is_active = true
+          AND o.is_supplier = true
+          AND o.status = 'ACTIVE'
+          AND ${coverageMatch}
+          AND ${priceMatch}
+      )
+    `);
+  } else if (coverageMatch) {
+    conditions.push(sql`
+      EXISTS (
+        SELECT 1
+        FROM supplier_offers so
+        INNER JOIN organizations o ON o.id = so.supplier_organization_id
+        INNER JOIN supplier_coverage_areas sca ON sca.organization_id = o.id
+        WHERE so.product_id = ${canonicalProducts.id}
+          AND so.is_active = true
+          AND o.is_supplier = true
+          AND o.status = 'ACTIVE'
+          AND ${coverageMatch}
+      )
+    `);
+  } else if (priceMatch) {
+    conditions.push(sql`
+      EXISTS (
+        SELECT 1
+        FROM supplier_offers so
+        INNER JOIN organizations o ON o.id = so.supplier_organization_id
+        WHERE so.product_id = ${canonicalProducts.id}
+          AND so.is_active = true
+          AND o.is_supplier = true
+          AND o.status = 'ACTIVE'
+          AND ${priceMatch}
+      )
+    `);
   }
 
   const textSearch = q ? productTextSearch(q) : undefined;
@@ -315,6 +492,7 @@ export async function searchCatalog(
     .orderBy(
       q ? sql`${relevanceExpr} DESC` : asc(canonicalProducts.name),
       asc(canonicalProducts.name),
+      asc(canonicalProducts.id),
     )
     .limit(limit)
     .offset(offset);
@@ -443,6 +621,22 @@ export async function searchCatalog(
       continue;
     }
 
+    const offerTiers = tiersByOffer.get(offer.offerId) ?? [];
+    if (
+      hasPriceFilter &&
+      !offerMatchesPriceFilter(
+        {
+          priceMode: offer.priceMode,
+          referencePriceCents: offer.referencePriceCents,
+          minOrderQuantity: offer.minOrderQuantity,
+          tiers: offerTiers,
+        },
+        { minPriceCents, maxPriceCents, includeOnQuote },
+      )
+    ) {
+      continue;
+    }
+
     const packQuantity = Number(offer.packQuantity);
     const baseUnit = baseUnitByProduct.get(offer.productId) ?? "UN";
     const pricing = computeOfferPricing({
@@ -451,7 +645,7 @@ export async function searchCatalog(
       packUnit: offer.packUnit,
       packQuantity,
       baseUnit,
-      tiers: tiersByOffer.get(offer.offerId) ?? [],
+      tiers: offerTiers,
     });
 
     const list = offersByProduct.get(offer.productId) ?? [];

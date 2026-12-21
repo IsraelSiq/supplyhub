@@ -2,13 +2,21 @@ import Link from "next/link";
 import { notFound, unstable_rethrow } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { z } from "zod";
+import {
+  buildBuscarHref,
+  buildProductDetailHref,
+  parseBuscarSearchParams,
+  type RawSearchParams,
+} from "@/app/buscar/search-params";
 import { CatalogQuoteLink } from "@/components/catalog-quote-link";
 import { RestrictedBadge } from "@/components/restricted-badge";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getDb } from "@/db";
 import { formatCents } from "@/lib/format";
-import { currentViewer } from "@/modules/auth-orgs/viewer";
+import { buildAuthHref } from "@/modules/auth-orgs/redirect";
+import { currentViewer, type Viewer } from "@/modules/auth-orgs/viewer";
 import { searchCatalog } from "@/modules/catalog";
 import { DOCUMENT_TYPE_LABELS } from "@/modules/compliance/restriction";
 import { canRequestQuote } from "@/modules/rfq/access";
@@ -16,16 +24,9 @@ import { canRequestQuote } from "@/modules/rfq/access";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Detalhes do produto · SupplyHub" };
 
-const detailParams = z.object({
-  uf: z.string().optional(),
-  cidade: z.string().optional(),
-  cep: z.string().optional(),
-});
-
-async function quoteBuyer() {
+async function loadViewer(): Promise<Viewer | null> {
   try {
-    const viewer = await currentViewer();
-    return canRequestQuote(viewer) ? viewer : null;
+    return await currentViewer();
   } catch (error) {
     unstable_rethrow(error);
     console.error("[produto:viewer]", error);
@@ -38,30 +39,34 @@ export default async function ProductPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  searchParams: Promise<RawSearchParams>;
 }) {
   const id = z.uuid().safeParse((await params).id);
   if (!id.success) notFound();
 
-  const { data: location } = detailParams.safeParse(await searchParams);
+  const filters = parseBuscarSearchParams(await searchParams);
   const [
     {
       items: [product],
       appliedLocation,
     },
-    buyer,
+    viewer,
   ] = await Promise.all([
     searchCatalog(getDb(), {
       productId: id.data,
-      state: location?.uf,
-      city: location?.cidade,
-      cep: location?.cep,
+      state: filters.uf || undefined,
+      city: filters.cidade || undefined,
+      cep: filters.cep || undefined,
       onlyEligible: false,
       limit: 1,
     }),
-    quoteBuyer(),
+    loadViewer(),
   ]);
   if (!product) notFound();
+
+  const buyer = canRequestQuote(viewer) ? viewer : null;
+  const backToSearchHref = buildBuscarHref(filters);
+  const currentProductPath = buildProductDetailHref(product.id, filters);
 
   const specs = [
     ["Unidade base", product.baseUnit],
@@ -79,7 +84,7 @@ export default async function ProductPage({
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-10">
       <Link
-        href="/buscar"
+        href={backToSearchHref}
         className="inline-flex items-center gap-2 text-sm text-primary hover:underline"
       >
         <ArrowLeft className="size-4" aria-hidden />
@@ -155,6 +160,33 @@ export default async function ProductPage({
           <p className="text-sm text-muted-foreground">
             Nenhuma oferta ativa para esta busca.
           </p>
+        )}
+        {!viewer && (
+          <Card>
+            <CardContent className="flex flex-wrap items-center justify-between gap-4 py-4">
+              <div className="space-y-1">
+                <p className="font-medium">Quer cotar este produto?</p>
+                <p className="text-sm text-muted-foreground">
+                  Entre ou cadastre sua empresa para solicitar cotação aos
+                  fornecedores e voltar diretamente a este produto.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Link
+                  href={buildAuthHref("/login", currentProductPath)}
+                  className={buttonVariants({ size: "sm" })}
+                >
+                  Entrar para cotar
+                </Link>
+                <Link
+                  href={buildAuthHref("/cadastro", currentProductPath)}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  Cadastrar empresa
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
         )}
         {showProductQuote && (
           <CatalogQuoteLink productId={product.id} delivery={appliedLocation} />
