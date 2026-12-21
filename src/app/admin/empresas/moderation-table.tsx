@@ -49,6 +49,26 @@ export function ModerationTable({
     type: "success" | "error";
     message: string;
   } | null>(null);
+  const [reviewedProfileVersions, setReviewedProfileVersions] = useState<
+    Record<string, string>
+  >({});
+
+  function markProfileReviewed(row: ModerationRow) {
+    const version = row.publicProfileUpdatedAt;
+    if (!version) return;
+    setReviewedProfileVersions((current) => ({
+      ...current,
+      [row.id]: version,
+    }));
+  }
+
+  function clearProfileReview(row: ModerationRow) {
+    setReviewedProfileVersions((current) => {
+      const next = { ...current };
+      delete next[row.id];
+      return next;
+    });
+  }
 
   async function moderate(row: ModerationRow, status: "ACTIVE" | "SUSPENDED") {
     let reason: string | undefined;
@@ -117,7 +137,10 @@ export function ModerationTable({
           type: "error",
           message: data?.error ?? "Não foi possível moderar a vitrine.",
         });
-        if (response.status === 409) router.refresh();
+        if (response.status === 409) {
+          clearProfileReview(row);
+          router.refresh();
+        }
         return;
       }
       setFeedback({
@@ -185,6 +208,8 @@ export function ModerationTable({
             {rows.map((row) => {
               const busy = pendingId === row.id;
               const own = row.id === currentOrganizationId;
+              const profileReviewed =
+                reviewedProfileVersions[row.id] === row.publicProfileUpdatedAt;
               const docs = row.documents;
               const docTotal =
                 docs.PENDING + docs.APPROVED + docs.REJECTED + docs.EXPIRED;
@@ -252,17 +277,23 @@ export function ModerationTable({
                             href={`/vitrine/${row.publicProfileSlug}?preview=1`}
                             target="_blank"
                             rel="noreferrer noopener"
+                            onClick={() => markProfileReviewed(row)}
                             className="block text-xs font-medium text-primary hover:underline"
                           >
                             Revisar conteúdo
                           </Link>
                         )}
+                        {!profileReviewed ? (
+                          <p className="text-xs text-muted-foreground">
+                            Abra a revisão do conteúdo para decidir.
+                          </p>
+                        ) : null}
                         <div className="flex gap-1">
                           {row.publicProfileReviewStatus !== "APPROVED" && (
                             <Button
                               size="sm"
                               variant="outline"
-                              disabled={busy}
+                              disabled={busy || !profileReviewed}
                               onClick={() => moderateProfile(row, "APPROVED")}
                             >
                               Aprovar
@@ -272,7 +303,7 @@ export function ModerationTable({
                             <Button
                               size="sm"
                               variant="destructive"
-                              disabled={busy}
+                              disabled={busy || !profileReviewed}
                               onClick={() => moderateProfile(row, "REJECTED")}
                             >
                               Recusar

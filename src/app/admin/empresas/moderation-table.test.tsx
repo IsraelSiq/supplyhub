@@ -58,6 +58,9 @@ describe("ModerationTable", () => {
     render(
       <ModerationTable rows={[row()]} currentOrganizationId="admin-org" />,
     );
+    const reviewLink = screen.getByRole("link", { name: "Revisar conteúdo" });
+    reviewLink.addEventListener("click", (event) => event.preventDefault());
+    fireEvent.click(reviewLink);
     fireEvent.click(screen.getByRole("button", { name: "Aprovar" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
@@ -72,5 +75,32 @@ describe("ModerationTable", () => {
     expect(
       screen.queryByText(/vitrine de vetsul distribuidora: aprovada/i),
     ).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Aprovar" })).toBeDisabled(),
+    );
+  });
+
+  it("requires a fresh content review when the profile version changes", () => {
+    const { rerender } = render(
+      <ModerationTable rows={[row()]} currentOrganizationId="admin-org" />,
+    );
+    const approve = screen.getByRole("button", { name: "Aprovar" });
+    expect(approve).toBeDisabled();
+
+    const reviewLink = screen.getByRole("link", { name: "Revisar conteúdo" });
+    reviewLink.addEventListener("click", (event) => event.preventDefault());
+    fireEvent.click(reviewLink);
+    expect(screen.getByRole("button", { name: "Aprovar" })).toBeEnabled();
+
+    rerender(
+      <ModerationTable
+        rows={[row({ publicProfileUpdatedAt: "2026-12-21T17:05:00.000Z" })]}
+        currentOrganizationId="admin-org"
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Aprovar" })).toBeDisabled();
+    expect(
+      screen.getByText("Abra a revisão do conteúdo para decidir."),
+    ).toBeInTheDocument();
   });
 });
