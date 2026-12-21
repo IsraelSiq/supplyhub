@@ -131,7 +131,7 @@ export async function login(
     throw new AuthError(401, "E-mail ou senha inválidos.");
   }
 
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const userMemberships = await tx
       .select({
         id: memberships.id,
@@ -154,23 +154,10 @@ export async function login(
         (row) => row.organizationStatus === "SUSPENDED",
       );
       if (suspendedMembership) {
-        await recordAuditEvent(db, {
+        return {
+          status: "suspended" as const,
           organizationId: suspendedMembership.organizationId,
-          actorUserId: identity.userId,
-          action: "auth.login",
-          entityType: "organization",
-          entityId: suspendedMembership.organizationId,
-          outcome: "DENIED",
-          source: "AUTH",
-          correlationId,
-          ip: clientIp,
-          metadata: { reason: "organization_suspended" },
-        });
-        throw new AuthError(
-          403,
-          SUSPENDED_ORGANIZATION_MESSAGE,
-          "ORGANIZATION_SUSPENDED",
-        );
+        };
       }
       throw new AuthError(401, "E-mail ou senha inválidos.");
     }
@@ -188,6 +175,30 @@ export async function login(
       correlationId,
       ip: clientIp,
     });
-    return createSession(tx, activeMembership.id, previous);
+    return {
+      status: "ok" as const,
+      token: await createSession(tx, activeMembership.id, previous),
+    };
   });
+
+  if (result.status === "suspended") {
+    await recordAuditEvent(db, {
+      organizationId: result.organizationId,
+      actorUserId: identity.userId,
+      action: "auth.login",
+      entityType: "organization",
+      entityId: result.organizationId,
+      outcome: "DENIED",
+      source: "AUTH",
+      correlationId,
+      ip: clientIp,
+      metadata: { reason: "organization_suspended" },
+    });
+    throw new AuthError(
+      403,
+      SUSPENDED_ORGANIZATION_MESSAGE,
+      "ORGANIZATION_SUSPENDED",
+    );
+  }
+  return result.token;
 }
