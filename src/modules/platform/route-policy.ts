@@ -3,6 +3,7 @@ import { RATE_LIMIT_POLICIES, type RateLimitedRoute } from "./rate-limit";
 // Authentication classifications are an inventory, not a replacement for each
 // handler's authorization, ownership and same-origin checks.
 export const ROUTE_AUTHORIZATION = {
+  "GET /api/admin/ai-suggestions": "platform-admin",
   "GET /api/admin/lgpd/requests": "platform-admin",
   "PATCH /api/admin/lgpd/requests/[id]": "platform-admin",
   "PATCH /api/admin/organizations/[id]": "platform-admin",
@@ -14,6 +15,12 @@ export const ROUTE_AUTHORIZATION = {
   "GET /api/admin/supplier-documents/[id]": "platform-admin",
   "PATCH /api/admin/supplier-documents/[id]": "platform-admin",
   "PATCH /api/admin/supplier-profiles/[organizationId]": "platform-admin",
+  "GET /api/ai/policy": "public",
+  "GET /api/ai/suggestions": "session",
+  "POST /api/ai/suggestions": "session",
+  "GET /api/ai/suggestions/[id]": "session",
+  "POST /api/ai/suggestions/[id]/apply": "session",
+  "POST /api/ai/suggestions/[id]/review": "session",
   "POST /api/auth/login": "public",
   "POST /api/auth/logout": "public",
   "POST /api/auth/register": "public",

@@ -11,6 +11,21 @@ import { consumeBucket, findRateLimitedInvite } from "./rate-limit-store";
 // Per-method fixed windows shared across instances. Path parameters never form
 // part of the bucket: changing a resource ID must not reset a user's quota.
 export const RATE_LIMIT_POLICIES = {
+  "POST /api/ai/suggestions": {
+    limit: 20,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "POST /api/ai/suggestions/[id]/apply": {
+    limit: 20,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "POST /api/ai/suggestions/[id]/review": {
+    limit: 30,
+    windowSeconds: 60,
+    scope: "session",
+  },
   "POST /api/auth/login": { limit: 30, windowSeconds: 900, scope: "ip" },
   "POST /api/auth/register": { limit: 12, windowSeconds: 900, scope: "ip" },
   "POST /api/magic": { limit: 10, windowSeconds: 60, scope: "token" },
