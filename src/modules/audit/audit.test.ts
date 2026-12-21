@@ -136,6 +136,18 @@ describe("audit metadata sanitization", () => {
     expect(sanitized.safeRef).toBe(
       "Protocolo 2026-0041 (123e4567-e89b-12d3-a456-426614174000)",
     );
+
+    const prose = sanitizeAuditMetadata({
+      basicProse: "Basic checkout failed during onboarding",
+      basicCred: "Header Basic dXNlcjpzZWNyZXQ= rejeitado",
+      basicUnpadded: "Header Basic dXNlcjpwYXNz rejeitado",
+      dataUriProse:
+        "Anexo data:image/png;base64,iVBORw0KGgo= recebido na revisão",
+    });
+    expect(prose.basicProse).toBe("Basic checkout failed during onboarding");
+    expect(prose.basicCred).toBe("Header [REDACTED] rejeitado");
+    expect(prose.basicUnpadded).toBe("Header [REDACTED] rejeitado");
+    expect(prose.dataUriProse).toBe("Anexo [REDACTED] recebido na revisão");
   });
 
   it("trunca strings longas sem partir emojis (pares substitutos) e limita profundidade", () => {

@@ -38,20 +38,21 @@ const SENSITIVE_KEY_FRAGMENTS = [
 ];
 
 const SECRET_VALUE_PATTERNS = [
-  /^Bearer\s+\S+/i,
-  /^Basic\s+\S+/i,
-  /^scrypt-[A-Za-z0-9+/=_-]+/,
+  /^Bearer\s+\S+$/i,
+  /^Basic\s+(?:[A-Za-z0-9+/]{4})+(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/i,
+  /^scrypt-[A-Za-z0-9+/=_-]+$/,
   /^eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}$/,
-  /^data:[a-z0-9/+.-]+;base64,/i,
-  /\b[a-f0-9]{64}\b/i,
-  /\b[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]\b/,
+  /^data:[a-z0-9/+.-]+;base64,[A-Za-z0-9+/=\s]+$/i,
+  /^[a-f0-9]{64}$/i,
+  /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/,
 ];
 
 const INLINE_REDACTION_PATTERNS: readonly RegExp[] = [
-  /(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi,
+  /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi,
+  /\b[Bb][Aa][Ss][Ii][Cc]\s+(?![A-Za-z][a-z]+(?:\s|$|[;,.)\]"']))(?:[A-Za-z0-9+/]{4}){2,}(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?(?![A-Za-z0-9+/=])/g,
   /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,
   /scrypt-[A-Za-z0-9+/=_-]+/g,
-  /data:[a-z0-9/+.-]+;base64,[A-Za-z0-9+/=\s]+/gi,
+  /data:[a-z0-9/+.-]+;base64,[A-Za-z0-9+/=]+/gi,
   /\b[a-z0-9_-]*(?:password|passwd|senha|secret|segredo|token|api[_-]?key|authorization|cookie|credential|private[_-]?key)[a-z0-9_-]*\b\s*[:=]\s*(?:"[^"]*"|'[^']*'|\S+)/gi,
   /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,
   /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/g,
