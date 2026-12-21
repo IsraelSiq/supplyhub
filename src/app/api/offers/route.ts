@@ -40,13 +40,15 @@ export async function GET(request: Request) {
       );
     }
 
+    const publicOnly = !viewer?.isPlatformAdmin;
     const [offers, suppliers] = await Promise.all([
       listOffers(db, {
         supplierOrganizationId: requestedSupplierId,
         productId,
-        activeOnly: viewer?.isPlatformAdmin ? activeOnly : true,
+        activeOnly,
+        publicOnly,
       }),
-      listSuppliers(db),
+      listSuppliers(db, { publicOnly }),
     ]);
     return NextResponse.json(
       { offers, suppliers },

@@ -101,7 +101,7 @@ export const POST = limitRoute(
           viewer,
           String(formData.get("supplierOrganizationId") ?? ""),
         );
-        sheetName = String(formData.get("sheetName") ?? "").trim() || null;
+        sheetName = String(formData.get("sheetName") ?? "") || null;
         mappingId = String(formData.get("mappingId") ?? "").trim() || null;
         columnMap = parseColumnMapField(formData.get("columnMap"));
         saveMappingName =

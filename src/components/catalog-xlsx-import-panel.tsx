@@ -125,6 +125,7 @@ const JOB_STATUS_LABELS: Record<IngestionJobSummary["status"], string> = {
 export function CatalogXlsxImportPanel({ supplierId }: { supplierId: string }) {
   const [file, setFile] = useState<File | null>(null);
   const [sheetName, setSheetName] = useState("");
+  const [sheetNames, setSheetNames] = useState<string[]>([]);
   const [mappings, setMappings] = useState<SavedMapping[]>([]);
   const [selectedMappingId, setSelectedMappingId] = useState("");
   const [mappingName, setMappingName] = useState("");
@@ -195,13 +196,20 @@ export function CatalogXlsxImportPanel({ supplierId }: { supplierId: string }) {
       const data = (await res.json()) as {
         preview?: PreviewPayload;
         error?: string;
+        sheetNames?: string[];
+        selectedSheet?: string;
       };
       if (!res.ok || !data.preview) {
         setError(data.error ?? "Falha ao gerar prévia da planilha XLSX.");
         setPreview(null);
+        if (data.sheetNames) {
+          setSheetNames(data.sheetNames);
+          setSheetName(data.selectedSheet ?? "");
+        }
         return;
       }
       setPreview(data.preview);
+      setSheetNames(data.preview.sheetNames);
       setSheetName(data.preview.selectedSheet ?? "");
       setColumnMap(data.preview.appliedColumnMap);
       setPreviewDirty(false);
@@ -375,6 +383,7 @@ export function CatalogXlsxImportPanel({ supplierId }: { supplierId: string }) {
                   setFile(chosen);
                   setPreview(null);
                   setSheetName("");
+                  setSheetNames([]);
                   setColumnMap({});
                   if (chosen) {
                     void runPreview({
@@ -432,12 +441,13 @@ export function CatalogXlsxImportPanel({ supplierId }: { supplierId: string }) {
               </div>
             )}
 
-            {preview && preview.sheetNames.length > 0 && (
+            {sheetNames.length > 0 && (
               <div className="flex items-center gap-2">
                 <span className="text-xs text-muted-foreground">Aba:</span>
                 <select
                   aria-label="Selecionar aba da planilha"
                   value={sheetName}
+                  disabled={busy}
                   onChange={(e) => {
                     const next = e.target.value;
                     setSheetName(next);
@@ -445,7 +455,7 @@ export function CatalogXlsxImportPanel({ supplierId }: { supplierId: string }) {
                   }}
                   className="h-8 rounded-md border border-input bg-background px-2 text-xs"
                 >
-                  {preview.sheetNames.map((name) => (
+                  {sheetNames.map((name) => (
                     <option key={name} value={name}>
                       {name}
                     </option>

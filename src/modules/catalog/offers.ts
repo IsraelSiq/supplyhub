@@ -131,7 +131,16 @@ export function computeOfferPricing(params: {
   };
 }
 
-export async function listSuppliers(db: Database) {
+const isSupplierOrganization = eq(organizations.isSupplier, true);
+const isPublicSupplier = and(
+  isSupplierOrganization,
+  eq(organizations.status, "ACTIVE"),
+);
+
+export async function listSuppliers(
+  db: Database,
+  options?: { publicOnly?: boolean },
+) {
   return db
     .select({
       id: organizations.id,
@@ -142,7 +151,7 @@ export async function listSuppliers(db: Database) {
       city: organizations.city,
     })
     .from(organizations)
-    .where(eq(organizations.isSupplier, true))
+    .where(options?.publicOnly ? isPublicSupplier : isSupplierOrganization)
     .orderBy(asc(organizations.legalName));
 }
 
@@ -279,6 +288,8 @@ async function hydrateOffers(
   });
 }
 
+const isPublicOffer = and(eq(supplierOffers.isActive, true), isPublicSupplier);
+
 export async function listOffers(
   db: Database | Transaction,
   filters?: {
@@ -286,6 +297,7 @@ export async function listOffers(
     productId?: string;
     priceMode?: "PUBLIC_PRICE" | "ON_QUOTE";
     activeOnly?: boolean;
+    publicOnly?: boolean;
   },
 ): Promise<SupplierOfferRecord[]> {
   const conditions = [];
@@ -300,7 +312,9 @@ export async function listOffers(
   if (filters?.priceMode) {
     conditions.push(eq(supplierOffers.priceMode, filters.priceMode));
   }
-  if (filters?.activeOnly) {
+  if (filters?.publicOnly) {
+    conditions.push(isPublicOffer);
+  } else if (filters?.activeOnly) {
     conditions.push(eq(supplierOffers.isActive, true));
   }
 
@@ -326,7 +340,7 @@ export async function listOffers(
 export async function getOfferById(
   db: Database | Transaction,
   id: string,
-  activeOnly = false,
+  options?: { publicOnly?: boolean },
 ): Promise<SupplierOfferRecord> {
   const rows = await db
     .select(offerSelect)
@@ -344,7 +358,7 @@ export async function getOfferById(
     .where(
       and(
         eq(supplierOffers.id, id),
-        activeOnly ? eq(supplierOffers.isActive, true) : undefined,
+        options?.publicOnly ? isPublicOffer : undefined,
       ),
     )
     .limit(1);

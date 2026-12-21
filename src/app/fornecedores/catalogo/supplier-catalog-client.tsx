@@ -77,14 +77,16 @@ function parseBrlInputToCents(raw: string): number | null {
   return Math.round(num * 100);
 }
 
+const preciseBrl = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+  minimumFractionDigits: 4,
+  maximumFractionDigits: 4,
+});
+
 function formatNormalized(cents: number, baseUnit: string): string {
-  const reais = cents / 100;
-  const formatted = new Intl.NumberFormat("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-    minimumFractionDigits: reais < 0.1 ? 4 : 2,
-    maximumFractionDigits: reais < 0.1 ? 4 : 2,
-  }).format(reais);
+  const formatted =
+    cents < 10 ? preciseBrl.format(cents / 100) : formatCents(cents);
   return `${formatted}/${baseUnit.toLowerCase()}`;
 }
 
@@ -1505,7 +1507,11 @@ export function SupplierCatalogClient({
                           <td className="py-2 pr-3">{row.packLabel ?? "—"}</td>
                           <td className="py-2 pr-3">
                             {row.normalizedUnitPriceCents !== null
-                              ? formatCents(row.normalizedUnitPriceCents)
+                              ? row.normalizedUnitPriceCents < 1
+                                ? preciseBrl.format(
+                                    row.normalizedUnitPriceCents / 100,
+                                  )
+                                : formatCents(row.normalizedUnitPriceCents)
                               : row.priceMode === "ON_QUOTE"
                                 ? "Sob cotação"
                                 : "—"}

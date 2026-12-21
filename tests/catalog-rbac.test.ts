@@ -28,6 +28,7 @@ import { getDb } from "@/db";
 import {
   canonicalProducts,
   categories,
+  organizations,
   segments,
   supplierOfferPriceTiers,
   supplierOffers,
@@ -88,6 +89,10 @@ describe.skipIf(!managementUrl)("RBAC das rotas de catálogo", () => {
     ).token;
 
     const db = getDb();
+    await db
+      .update(organizations)
+      .set({ status: "ACTIVE" })
+      .where(eq(organizations.id, supplierB.organizationId));
     [{ id: segmentId }] = await db
       .insert(segments)
       .values({ slug: "escritorio", name: "Escritório" })
@@ -346,6 +351,45 @@ describe.skipIf(!managementUrl)("RBAC das rotas de catálogo", () => {
     ).toBe(200);
   });
 
+  it("hides suspended suppliers and their active offers from public responses", async () => {
+    const db = getDb();
+    await db
+      .update(organizations)
+      .set({ status: "SUSPENDED" })
+      .where(eq(organizations.id, supplierB.organizationId));
+    try {
+      for (const [token, visible] of [
+        [undefined, false],
+        [buyer.token, false],
+        [supplierA.token, false],
+        [admin.token, true],
+      ] as const) {
+        as(token);
+        const path = `/api/offers?supplierOrganizationId=${supplierB.organizationId}`;
+        const list = await listOffers(request("GET", path));
+        expect(list.status).toBe(200);
+        const { offers, suppliers } = (await list.json()) as {
+          offers: { id: string }[];
+          suppliers: { id: string }[];
+        };
+        expect(offers.some(({ id }) => id === offerB)).toBe(visible);
+        expect(
+          suppliers.some(({ id }) => id === supplierB.organizationId),
+        ).toBe(visible);
+        const detail = await getOffer(
+          request("GET", `/api/offers/${offerB}`),
+          params(offerB),
+        );
+        expect(detail.status).toBe(visible ? 200 : 404);
+      }
+    } finally {
+      await db
+        .update(organizations)
+        .set({ status: "ACTIVE" })
+        .where(eq(organizations.id, supplierB.organizationId));
+    }
+  });
+
   it("isola ofertas ao fornecedor da sessão com papéis OWNER, ADMIN e SALES_AGENT", async () => {
     const offer = (extra: object = {}) => ({
       productId,
@@ -466,6 +510,9 @@ describe.skipIf(!managementUrl)("RBAC das rotas de catálogo", () => {
     const anonymous = await (
       await listOffers(request("GET", "/api/offers?activeOnly=false"))
     ).json();
+    expect(anonymous.suppliers).toContainEqual(
+      expect.objectContaining({ id: supplierB.organizationId }),
+    );
     expect(
       anonymous.offers.every((o: { isActive: boolean }) => o.isActive),
     ).toBe(true);

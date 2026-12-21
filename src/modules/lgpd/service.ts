@@ -357,6 +357,7 @@ export async function listLgpdRequests(
         : and(
             eq(lgpdRequests.organizationId, viewer.organizationId),
             eq(lgpdRequests.requesterUserId, viewer.userId),
+            eq(lgpdRequests.scope, "USER"),
           ),
     )
     .orderBy(desc(lgpdRequests.createdAt))

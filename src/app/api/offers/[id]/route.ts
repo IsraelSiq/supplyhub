@@ -31,7 +31,7 @@ export async function GET(
       offer = await getOfferById(getDb(), id);
     } else if (viewer) {
       try {
-        offer = await getOfferById(getDb(), id, true);
+        offer = await getOfferById(getDb(), id, { publicOnly: true });
       } catch (error) {
         if (
           !(error instanceof CatalogError) ||
@@ -43,7 +43,7 @@ export async function GET(
         );
       }
     } else {
-      offer = await getOfferById(getDb(), id, true);
+      offer = await getOfferById(getDb(), id, { publicOnly: true });
     }
     return NextResponse.json(
       { offer },

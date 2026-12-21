@@ -686,5 +686,143 @@ describe.skipIf(!managementUrl)(
       expect(detailBody.job.publishedRows).toBe(1);
       expect(detailBody.job.errorRows).toBe(0);
     }, 60_000);
+
+    it("uses the exact sheet name to preview and import after a header-only first sheet", async () => {
+      as(supplierA.token);
+      const sheetName = " Itens ";
+      const workbook = buildXlsxBuffer([
+        { name: "Capa", rows: [["product_name"]] },
+        {
+          name: sheetName,
+          rows: [
+            ["product_name", "category_slug", "attributes"],
+            [
+              "Produto da segunda aba",
+              "medicamentos-vet",
+              '{"principio_ativo":"Teste","volume_ml":10}',
+            ],
+          ],
+        },
+      ]);
+      const form = new FormData();
+      form.append(
+        "file",
+        new File([new Uint8Array(workbook)], "catalogo.xlsx", {
+          type: XLSX_MIME,
+        }),
+      );
+      form.append("supplierOrganizationId", supplierA.organizationId);
+
+      const empty = await previewXlsxRoute(
+        multipartRequest("/api/offers/import/xlsx/preview", form),
+      );
+      expect(empty.status).toBe(422);
+      await expect(empty.json()).resolves.toMatchObject({
+        code: "EMPTY_SHEET",
+        sheetNames: ["Capa", sheetName],
+        selectedSheet: "Capa",
+      });
+
+      form.append("sheetName", sheetName);
+      const next = await previewXlsxRoute(
+        multipartRequest("/api/offers/import/xlsx/preview", form),
+      );
+      expect(next.status).toBe(200);
+      await expect(next.json()).resolves.toMatchObject({
+        preview: { selectedSheet: sheetName, summary: { validRows: 1 } },
+      });
+
+      const mappingName = "Aba com espaços";
+      form.append("saveMappingName", mappingName);
+      form.append(
+        "columnMap",
+        JSON.stringify({
+          product_name: "product_name",
+          category_slug: "category_slug",
+          attributes: "attributes",
+        }),
+      );
+      const enqueue = await enqueueJobRoute(
+        multipartRequest("/api/offers/import/jobs", form),
+      );
+      expect(enqueue.status).toBe(202);
+      await expect(enqueue.json()).resolves.toMatchObject({
+        job: { sheetName },
+      });
+      const mappings = await listMappingsRoute(
+        request(
+          "GET",
+          `/api/offers/import/mappings?supplierOrganizationId=${supplierA.organizationId}`,
+        ),
+      );
+      expect(mappings.status).toBe(200);
+      await expect(mappings.json()).resolves.toMatchObject({
+        mappings: expect.arrayContaining([
+          expect.objectContaining({ name: mappingName, sheetName }),
+        ]),
+      });
+      const result = await processCatalogIngestionBatch(getDb());
+      expect(result.results).toHaveLength(1);
+      expect(result.results[0].status).toBe("SENT");
+      const [product] = await getDb()
+        .select({ id: canonicalProducts.id })
+        .from(canonicalProducts)
+        .where(eq(canonicalProducts.name, "Produto da segunda aba"));
+      expect(product?.id).toBeDefined();
+    });
+
+    it("imports an XLSX row identifying the canonical product only by UUID", async () => {
+      as(supplierA.token);
+      const db = getDb();
+      const [category] = await db
+        .select({ id: categories.id })
+        .from(categories)
+        .where(eq(categories.slug, "medicamentos-vet"));
+      const [product] = await db
+        .insert(canonicalProducts)
+        .values({
+          categoryId: category.id,
+          name: "Produto canônico para importação por UUID",
+          attributes: { principio_ativo: "Teste", volume_ml: 10 },
+        })
+        .returning({ id: canonicalProducts.id });
+      const workbook = buildXlsxBuffer([
+        { name: "Itens", rows: [["product_id"], [product.id]] },
+      ]);
+      const form = new FormData();
+      form.append(
+        "file",
+        new File([new Uint8Array(workbook)], "catalogo-uuid.xlsx", {
+          type: XLSX_MIME,
+        }),
+      );
+      form.append("supplierOrganizationId", supplierA.organizationId);
+
+      const preview = await previewXlsxRoute(
+        multipartRequest("/api/offers/import/xlsx/preview", form),
+      );
+      expect(preview.status).toBe(200);
+      await expect(preview.json()).resolves.toMatchObject({
+        preview: {
+          summary: {
+            validRows: 1,
+            wouldCreateProducts: 0,
+            wouldUpsertOffers: 1,
+          },
+        },
+      });
+      const enqueue = await enqueueJobRoute(
+        multipartRequest("/api/offers/import/jobs", form),
+      );
+      expect(enqueue.status).toBe(202);
+      const result = await processCatalogIngestionBatch(db);
+      expect(result.results).toHaveLength(1);
+      expect(result.results[0].status).toBe("SENT");
+      const offers = await db
+        .select({ organizationId: supplierOffers.supplierOrganizationId })
+        .from(supplierOffers)
+        .where(eq(supplierOffers.productId, product.id));
+      expect(offers).toEqual([{ organizationId: supplierA.organizationId }]);
+    }, 60_000);
   },
 );
