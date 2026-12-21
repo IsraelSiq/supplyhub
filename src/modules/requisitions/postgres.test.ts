@@ -480,6 +480,7 @@ describe.skipIf(!managementUrl)(
       expect(draftRfq.status).toBe("DRAFT");
       expect(draftRfq.buyerOrganizationId).toBe(orgA.organizationId);
       expect(draftRfq.deliveryCep).toBe("01001000");
+      expect(draftRfq.notes).toBeNull();
 
       const convertedItems = await getDb()
         .select()
