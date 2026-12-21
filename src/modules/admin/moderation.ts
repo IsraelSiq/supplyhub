@@ -1,4 +1,14 @@
-import { and, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  isNull,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db";
 import {
@@ -126,19 +136,27 @@ export async function listOrganizationsForModeration(
 
   const ids = rows.map((row) => row.id);
   const count = sql<number>`count(*)::int`;
+  const documentStatus = sql<DocumentStatus>`case
+    when ${organizationDocuments.retainUntil} is not null
+      and ${organizationDocuments.validUntil} < (now() at time zone 'UTC')::date
+      then 'EXPIRED'::document_status
+    else ${organizationDocuments.status}
+  end`;
   const [documentRows, memberRows, offerRows] = await Promise.all([
     db
       .select({
         organizationId: organizationDocuments.organizationId,
-        status: organizationDocuments.status,
+        status: documentStatus,
         count,
       })
       .from(organizationDocuments)
-      .where(inArray(organizationDocuments.organizationId, ids))
-      .groupBy(
-        organizationDocuments.organizationId,
-        organizationDocuments.status,
-      ),
+      .where(
+        and(
+          inArray(organizationDocuments.organizationId, ids),
+          isNull(organizationDocuments.supersededAt),
+        ),
+      )
+      .groupBy(organizationDocuments.organizationId, documentStatus),
     db
       .select({ organizationId: memberships.organizationId, count })
       .from(memberships)

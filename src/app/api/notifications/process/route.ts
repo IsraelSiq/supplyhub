@@ -8,6 +8,11 @@ import {
   withCorrelationHeader,
 } from "@/modules/audit";
 import {
+  enqueueSupplierDocumentReminders,
+  purgeSupplierDocumentFiles,
+  resolveSupplierDocumentReminderRecipient,
+} from "@/modules/compliance/supplier-document-reminders";
+import {
   createDrizzleMagicTokenStore,
   createDrizzleOutboxStore,
   createEmailAdapter,
@@ -60,6 +65,7 @@ export async function POST(request: Request) {
     return rateLimit("POST /api/notifications/process", request, async () => {
       try {
         const db = getDb();
+        await enqueueSupplierDocumentReminders(db);
         const logger = createStructuredLogger({
           component: "notifications-worker",
         });
@@ -69,6 +75,8 @@ export async function POST(request: Request) {
         let email: EmailAdapter | undefined;
         const dispatcher = new OutboxDispatcher(createDrizzleOutboxStore(db), {
           logger,
+          resolveSupplierDocumentReminderRecipient: (id) =>
+            resolveSupplierDocumentReminderRecipient(db, id),
           email: {
             send(message) {
               email ??= createEmailAdapter();
@@ -108,11 +116,10 @@ export async function POST(request: Request) {
             });
           },
         });
+        const results = await dispatcher.processPending();
+        await purgeSupplierDocumentFiles(db);
         return withCorrelationHeader(
-          NextResponse.json(
-            { results: await dispatcher.processPending() },
-            { headers },
-          ),
+          NextResponse.json({ results }, { headers }),
           correlationId,
         );
       } catch (error) {

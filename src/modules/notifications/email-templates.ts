@@ -1,3 +1,4 @@
+import { DOCUMENT_TYPE_LABELS } from "@/modules/compliance/restriction";
 import type { NotificationEvent } from "./events";
 
 export type EmailTemplate = { subject: string; html: string; text: string };
@@ -64,6 +65,16 @@ export function renderNotificationEmail(
         "Acompanhar pedido",
         link,
       );
+    }
+    case "SUPPLIER_DOCUMENT_EXPIRING": {
+      const { documentType, validUntil } = event.payload;
+      const expiresOn = validUntil.split("-").reverse().join("/");
+      const text = `${DOCUMENT_TYPE_LABELS[documentType]} vence em ${expiresOn}. Envie a nova versão no SupplyHub para revisão manual.`;
+      return {
+        subject: "Documento do fornecedor próximo do vencimento",
+        text,
+        html: `<p>${escapeHtml(text)}</p>`,
+      };
     }
     case "REQUISITION_APPROVED": {
       const { requesterName, approverName, requisitionTitle, link } =

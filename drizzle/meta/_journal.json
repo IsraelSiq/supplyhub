@@ -78,6 +78,13 @@
       "when": 1797866071152,
       "tag": "0015_purchase_requisitions",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797867393520,
+      "tag": "0012_supplier_compliance_docs",
+      "breakpoints": true
     }
   ]
 }
