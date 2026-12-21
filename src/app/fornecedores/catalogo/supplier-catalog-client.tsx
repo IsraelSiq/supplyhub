@@ -1254,6 +1254,7 @@ export function SupplierCatalogClient({
                             ) : (
                               <Input
                                 type={def.type === "number" ? "number" : "text"}
+                                step={def.type === "number" ? "any" : undefined}
                                 value={prodAttrs[key] ?? ""}
                                 onChange={(e) =>
                                   setProdAttrs((prev) => ({
