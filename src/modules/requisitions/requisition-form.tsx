@@ -384,6 +384,7 @@ export function RequisitionForm({ mode, requisitionId, initial }: Props) {
                   <select
                     className={control}
                     value={item.unit}
+                    disabled={Boolean(item.productId)}
                     onChange={(event) =>
                       updateItem(index, {
                         unit: event.target.value as BaseUnit,

@@ -97,12 +97,18 @@ async function resolveRequisitionItems(
   return rawItems.map((item, position) => {
     if (item.productId) {
       const product = catalogById.get(item.productId)!;
+      if (item.unit && item.unit !== product.baseUnit) {
+        throw new AuthError(
+          400,
+          `A unidade do produto ${product.name} deve ser ${product.baseUnit}.`,
+        );
+      }
       return {
         productId: item.productId,
         description: item.description?.trim() || product.name,
         specifications: item.specifications ?? null,
         quantity: item.quantity.toFixed(3),
-        unit: item.unit ?? product.baseUnit,
+        unit: product.baseUnit,
         position,
       };
     }
