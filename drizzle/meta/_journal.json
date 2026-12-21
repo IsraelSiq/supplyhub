@@ -87,9 +87,16 @@
       "breakpoints": true
     },
     {
+      "idx": 17,
+      "version": "7",
+      "when": 1797868539723,
+      "tag": "0014_rfq_negotiation_attachments",
+      "breakpoints": true
+    },
+    {
       "idx": 10,
       "version": "7",
-      "when": 1797867500000,
+      "when": 1797869000000,
       "tag": "0010_catalog_validation_availability",
       "breakpoints": true
     }

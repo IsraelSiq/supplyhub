@@ -12,6 +12,7 @@ import {
   type Entity,
   type Scanner,
   type StorageDriver,
+  type StorageMetadata,
   type StorageMime,
   type StorageOperation,
 } from "./service";
@@ -97,7 +98,11 @@ export function createScopedPrivateStorage(
     operation: StorageOperation,
   ) => Promise<string | null>,
   scan?: Scanner,
-  options?: { allowedMimes?: readonly StorageMime[]; maxBytes?: number },
+  options?: {
+    allowedMimes?: readonly StorageMime[];
+    maxBytes?: number;
+    metadata?: StorageMetadata;
+  },
 ) {
   const maxBytes = Number(process.env.STORAGE_MAX_BYTES ?? defaultMaxBytes);
   if (
@@ -109,7 +114,7 @@ export function createScopedPrivateStorage(
   }
   return createStorageService({
     driver: configuredDriver(),
-    metadata: storageMetadata,
+    metadata: options?.metadata ?? storageMetadata,
     maxBytes: Math.min(maxBytes, options?.maxBytes ?? maxBytes),
     scan,
     allowedMimes: options?.allowedMimes ?? defaultAllowedMimes,

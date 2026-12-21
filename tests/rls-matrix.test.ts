@@ -46,6 +46,10 @@ const catalogs = [
   "categories",
   "product_aliases",
 ] as const;
+const negotiationTables = [
+  "rfq_negotiation_attachments",
+  "rfq_negotiation_events",
+] as const;
 const serverOnly = [
   ["public", "audit_logs", "id"],
   ["public", "outbox_events", "id"],
@@ -193,10 +197,22 @@ describe.skipIf(!managementUrl)("PostgreSQL isolation matrix", () => {
       [
         ...tables.map(([table]) => "public." + table),
         ...catalogs.map((table) => "public." + table),
+        ...negotiationTables.map((table) => "public." + table),
         ...serverOnly.map(([schema, table]) => schema + "." + table),
       ].sort(),
     );
     expect(rows.filter(({ rowsecurity }) => !rowsecurity)).toEqual([]);
+  });
+
+  it("does not expose negotiation relations without a tenant identity", async () => {
+    await inTenant(undefined, async (tx) => {
+      for (const table of negotiationTables) {
+        const rows = await tx.execute(
+          sql`SELECT * FROM ${sql.identifier(table)}`,
+        );
+        expect([...rows], table).toEqual([]);
+      }
+    });
   });
 
   for (const profile of [...profiles, "ANONYMOUS"] as const) {
@@ -252,6 +268,33 @@ describe.skipIf(!managementUrl)("PostgreSQL isolation matrix", () => {
       }
     });
   }
+
+  it("keeps supplier document storage manager-only alongside negotiation storage", async () => {
+    const manager = fixtures.ADMIN;
+    const seller = fixtures.SUPPLIER;
+    const managerObjectId = randomUUID();
+    const sellerObjectId = randomUUID();
+    const unlinkedNegotiationId = randomUUID();
+    await getDb().execute(sql`
+      INSERT INTO private_storage_objects
+        (id, organization_id, object_key, entity_type, entity_id, mime, size_bytes, sha256, retain_until, scan_status)
+      VALUES
+        (${managerObjectId}, ${manager.identity.organizationId}, ${randomUUID()}, 'supplier_compliance_document', ${manager.ids.organization_documents}, 'application/pdf', 1, repeat('a', 64), now(), 'clean'),
+        (${sellerObjectId}, ${seller.identity.organizationId}, ${randomUUID()}, 'supplier_compliance_document', ${seller.ids.organization_documents}, 'application/pdf', 1, repeat('a', 64), now(), 'clean'),
+        (${unlinkedNegotiationId}, ${manager.identity.organizationId}, ${randomUUID()}, 'rfq_negotiation', ${manager.ids.rfq_invites}, 'application/pdf', 1, repeat('a', 64), now(), 'clean')
+    `);
+    const read = async (identity?: TenantIdentity) => [
+      ...(await inTenant(identity, (tx) =>
+        tx.execute(sql`
+            SELECT id FROM private_storage_objects
+            WHERE id IN (${managerObjectId}, ${sellerObjectId}, ${unlinkedNegotiationId})
+          `),
+      )),
+    ];
+    expect(await read(manager.identity)).toEqual([{ id: managerObjectId }]);
+    expect(await read(seller.identity)).toEqual([]);
+    expect(await read()).toEqual([]);
+  });
 
   it("requires role-appropriate writes in the current tenant and rejects spoofed write scope", async () => {
     const {

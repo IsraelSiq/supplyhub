@@ -39,6 +39,14 @@ export const orderConfirmedSchema = z.object({
   }),
 });
 
+const rfqNegotiationUpdatedSchema = z.object({
+  type: z.literal("RFQ_NEGOTIATION_UPDATED"),
+  payload: z.object({
+    senderName: z.string().trim().min(1),
+    link: notificationLinkSchema,
+  }),
+});
+
 const supplierDocumentExpiringSchema = z.object({
   type: z.literal("SUPPLIER_DOCUMENT_EXPIRING"),
   payload: z.object({
@@ -73,6 +81,7 @@ export const notificationEventSchema = z.discriminatedUnion("type", [
   rfqInviteSentSchema,
   quoteSubmittedSchema,
   orderConfirmedSchema,
+  rfqNegotiationUpdatedSchema,
   requisitionApprovedSchema,
   requisitionRejectedSchema,
   supplierDocumentExpiringSchema,
@@ -91,6 +100,7 @@ export const queuedEventSchema = z.discriminatedUnion("type", [
   }),
   quoteSubmittedSchema,
   orderConfirmedSchema,
+  rfqNegotiationUpdatedSchema,
   requisitionApprovedSchema,
   requisitionRejectedSchema,
   supplierDocumentExpiringSchema,
