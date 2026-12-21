@@ -202,8 +202,7 @@ export function computePriceHistorySummary(
   let trendPercent: number | null = null;
   if (timeSeries.length >= 2) {
     const newest = timeSeries[0].normalizedUnitPriceCents;
-    const oldest =
-      timeSeries[timeSeries.length - 1].normalizedUnitPriceCents;
+    const oldest = timeSeries[timeSeries.length - 1].normalizedUnitPriceCents;
     if (oldest > 0) {
       trendPercent = Math.round(((newest - oldest) / oldest) * 10_000) / 100;
     }
