@@ -65,5 +65,13 @@ export function renderNotificationEmail(
         link,
       );
     }
+    case "RFQ_NEGOTIATION_UPDATED":
+      return template(
+        "Atualização na negociação de cotação no SupplyHub",
+        "Olá!",
+        `${event.payload.senderName} atualizou uma negociação de cotação.`,
+        "Abrir negociação",
+        event.payload.link,
+      );
   }
 }

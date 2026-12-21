@@ -77,6 +77,7 @@ export interface OutboxStore {
 const defaultNotificationTypes = [
   "RFQ_INVITE_SENT",
   "QUOTE_SUBMITTED",
+  "RFQ_NEGOTIATION_UPDATED",
   "ORDER_CONFIRMED",
 ];
 
@@ -282,6 +283,7 @@ export class OutboxDispatcher {
       {
         RFQ_INVITE_SENT: handler,
         QUOTE_SUBMITTED: handler,
+        RFQ_NEGOTIATION_UPDATED: handler,
         ORDER_CONFIRMED: handler,
       },
       {

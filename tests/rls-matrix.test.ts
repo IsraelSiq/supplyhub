@@ -42,6 +42,10 @@ const catalogs = [
   "categories",
   "product_aliases",
 ] as const;
+const negotiationTables = [
+  "rfq_negotiation_attachments",
+  "rfq_negotiation_events",
+] as const;
 const serverOnly = [
   ["public", "audit_logs", "id"],
   ["public", "outbox_events", "id"],
@@ -181,10 +185,22 @@ describe.skipIf(!managementUrl)("PostgreSQL isolation matrix", () => {
       [
         ...tables.map(([table]) => "public." + table),
         ...catalogs.map((table) => "public." + table),
+        ...negotiationTables.map((table) => "public." + table),
         ...serverOnly.map(([schema, table]) => schema + "." + table),
       ].sort(),
     );
     expect(rows.filter(({ rowsecurity }) => !rowsecurity)).toEqual([]);
+  });
+
+  it("does not expose negotiation relations without a tenant identity", async () => {
+    await inTenant(undefined, async (tx) => {
+      for (const table of negotiationTables) {
+        const rows = await tx.execute(
+          sql`SELECT * FROM ${sql.identifier(table)}`,
+        );
+        expect([...rows], table).toEqual([]);
+      }
+    });
   });
 
   for (const profile of [...profiles, "ANONYMOUS"] as const) {

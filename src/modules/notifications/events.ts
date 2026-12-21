@@ -38,10 +38,19 @@ export const orderConfirmedSchema = z.object({
   }),
 });
 
+const rfqNegotiationUpdatedSchema = z.object({
+  type: z.literal("RFQ_NEGOTIATION_UPDATED"),
+  payload: z.object({
+    senderName: z.string().trim().min(1),
+    link: notificationLinkSchema,
+  }),
+});
+
 export const notificationEventSchema = z.discriminatedUnion("type", [
   rfqInviteSentSchema,
   quoteSubmittedSchema,
   orderConfirmedSchema,
+  rfqNegotiationUpdatedSchema,
 ]);
 
 export type RfqInviteSent = z.infer<typeof rfqInviteSentSchema>;
@@ -55,6 +64,7 @@ export const queuedEventSchema = z.discriminatedUnion("type", [
   }),
   quoteSubmittedSchema,
   orderConfirmedSchema,
+  rfqNegotiationUpdatedSchema,
 ]);
 
 export const notificationChannelSchema = z.enum([

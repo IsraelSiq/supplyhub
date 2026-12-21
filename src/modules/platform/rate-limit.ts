@@ -36,6 +36,31 @@ export const RATE_LIMIT_POLICIES = {
     windowSeconds: 60,
     scope: "session",
   },
+  "GET /api/rfqs/[id]/negotiation/[inviteId]": {
+    limit: 60,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "POST /api/rfqs/[id]/negotiation/[inviteId]": {
+    limit: 15,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "POST /api/rfqs/[id]/negotiation/[inviteId]/attachments": {
+    limit: 5,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "GET /api/rfqs/[id]/negotiation/[inviteId]/attachments/[attachmentId]": {
+    limit: 20,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "POST /api/rfqs/[id]/negotiation/[inviteId]/attachments/[attachmentId]": {
+    limit: 20,
+    windowSeconds: 60,
+    scope: "session",
+  },
   "POST /api/orders/[id]/requote": {
     limit: 10,
     windowSeconds: 60,

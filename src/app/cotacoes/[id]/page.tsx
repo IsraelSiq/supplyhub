@@ -6,20 +6,27 @@ import { businessDate } from "@/modules/quotes/input";
 import { dateTime, layout } from "@/modules/rfq/client";
 import { RfqDeliveryStatus } from "@/modules/rfq/delivery-status";
 import { requestId } from "@/modules/rfq/http";
+import { NegotiationCenter } from "@/modules/rfq/negotiation-center";
+import { listNegotiationSuppliers } from "@/modules/rfq/negotiation";
 import { pageError } from "@/modules/rfq/page";
 
 export const metadata = { title: "Comparar propostas · SupplyHub" };
 
 export default async function Page({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ negociacao?: string | string[] }>;
 }) {
   try {
-    const data = await readComparison(
-      await requireSession(),
-      requestId((await params).id),
-    );
+    const identity = await requireSession();
+    const id = requestId((await params).id);
+    const data = await readComparison(identity, id);
+    const suppliers = await listNegotiationSuppliers(identity, id);
+    const requested = (await searchParams).negociacao;
+    const initial =
+      suppliers.find((supplier) => supplier.id === requested) ?? suppliers[0];
     return (
       <div className={layout}>
         <Link href="/cotacoes" className="underline">
@@ -37,6 +44,17 @@ export default async function Page({
         </header>
         <RfqDeliveryStatus deliveries={data.deliveries} />
         <Comparator data={data} today={businessDate()} />
+        {initial && (
+          <NegotiationCenter
+            key={initial.id}
+            rfqId={id}
+            inviteId={initial.id}
+            suppliers={suppliers.map((supplier) => ({
+              id: supplier.id,
+              label: supplier.tradeName || supplier.name,
+            }))}
+          />
+        )}
       </div>
     );
   } catch (error) {

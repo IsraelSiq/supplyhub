@@ -71,6 +71,8 @@ export function eventWhatsAppMessage(event: NotificationEvent): string {
       return quoteSubmittedWhatsAppMessage(event.payload);
     case "ORDER_CONFIRMED":
       return orderConfirmedWhatsAppMessage(event.payload);
+    case "RFQ_NEGOTIATION_UPDATED":
+      return `Há uma atualização na negociação de cotação: ${event.payload.link}`;
   }
 }
 

@@ -50,6 +50,13 @@ export const ROUTE_AUTHORIZATION = {
   "POST /api/quotes/[inviteId]": "supplier",
   "GET /api/quotes": "supplier",
   "POST /api/rfqs/[id]/checkout": "session",
+  "GET /api/rfqs/[id]/negotiation/[inviteId]": "session",
+  "POST /api/rfqs/[id]/negotiation/[inviteId]": "session",
+  "POST /api/rfqs/[id]/negotiation/[inviteId]/attachments": "session",
+  "GET /api/rfqs/[id]/negotiation/[inviteId]/attachments/[attachmentId]":
+    "session",
+  "POST /api/rfqs/[id]/negotiation/[inviteId]/attachments/[attachmentId]":
+    "session",
   "GET /api/rfqs/[id]": "session",
   "POST /api/rfqs/match": "session",
   "GET /api/rfqs/products": "session",

@@ -123,6 +123,7 @@ export async function readInvitation(access: Access) {
     );
     return {
       id: invite.id,
+      rfqId: rfq.id,
       canReply,
       status: invite.status,
       buyerName: companyName(buyer),
