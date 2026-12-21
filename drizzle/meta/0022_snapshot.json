@@ -1,5 +1,5 @@
 {
-  "id": "5d3c2dca-58df-4895-be51-01139bf43377",
+  "id": "671de87b-6e14-4573-ae9a-15b94cd093e3",
   "prevId": "4fedfd61-519f-47cd-9bf2-b6b278be2719",
   "version": "7",
   "dialect": "postgresql",
@@ -5522,307 +5522,6 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
-    "public.purchase_order_fiscal_decisions": {
-      "name": "purchase_order_fiscal_decisions",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "purchase_order_id": {
-          "name": "purchase_order_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_organization_id": {
-          "name": "actor_organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_user_id": {
-          "name": "actor_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "revision": {
-          "name": "revision",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "decision": {
-          "name": "decision",
-          "type": "varchar(12)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "comparison": {
-          "name": "comparison",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "document_ids": {
-          "name": "document_ids",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "receipt_ids": {
-          "name": "receipt_ids",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "purchase_order_fiscal_decisions_order_idx": {
-          "name": "purchase_order_fiscal_decisions_order_idx",
-          "columns": [
-            {
-              "expression": "purchase_order_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "purchase_order_fiscal_decisions_purchase_order_id_purchase_orders_id_fk": {
-          "name": "purchase_order_fiscal_decisions_purchase_order_id_purchase_orders_id_fk",
-          "tableFrom": "purchase_order_fiscal_decisions",
-          "tableTo": "purchase_orders",
-          "columnsFrom": [
-            "purchase_order_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "purchase_order_fiscal_decisions_actor_organization_id_organizations_id_fk": {
-          "name": "purchase_order_fiscal_decisions_actor_organization_id_organizations_id_fk",
-          "tableFrom": "purchase_order_fiscal_decisions",
-          "tableTo": "organizations",
-          "columnsFrom": [
-            "actor_organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "purchase_order_fiscal_decisions_actor_user_id_users_id_fk": {
-          "name": "purchase_order_fiscal_decisions_actor_user_id_users_id_fk",
-          "tableFrom": "purchase_order_fiscal_decisions",
-          "tableTo": "users",
-          "columnsFrom": [
-            "actor_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "purchase_order_fiscal_decisions_decision_ck": {
-          "name": "purchase_order_fiscal_decisions_decision_ck",
-          "value": "\"purchase_order_fiscal_decisions\".\"decision\" in ('CONFIRMED', 'DIVERGENT', 'RESOLVED')"
-        },
-        "purchase_order_fiscal_decisions_reason_ck": {
-          "name": "purchase_order_fiscal_decisions_reason_ck",
-          "value": "length(btrim(\"purchase_order_fiscal_decisions\".\"reason\")) between 3 and 2000"
-        }
-      },
-      "isRLSEnabled": true
-    },
-    "public.purchase_order_fiscal_documents": {
-      "name": "purchase_order_fiscal_documents",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "purchase_order_id": {
-          "name": "purchase_order_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "object_id": {
-          "name": "object_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reference": {
-          "name": "reference",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source": {
-          "name": "source",
-          "type": "varchar(12)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "uploaded_by_organization_id": {
-          "name": "uploaded_by_organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "uploaded_by_user_id": {
-          "name": "uploaded_by_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "fields": {
-          "name": "fields",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "purchase_order_fiscal_documents_purchase_order_id_purchase_orders_id_fk": {
-          "name": "purchase_order_fiscal_documents_purchase_order_id_purchase_orders_id_fk",
-          "tableFrom": "purchase_order_fiscal_documents",
-          "tableTo": "purchase_orders",
-          "columnsFrom": [
-            "purchase_order_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "purchase_order_fiscal_documents_object_id_private_storage_objects_id_fk": {
-          "name": "purchase_order_fiscal_documents_object_id_private_storage_objects_id_fk",
-          "tableFrom": "purchase_order_fiscal_documents",
-          "tableTo": "private_storage_objects",
-          "columnsFrom": [
-            "object_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "purchase_order_fiscal_documents_uploaded_by_organization_id_organizations_id_fk": {
-          "name": "purchase_order_fiscal_documents_uploaded_by_organization_id_organizations_id_fk",
-          "tableFrom": "purchase_order_fiscal_documents",
-          "tableTo": "organizations",
-          "columnsFrom": [
-            "uploaded_by_organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "purchase_order_fiscal_documents_uploaded_by_user_id_users_id_fk": {
-          "name": "purchase_order_fiscal_documents_uploaded_by_user_id_users_id_fk",
-          "tableFrom": "purchase_order_fiscal_documents",
-          "tableTo": "users",
-          "columnsFrom": [
-            "uploaded_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "purchase_order_fiscal_documents_object_id_unique": {
-          "name": "purchase_order_fiscal_documents_object_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "object_id"
-          ]
-        },
-        "purchase_order_fiscal_documents_reference_uq": {
-          "name": "purchase_order_fiscal_documents_reference_uq",
-          "nullsNotDistinct": false,
-          "columns": [
-            "purchase_order_id",
-            "reference"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "purchase_order_fiscal_documents_source_ck": {
-          "name": "purchase_order_fiscal_documents_source_ck",
-          "value": "\"purchase_order_fiscal_documents\".\"source\" in ('NFE_XML', 'ATTACHMENT')"
-        }
-      },
-      "isRLSEnabled": true
-    },
     "public.audit_logs": {
       "name": "audit_logs",
       "schema": "",
@@ -7089,9 +6788,579 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": true
+    },
+    "public.ai_suggestion_events": {
+      "name": "ai_suggestion_events",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "suggestion_id": {
+          "name": "suggestion_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_user_id": {
+          "name": "actor_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "event_type": {
+          "name": "event_type",
+          "type": "ai_suggestion_event_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "from_status": {
+          "name": "from_status",
+          "type": "ai_review_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "to_status": {
+          "name": "to_status",
+          "type": "ai_review_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "metadata": {
+          "name": "metadata",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "ai_suggestion_events_suggestion_created_idx": {
+          "name": "ai_suggestion_events_suggestion_created_idx",
+          "columns": [
+            {
+              "expression": "suggestion_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ai_suggestion_events_org_idx": {
+          "name": "ai_suggestion_events_org_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "ai_suggestion_events_suggestion_id_ai_suggestions_id_fk": {
+          "name": "ai_suggestion_events_suggestion_id_ai_suggestions_id_fk",
+          "tableFrom": "ai_suggestion_events",
+          "tableTo": "ai_suggestions",
+          "columnsFrom": [
+            "suggestion_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "ai_suggestion_events_organization_id_organizations_id_fk": {
+          "name": "ai_suggestion_events_organization_id_organizations_id_fk",
+          "tableFrom": "ai_suggestion_events",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "ai_suggestion_events_actor_user_id_users_id_fk": {
+          "name": "ai_suggestion_events_actor_user_id_users_id_fk",
+          "tableFrom": "ai_suggestion_events",
+          "tableTo": "users",
+          "columnsFrom": [
+            "actor_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.ai_suggestions": {
+      "name": "ai_suggestions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "requested_by_user_id": {
+          "name": "requested_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "target_domain": {
+          "name": "target_domain",
+          "type": "ai_suggestion_domain",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target_entity_type": {
+          "name": "target_entity_type",
+          "type": "varchar(60)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target_entity_id": {
+          "name": "target_entity_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "origin": {
+          "name": "origin",
+          "type": "ai_suggestion_origin",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'AI_GENERATED'"
+        },
+        "provider": {
+          "name": "provider",
+          "type": "varchar(80)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "model_name": {
+          "name": "model_name",
+          "type": "varchar(120)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "model_version": {
+          "name": "model_version",
+          "type": "varchar(80)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "confidence_score": {
+          "name": "confidence_score",
+          "type": "numeric(4, 3)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confidence_band": {
+          "name": "confidence_band",
+          "type": "ai_confidence_band",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "review_status": {
+          "name": "review_status",
+          "type": "ai_review_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "requires_commercial_confirmation": {
+          "name": "requires_commercial_confirmation",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "input_hash": {
+          "name": "input_hash",
+          "type": "char(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "minimized_fields": {
+          "name": "minimized_fields",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "stripped_fields": {
+          "name": "stripped_fields",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "suggested_payload": {
+          "name": "suggested_payload",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "rationale": {
+          "name": "rationale",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "grounded_sources": {
+          "name": "grounded_sources",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "failure_code": {
+          "name": "failure_code",
+          "type": "varchar(80)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failure_message": {
+          "name": "failure_message",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reviewed_by_user_id": {
+          "name": "reviewed_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reviewed_at": {
+          "name": "reviewed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "review_notes": {
+          "name": "review_notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "applied_by_user_id": {
+          "name": "applied_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "applied_at": {
+          "name": "applied_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "applied_snapshot": {
+          "name": "applied_snapshot",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "retain_until": {
+          "name": "retain_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "generated_at": {
+          "name": "generated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "ai_suggestions_org_status_idx": {
+          "name": "ai_suggestions_org_status_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "review_status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ai_suggestions_org_entity_idx": {
+          "name": "ai_suggestions_org_entity_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "target_entity_type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "target_entity_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ai_suggestions_retain_until_idx": {
+          "name": "ai_suggestions_retain_until_idx",
+          "columns": [
+            {
+              "expression": "retain_until",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "ai_suggestions_organization_id_organizations_id_fk": {
+          "name": "ai_suggestions_organization_id_organizations_id_fk",
+          "tableFrom": "ai_suggestions",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "ai_suggestions_requested_by_user_id_users_id_fk": {
+          "name": "ai_suggestions_requested_by_user_id_users_id_fk",
+          "tableFrom": "ai_suggestions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "requested_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "ai_suggestions_reviewed_by_user_id_users_id_fk": {
+          "name": "ai_suggestions_reviewed_by_user_id_users_id_fk",
+          "tableFrom": "ai_suggestions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "reviewed_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "ai_suggestions_applied_by_user_id_users_id_fk": {
+          "name": "ai_suggestions_applied_by_user_id_users_id_fk",
+          "tableFrom": "ai_suggestions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "applied_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ai_suggestions_confidence_range": {
+          "name": "ai_suggestions_confidence_range",
+          "value": "\"ai_suggestions\".\"confidence_score\" is null or (\"ai_suggestions\".\"confidence_score\" >= 0 and \"ai_suggestions\".\"confidence_score\" <= 1)"
+        },
+        "ai_suggestions_review_requires_timestamp": {
+          "name": "ai_suggestions_review_requires_timestamp",
+          "value": "\"ai_suggestions\".\"review_status\" not in ('APPROVED', 'REJECTED') or \"ai_suggestions\".\"reviewed_at\" is not null"
+        },
+        "ai_suggestions_applied_requires_review": {
+          "name": "ai_suggestions_applied_requires_review",
+          "value": "\"ai_suggestions\".\"review_status\" <> 'APPLIED' or (\"ai_suggestions\".\"reviewed_at\" is not null and \"ai_suggestions\".\"applied_at\" is not null)"
+        }
+      },
+      "isRLSEnabled": true
     }
   },
   "enums": {
+    "public.ai_confidence_band": {
+      "name": "ai_confidence_band",
+      "schema": "public",
+      "values": [
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "NONE"
+      ]
+    },
+    "public.ai_review_status": {
+      "name": "ai_review_status",
+      "schema": "public",
+      "values": [
+        "PENDING_REVIEW",
+        "LOW_CONFIDENCE",
+        "PROVIDER_UNAVAILABLE",
+        "APPROVED",
+        "REJECTED",
+        "APPLIED",
+        "EXPIRED"
+      ]
+    },
+    "public.ai_suggestion_domain": {
+      "name": "ai_suggestion_domain",
+      "schema": "public",
+      "values": [
+        "CATALOG_DESCRIPTION",
+        "CATALOG_ALIAS",
+        "CATEGORY_CLASSIFICATION",
+        "RFQ_DRAFT",
+        "REQUISITION_DRAFT",
+        "SUPPLIER_PROFILE_COPY",
+        "COMMERCIAL_ACTION"
+      ]
+    },
+    "public.ai_suggestion_event_type": {
+      "name": "ai_suggestion_event_type",
+      "schema": "public",
+      "values": [
+        "GENERATED",
+        "PROVIDER_FAILED",
+        "FLAGGED_LOW_CONFIDENCE",
+        "APPROVED",
+        "REJECTED",
+        "APPLIED",
+        "APPLY_DENIED",
+        "EXPIRED"
+      ]
+    },
+    "public.ai_suggestion_origin": {
+      "name": "ai_suggestion_origin",
+      "schema": "public",
+      "values": [
+        "AI_GENERATED",
+        "RULE_BASED",
+        "HYBRID"
+      ]
+    },
     "public.audit_outcome": {
       "name": "audit_outcome",
       "schema": "public",

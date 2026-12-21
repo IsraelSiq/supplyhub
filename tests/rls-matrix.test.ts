@@ -47,6 +47,8 @@ const publicMatrix = {
   purchase_order_divergences: {},
   purchase_order_fiscal_documents: {},
   purchase_order_fiscal_decisions: {},
+  ai_suggestions: {},
+  ai_suggestion_events: {},
 } satisfies Record<string, { update?: string; delete?: boolean }>;
 
 const catalogs = [
@@ -208,6 +210,10 @@ describe.skipIf(!managementUrl)("PostgreSQL isolation matrix", () => {
           VALUES (${ids.purchase_order_fiscal_documents}, ${ids.purchase_orders}, ${fiscalObjectId}, 'NF-1', 'NFE_XML', ${org}, ${user}, '{}')`);
         await tx.execute(sql`INSERT INTO purchase_order_fiscal_decisions (id, purchase_order_id, actor_organization_id, actor_user_id, revision, decision, reason, comparison, document_ids, receipt_ids)
           VALUES (${ids.purchase_order_fiscal_decisions}, ${ids.purchase_orders}, ${org}, ${user}, repeat('c', 64), 'DIVERGENT', 'Diferença de quantidade', '[]', '[]', '[]')`);
+        await tx.execute(sql`INSERT INTO ai_suggestions (id, organization_id, requested_by_user_id, target_domain, target_entity_type, origin, provider, model_name, model_version, confidence_score, confidence_band, review_status, input_hash, retain_until)
+          VALUES (${ids.ai_suggestions}, ${org}, ${user}, 'CATALOG_DESCRIPTION', 'canonical_product', 'AI_GENERATED', 'test-provider', 'test-model', '1.0', 0.850, 'HIGH', 'PENDING_REVIEW', repeat('b', 64), now() + interval '90 days')`);
+        await tx.execute(sql`INSERT INTO ai_suggestion_events (id, suggestion_id, organization_id, actor_user_id, event_type, to_status)
+          VALUES (${ids.ai_suggestion_events}, ${ids.ai_suggestions}, ${org}, ${user}, 'GENERATED', 'PENDING_REVIEW')`);
       });
     }
   });

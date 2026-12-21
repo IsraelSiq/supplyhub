@@ -131,7 +131,14 @@
     {
       "idx": 22,
       "version": "7",
-      "when": 1797879613860,
+      "when": 1797879548682,
+      "tag": "0019_ai_governance",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797880250622,
       "tag": "0020_order_fiscal_reconciliation",
       "breakpoints": true
     }

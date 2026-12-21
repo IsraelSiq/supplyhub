@@ -238,4 +238,16 @@ export const LGPD_DATA_INVENTORY: readonly DataInventoryEntry[] = [
     anonymizationRule:
       "Metadados de auditoria são sanitizados na gravação (sem PII/segredos) e permanecem imutáveis até o vencimento de retain_until.",
   },
+  {
+    category: "Governança, proveniência e revisão humana de sugestões de IA",
+    tables: ["ai_suggestions", "ai_suggestion_events"],
+    legalBasis:
+      "Execução de contrato (Art. 7º, V) e legítimo interesse com minimização e revisão humana (Art. 7º, IX)",
+    purpose:
+      "Rastreabilidade de origem, modelo/versão, confiança e aprovação humana de sugestões sem persistir prompts com PII.",
+    retentionRule:
+      "Retenção provisória configurável (padrão: 90 dias); apenas hash e resumo minimizado do input são registrados.",
+    anonymizationRule:
+      "PII, credenciais e dados privados de terceiros são removidos antes do envio a provedores; vínculos com usuários são preservados apenas por ID anonimizável.",
+  },
 ];
