@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, lte, or, sql } from "drizzle-orm";
 import type { Database } from "@/db";
 import { outboxEvents } from "@/db/schema";
@@ -69,6 +70,7 @@ export interface OutboxStore {
     id: string,
     attempt: number,
     result: OutboxSettlement,
+    options?: { lockedBy?: string | null },
   ): Promise<boolean>;
 }
 
@@ -156,6 +158,11 @@ export function createDrizzleOutboxStore(
           .limit(limit)
           .for("update", { skipLocked: true });
         if (!rows.length) return [];
+        const leaseOwner =
+          `${options?.workerId ?? "outbox-worker"}:${randomUUID().slice(0, 8)}`.slice(
+            0,
+            120,
+          );
         return tx
           .update(outboxEvents)
           .set({
@@ -163,7 +170,7 @@ export function createDrizzleOutboxStore(
             attempts: sql`${outboxEvents.attempts} + 1`,
             availableAt: leaseUntil,
             lockedAt: now,
-            lockedBy: options?.workerId ?? null,
+            lockedBy: leaseOwner,
             lastAttemptAt: now,
           })
           .where(
@@ -175,7 +182,15 @@ export function createDrizzleOutboxStore(
           .returning();
       });
     },
-    async settle(id, attempt, result) {
+    async settle(id, attempt, result, options) {
+      const conditions = [
+        eq(outboxEvents.id, id),
+        eq(outboxEvents.status, "PROCESSING"),
+        eq(outboxEvents.attempts, attempt),
+      ];
+      if (options?.lockedBy) {
+        conditions.push(eq(outboxEvents.lockedBy, options.lockedBy));
+      }
       const [updated] = await db
         .update(outboxEvents)
         .set({
@@ -183,13 +198,7 @@ export function createDrizzleOutboxStore(
           lockedAt: null,
           lockedBy: null,
         })
-        .where(
-          and(
-            eq(outboxEvents.id, id),
-            eq(outboxEvents.status, "PROCESSING"),
-            eq(outboxEvents.attempts, attempt),
-          ),
-        )
+        .where(and(...conditions))
         .returning({ id: outboxEvents.id });
       return !!updated;
     },

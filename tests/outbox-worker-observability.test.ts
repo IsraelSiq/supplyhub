@@ -304,8 +304,47 @@ describe.skipIf(!managementUrl)(
         outcome: "SUCCESS",
       });
 
-      // Worker recovers and succeeds on retry after requeue
+      // Stale worker from an earlier attempt=1 cycle cannot overwrite the requeued attempt=1 cycle
       now = new Date(Date.now() + 60_000);
+      const [claimedAfterRequeue] = await store.claimDue(
+        now,
+        new Date(now.getTime() + 60_000),
+        1,
+        { workerId: "crashed-worker" },
+      );
+      expect(claimedAfterRequeue).toMatchObject({
+        id: outboxRows[0].id,
+        attempts: 1,
+        status: "PROCESSING",
+      });
+      expect(claimedAfterRequeue.lockedBy).not.toBe("crashed-worker");
+      await expect(
+        store.settle(
+          outboxRows[0].id,
+          1,
+          {
+            status: "FAILED",
+            processedAt: now,
+            deadLetteredAt: now,
+            lastError: "stale worker error",
+          },
+          { lockedBy: "crashed-worker" },
+        ),
+      ).resolves.toBe(false);
+
+      // Release the test claim back to PENDING so the dispatcher can process and succeed
+      await db
+        .update(outboxEvents)
+        .set({
+          status: "PENDING",
+          attempts: 0,
+          availableAt: now,
+          lockedAt: null,
+          lockedBy: null,
+        })
+        .where(eq(outboxEvents.id, outboxRows[0].id));
+
+      // Worker recovers and succeeds on retry after requeue
       const succeedingDispatcher = new OutboxDispatcher(store, {
         email: {
           send: vi.fn(async () => ({
