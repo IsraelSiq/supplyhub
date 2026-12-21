@@ -155,32 +155,10 @@ const HEADER_ALIASES: Record<string, string> = {
   qtd_disponivel: "availability_quantity",
 };
 
-export const CATALOG_IMPORT_TARGET_FIELDS = [
-  "sku",
-  "product_id",
-  "product_name",
-  "brand",
-  "segment_slug",
-  "category_slug",
-  "gtin_ean",
-  "ncm",
-  "base_unit",
-  "pack_unit",
-  "pack_quantity",
-  "price_mode",
-  "reference_price",
-  "reference_price_cents",
-  "min_order_quantity",
-  "tiers",
-  "restricted",
-  "is_active",
-  "attributes",
-  "availability_status",
-  "availability_quantity",
-] as const;
-
-export type CatalogImportTargetField =
-  (typeof CATALOG_IMPORT_TARGET_FIELDS)[number] | `attr.${string}`;
+export {
+  CATALOG_IMPORT_TARGET_FIELDS,
+  type CatalogImportTargetField,
+} from "./import-fields";
 
 const AVAILABILITY_STATUS_SET = new Set<string>(OFFER_AVAILABILITY_STATUSES);
 

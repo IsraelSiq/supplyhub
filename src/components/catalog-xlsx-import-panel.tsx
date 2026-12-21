@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { formatCents } from "@/lib/format";
-import { CATALOG_IMPORT_TARGET_FIELDS } from "@/modules/catalog/csv-import";
+import { CATALOG_IMPORT_TARGET_FIELDS } from "@/modules/catalog/import-fields";
 
 type SavedMapping = {
   id: string;
