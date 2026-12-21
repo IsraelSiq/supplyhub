@@ -361,11 +361,14 @@ export async function createAiSuggestion(
     throw err;
   }
 
-  const normalizedScore = Math.max(
-    0,
-    Math.min(1, Number(providerResult.confidenceScore.toFixed(3))),
-  );
-  const confidenceBand = classifyConfidenceBand(normalizedScore);
+  const clampedScore = Math.max(0, Math.min(1, providerResult.confidenceScore));
+  const confidenceBand = classifyConfidenceBand(clampedScore);
+  let normalizedScore = Math.floor(clampedScore * 1000 + 1e-9) / 1000;
+  if (confidenceBand === "LOW" && normalizedScore >= 0.5) {
+    normalizedScore = 0.499;
+  } else if (confidenceBand === "MEDIUM" && normalizedScore >= 0.8) {
+    normalizedScore = 0.799;
+  }
   const isLowConfidence = confidenceBand === "LOW" || confidenceBand === "NONE";
   const reviewStatus = isLowConfidence ? "LOW_CONFIDENCE" : "PENDING_REVIEW";
   const failureCode = isLowConfidence ? "AI_LOW_CONFIDENCE" : null;
