@@ -78,6 +78,27 @@ export function createPrivateStorage(
   scan?: Scanner,
   options?: { allowedMimes?: readonly StorageMime[] },
 ) {
+  return createScopedPrivateStorage(
+    async (entity, operation) => {
+      const viewer = await currentViewer();
+      if (!viewer || !(await authorizeEntity(viewer, entity, operation))) {
+        return null;
+      }
+      return viewer.organizationId;
+    },
+    scan,
+    options,
+  );
+}
+
+export function createScopedPrivateStorage(
+  authorize: (
+    entity: Entity,
+    operation: StorageOperation,
+  ) => Promise<string | null>,
+  scan?: Scanner,
+  options?: { allowedMimes?: readonly StorageMime[]; maxBytes?: number },
+) {
   const maxBytes = Number(process.env.STORAGE_MAX_BYTES ?? defaultMaxBytes);
   if (
     !Number.isSafeInteger(maxBytes) ||
@@ -89,15 +110,9 @@ export function createPrivateStorage(
   return createStorageService({
     driver: configuredDriver(),
     metadata: storageMetadata,
-    maxBytes,
+    maxBytes: Math.min(maxBytes, options?.maxBytes ?? maxBytes),
     scan,
     allowedMimes: options?.allowedMimes ?? defaultAllowedMimes,
-    async authorize(entity, operation) {
-      const viewer = await currentViewer();
-      if (!viewer || !(await authorizeEntity(viewer, entity, operation))) {
-        return null;
-      }
-      return viewer.organizationId;
-    },
+    authorize,
   });
 }

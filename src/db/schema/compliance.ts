@@ -1,9 +1,12 @@
+import { sql } from "drizzle-orm";
 import {
   date,
+  foreignKey,
   index,
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { organizations, users } from "./auth-orgs";
@@ -17,7 +20,6 @@ import {
 } from "./enums";
 import { privateStorageObjects } from "./storage";
 
-// Phase 1 only models the table; upload and verification ship in Phase 2.
 export const organizationDocuments = pgTable(
   "organization_documents",
   {
@@ -34,9 +36,34 @@ export const organizationDocuments = pgTable(
     verifiedByUserId: uuid("verified_by_user_id").references(() => users.id, {
       onDelete: "set null",
     }),
+    storageObjectId: uuid("storage_object_id"),
+    reviewReason: text("review_reason"),
+    replacesDocumentId: uuid("replaces_document_id"),
+    supersededAt: timestamp("superseded_at", { withTimezone: true }),
+    retainUntil: timestamp("retain_until", { withTimezone: true }),
     ...timestamps,
   },
-  (t) => [index("organization_documents_org_idx").on(t.organizationId, t.type)],
+  (t) => [
+    foreignKey({
+      name: "organization_documents_storage_object_fk",
+      columns: [t.storageObjectId],
+      foreignColumns: [privateStorageObjects.id],
+    }).onDelete("set null"),
+    foreignKey({
+      name: "organization_documents_replaces_document_fk",
+      columns: [t.replacesDocumentId],
+      foreignColumns: [t.id],
+    }).onDelete("set null"),
+    index("organization_documents_org_idx").on(t.organizationId, t.type),
+    uniqueIndex("organization_documents_current_supplier_type_uq")
+      .on(t.organizationId, t.type)
+      .where(sql`${t.supersededAt} is null and ${t.retainUntil} is not null`),
+    index("organization_documents_supplier_expiry_idx")
+      .on(t.validUntil)
+      .where(
+        sql`${t.supersededAt} is null and ${t.storageObjectId} is not null`,
+      ),
+  ],
 ).enableRLS();
 
 export const lgpdRequests = pgTable(
