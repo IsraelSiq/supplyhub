@@ -167,6 +167,7 @@ describe("Protected factual guardrails", () => {
     for (const stockClaim of [
       "Quantidade: 20 disponíveis para pronta entrega.",
       "20 seringas disponíveis",
+      "3 volumes disponíveis para retirada hoje",
       "Produto a pronta entrega para envio imediato.",
       "Qtd: 15",
     ]) {
