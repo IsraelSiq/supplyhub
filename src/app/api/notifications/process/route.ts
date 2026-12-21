@@ -20,6 +20,7 @@ import {
   createStructuredLogger,
   sanitizeOperationalError,
 } from "@/modules/observability";
+import { rateLimit } from "@/modules/platform/rate-limit";
 
 const headers = { "Cache-Control": "no-store" };
 
@@ -56,71 +57,75 @@ export async function POST(request: Request) {
       );
     }
 
-    try {
-      const db = getDb();
-      const logger = createStructuredLogger({
-        component: "notifications-worker",
-      });
-      const tokens = new MagicTokenService(
-        createDrizzleMagicTokenStore(db, correlationId),
-      );
-      let email: EmailAdapter | undefined;
-      const dispatcher = new OutboxDispatcher(createDrizzleOutboxStore(db), {
-        logger,
-        email: {
-          send(message) {
-            email ??= createEmailAdapter();
-            return email.send(message);
-          },
-        },
-        async makeInviteLink(inviteId) {
-          const secret = env.NOTIFICATIONS_MAGIC_SECRET;
-          const origin = notificationLinkSchema.parse(env.NEXT_PUBLIC_APP_URL);
-          if (
-            !secret ||
-            (env.NODE_ENV === "production" && !origin.startsWith("https://"))
-          ) {
-            throw new Error("Entrega de links mágicos não configurada.");
-          }
-          const { token } = await tokens.issueDeliveryToken(inviteId, secret);
-          return new URL(`/r/${token}`, origin).href;
-        },
-        async onDeadLetter({ row, reason, correlationId: jobCorrelationId }) {
-          await recordAuditEvent(db, {
-            action: "outbox.dead_lettered",
-            entityType: "outbox_event",
-            entityId: row.id,
-            outcome: "FAILURE",
-            source: "WORKER",
-            correlationId: jobCorrelationId,
-            metadata: {
-              jobType: row.type,
-              aggregateType: row.aggregateType,
-              aggregateId: row.aggregateId,
-              channel: row.channel,
-              attempts: row.attempts,
-              reason,
+    return rateLimit("POST /api/notifications/process", request, async () => {
+      try {
+        const db = getDb();
+        const logger = createStructuredLogger({
+          component: "notifications-worker",
+        });
+        const tokens = new MagicTokenService(
+          createDrizzleMagicTokenStore(db, correlationId),
+        );
+        let email: EmailAdapter | undefined;
+        const dispatcher = new OutboxDispatcher(createDrizzleOutboxStore(db), {
+          logger,
+          email: {
+            send(message) {
+              email ??= createEmailAdapter();
+              return email.send(message);
             },
-          });
-        },
-      });
-      return withCorrelationHeader(
-        NextResponse.json(
-          { results: await dispatcher.processPending() },
-          { headers },
-        ),
-        correlationId,
-      );
-    } catch (error) {
-      createStructuredLogger({ component: "notifications-worker" }).error(
-        "worker.endpoint.failed",
-        { reason: sanitizeOperationalError(error) },
-        correlationId,
-      );
-      return withCorrelationHeader(
-        NextResponse.json({ error: "unavailable" }, { status: 503, headers }),
-        correlationId,
-      );
-    }
+          },
+          async makeInviteLink(inviteId) {
+            const secret = env.NOTIFICATIONS_MAGIC_SECRET;
+            const origin = notificationLinkSchema.parse(
+              env.NEXT_PUBLIC_APP_URL,
+            );
+            if (
+              !secret ||
+              (env.NODE_ENV === "production" && !origin.startsWith("https://"))
+            ) {
+              throw new Error("Entrega de links mágicos não configurada.");
+            }
+            const { token } = await tokens.issueDeliveryToken(inviteId, secret);
+            return new URL(`/r/${token}`, origin).href;
+          },
+          async onDeadLetter({ row, reason, correlationId: jobCorrelationId }) {
+            await recordAuditEvent(db, {
+              action: "outbox.dead_lettered",
+              entityType: "outbox_event",
+              entityId: row.id,
+              outcome: "FAILURE",
+              source: "WORKER",
+              correlationId: jobCorrelationId,
+              metadata: {
+                jobType: row.type,
+                aggregateType: row.aggregateType,
+                aggregateId: row.aggregateId,
+                channel: row.channel,
+                attempts: row.attempts,
+                reason,
+              },
+            });
+          },
+        });
+        return withCorrelationHeader(
+          NextResponse.json(
+            { results: await dispatcher.processPending() },
+            { headers },
+          ),
+          correlationId,
+        );
+      } catch (error) {
+        createStructuredLogger({ component: "notifications-worker" }).error(
+          "worker.endpoint.failed",
+          { reason: sanitizeOperationalError(error) },
+          correlationId,
+        );
+        return withCorrelationHeader(
+          NextResponse.json({ error: "unavailable" }, { status: 503, headers }),
+          correlationId,
+        );
+      }
+    });
   });
 }

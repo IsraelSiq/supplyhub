@@ -60,7 +60,7 @@ export const outboxEvents = pgTable(
     index("outbox_events_aggregate_idx").on(t.aggregateType, t.aggregateId),
     index("outbox_events_failed_idx").on(t.status, t.deadLetteredAt),
   ],
-);
+).enableRLS();
 
 export const auditLogs = pgTable(
   "audit_logs",
@@ -99,4 +99,4 @@ export const auditLogs = pgTable(
     index("audit_logs_correlation_idx").on(t.correlationId),
     index("audit_logs_retain_until_idx").on(t.retainUntil),
   ],
-);
+).enableRLS();

@@ -56,7 +56,7 @@ export const purchaseOrders = pgTable(
     ),
     index("purchase_orders_rfq_idx").on(t.rfqId),
   ],
-);
+).enableRLS();
 
 export const purchaseOrderItems = pgTable(
   "purchase_order_items",
@@ -83,4 +83,4 @@ export const purchaseOrderItems = pgTable(
     ...timestamps,
   },
   (t) => [index("purchase_order_items_po_idx").on(t.purchaseOrderId)],
-);
+).enableRLS();

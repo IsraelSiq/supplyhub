@@ -1,0 +1,368 @@
+import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { POST as verifyMagic } from "@/app/api/notifications/magic-links/verify/route";
+import { getDb } from "@/db";
+import type { TenantIdentity, Transaction } from "@/modules/auth-orgs/session";
+import { withTenant } from "@/modules/auth-orgs/tenant";
+import {
+  generateMagicToken,
+  hashMagicToken,
+} from "@/modules/notifications/magic-tokens";
+import { createTestDatabase, managementUrl, request } from "./support/postgres";
+
+const publicMatrix = {
+  organizations: { update: "legal_name" },
+  users: {},
+  memberships: {},
+  organization_addresses: { delete: true },
+  supplier_coverage_areas: { delete: true },
+  organization_documents: {},
+  private_storage_objects: {},
+  lgpd_requests: {},
+  supplier_offers: { update: "sku", delete: true },
+  supplier_offer_price_tiers: { delete: true },
+  rfqs: {},
+  rfq_items: {},
+  rfq_invites: {},
+  quotes: {},
+  quote_items: {},
+  quote_item_discount_tiers: {},
+  quote_payment_terms: {},
+  purchase_orders: {},
+  purchase_order_items: {},
+} satisfies Record<string, { update?: string; delete?: boolean }>;
+
+const catalogs = [
+  "canonical_products",
+  "segments",
+  "categories",
+  "product_aliases",
+] as const;
+const serverOnly = [
+  ["public", "audit_logs", "id"],
+  ["public", "outbox_events", "id"],
+  ["supplyhub_auth", "auth_credentials", "user_id"],
+  ["supplyhub_auth", "auth_login_attempts", "email"],
+  ["supplyhub_auth", "auth_sessions", "token_hash"],
+  ["supplyhub_auth", "route_rate_limit_buckets", "key"],
+] as const;
+
+const permissionDenied = { cause: { code: "42501" } };
+const profiles = ["ADMIN", "BUYER", "SUPPLIER", "VIEWER", "SUSPENDED"] as const;
+const roles = {
+  ADMIN: "ADMIN",
+  BUYER: "BUYER_AGENT",
+  SUPPLIER: "SALES_AGENT",
+  VIEWER: "VIEWER",
+  SUSPENDED: "OWNER",
+} as const;
+
+type Fixture = {
+  identity: TenantIdentity;
+  ids: Record<keyof typeof publicMatrix, string>;
+  token: string;
+};
+
+async function inTenant<T>(
+  identity: TenantIdentity | undefined,
+  callback: (tx: Transaction) => Promise<T>,
+) {
+  return getDb().transaction(async (tx) => {
+    await tx.execute(sql`SET LOCAL ROLE supplyhub_tenant`);
+    if (identity) {
+      await tx.execute(sql`SELECT set_config('supplyhub.organization_id', ${identity.organizationId}, true),
+        set_config('supplyhub.user_id', ${identity.userId}, true)`);
+    }
+    return callback(tx);
+  });
+}
+
+describe.skipIf(!managementUrl)("PostgreSQL isolation matrix", () => {
+  let drop: (() => Promise<void>) | undefined;
+  const fixtures = {} as Record<(typeof profiles)[number], Fixture>;
+  const productId = randomUUID();
+  const tables = Object.entries<{ update?: string; delete?: boolean }>(
+    publicMatrix,
+  ) as [keyof typeof publicMatrix, { update?: string; delete?: boolean }][];
+
+  beforeAll(async () => {
+    drop = await createTestDatabase("supplyhub_rls");
+    const db = getDb();
+    const segment = randomUUID();
+    const category = randomUUID();
+    await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`INSERT INTO segments (id, slug, name) VALUES (${segment}, 'matrix', 'Matrix')`,
+      );
+      await tx.execute(
+        sql`INSERT INTO categories (id, segment_id, slug, name) VALUES (${category}, ${segment}, 'matrix', 'Matrix')`,
+      );
+      await tx.execute(
+        sql`INSERT INTO canonical_products (id, category_id, name) VALUES (${productId}, ${category}, 'Matrix')`,
+      );
+      await tx.execute(
+        sql`INSERT INTO product_aliases (product_id, alias) VALUES (${productId}, 'Matrix alias')`,
+      );
+    });
+    for (const [index, profile] of profiles.entries()) {
+      const ids = Object.fromEntries(
+        tables.map(([table]) => [table, randomUUID()]),
+      ) as Fixture["ids"];
+      const org = ids.organizations;
+      const user = ids.users;
+      const token = generateMagicToken();
+      fixtures[profile] = {
+        identity: { organizationId: org, userId: user },
+        ids,
+        token,
+      };
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`INSERT INTO organizations (id, legal_name, cnpj, is_buyer, is_supplier, status)
+          VALUES (${org}, ${profile}, ${String(index).padStart(14, "0")}, ${profile !== "SUPPLIER"}, ${profile !== "BUYER"},
+            ${profile === "SUSPENDED" ? "SUSPENDED" : "ACTIVE"})`);
+        await tx.execute(
+          sql`INSERT INTO users (id, email, name) VALUES (${user}, ${profile + "@example.test"}, ${profile})`,
+        );
+        await tx.execute(sql`INSERT INTO memberships (id, organization_id, user_id, role)
+          VALUES (${ids.memberships}, ${org}, ${user}, ${roles[profile]})`);
+        await tx.execute(sql`INSERT INTO organization_addresses (id, organization_id, label, cep, state, city, address_line)
+          VALUES (${ids.organization_addresses}, ${org}, 'Main', '01001000', 'SP', 'São Paulo', 'Main')`);
+        await tx.execute(sql`INSERT INTO supplier_coverage_areas (id, organization_id, type)
+          VALUES (${ids.supplier_coverage_areas}, ${org}, 'BRASIL')`);
+        await tx.execute(sql`INSERT INTO organization_documents (id, organization_id, type, file_key)
+          VALUES (${ids.organization_documents}, ${org}, 'OTHER', 'private')`);
+        await tx.execute(sql`INSERT INTO private_storage_objects (id, organization_id, object_key, entity_type, entity_id, mime, size_bytes, sha256, retain_until, scan_status)
+          VALUES (${ids.private_storage_objects}, ${org}, ${randomUUID()}, 'document', ${ids.organization_documents}, 'application/pdf', 1, repeat('a', 64), now(), 'clean')`);
+        await tx.execute(sql`INSERT INTO lgpd_requests (id, organization_id, requester_user_id, subject_user_id, type, due_at)
+          VALUES (${ids.lgpd_requests}, ${org}, ${user}, ${user}, 'ACCESS', now())`);
+        await tx.execute(sql`INSERT INTO supplier_offers (id, supplier_organization_id, product_id)
+          VALUES (${ids.supplier_offers}, ${org}, ${productId})`);
+        await tx.execute(sql`INSERT INTO supplier_offer_price_tiers (id, offer_id, min_quantity, unit_price_cents)
+          VALUES (${ids.supplier_offer_price_tiers}, ${ids.supplier_offers}, 1, 100)`);
+        await tx.execute(sql`INSERT INTO rfqs (id, buyer_organization_id, delivery_cep, status, deadline_at)
+          VALUES (${ids.rfqs}, ${org}, '01001000', 'OPEN', now() + interval '1 day')`);
+        await tx.execute(sql`INSERT INTO rfq_items (id, rfq_id, description, quantity)
+          VALUES (${ids.rfq_items}, ${ids.rfqs}, 'Item', 1)`);
+        await tx.execute(sql`INSERT INTO rfq_invites (id, rfq_id, supplier_organization_id, magic_token_hash, token_expires_at)
+          VALUES (${ids.rfq_invites}, ${ids.rfqs}, ${org}, ${hashMagicToken(token)}, now() + interval '1 day')`);
+        await tx.execute(sql`INSERT INTO quotes (id, rfq_id, invite_id, supplier_organization_id, status)
+          VALUES (${ids.quotes}, ${ids.rfqs}, ${ids.rfq_invites}, ${org}, 'SUBMITTED')`);
+        await tx.execute(sql`INSERT INTO quote_items (id, quote_id, rfq_item_id, availability)
+          VALUES (${ids.quote_items}, ${ids.quotes}, ${ids.rfq_items}, 'AVAILABLE')`);
+        await tx.execute(sql`INSERT INTO quote_item_discount_tiers (id, quote_item_id, min_quantity, unit_price_cents)
+          VALUES (${ids.quote_item_discount_tiers}, ${ids.quote_items}, 2, 100)`);
+        await tx.execute(sql`INSERT INTO quote_payment_terms (id, quote_id, method)
+          VALUES (${ids.quote_payment_terms}, ${ids.quotes}, 'PIX')`);
+        await tx.execute(sql`INSERT INTO purchase_orders (id, rfq_id, quote_id, buyer_organization_id, supplier_organization_id, terms_snapshot, subtotal_cents, total_cents)
+          VALUES (${ids.purchase_orders}, ${ids.rfqs}, ${ids.quotes}, ${org}, ${org}, '{}', 100, 100)`);
+        await tx.execute(sql`INSERT INTO purchase_order_items (id, purchase_order_id, description_snapshot, quantity, pack_unit, pack_quantity, unit_price_cents, total_cents)
+          VALUES (${ids.purchase_order_items}, ${ids.purchase_orders}, 'Item', 1, 'UN', 1, 100, 100)`);
+      });
+    }
+  });
+
+  afterAll(async () => {
+    await drop?.();
+  });
+
+  it("requires RLS and matrix coverage for every business and auth table", async () => {
+    const rows = await getDb().execute<{
+      tablename: string;
+      rowsecurity: boolean;
+    }>(sql`
+      SELECT schemaname || '.' || tablename AS tablename, rowsecurity
+      FROM pg_tables WHERE schemaname IN ('public', 'supplyhub_auth')
+    `);
+    expect(rows.map(({ tablename }) => tablename).sort()).toEqual(
+      [
+        ...tables.map(([table]) => "public." + table),
+        ...catalogs.map((table) => "public." + table),
+        ...serverOnly.map(([schema, table]) => schema + "." + table),
+      ].sort(),
+    );
+    expect(rows.filter(({ rowsecurity }) => !rowsecurity)).toEqual([]);
+  });
+
+  for (const profile of [...profiles, "ANONYMOUS"] as const) {
+    it(`${profile}: reads only authorized rows and cannot change rows in another tenant`, async () => {
+      const own = profile === "ANONYMOUS" ? undefined : fixtures[profile];
+      const foreign = fixtures[profile === "ADMIN" ? "BUYER" : "ADMIN"];
+      const active = own && profile !== "SUSPENDED";
+      await inTenant(own?.identity, async (tx) => {
+        for (const [table] of tables) {
+          const rows = await tx.execute(
+            sql`SELECT id FROM ${sql.identifier(table)}`,
+          );
+          expect([...rows], table).toEqual(
+            active ? [{ id: own.ids[table] }] : [],
+          );
+        }
+        for (const name of catalogs) {
+          const rows = await tx.execute(
+            sql`SELECT id FROM ${sql.identifier(name)}`,
+          );
+          expect(rows.length, name).toBe(active ? 1 : 0);
+        }
+      });
+      for (const [table, rights] of tables) {
+        const update = sql.identifier(rights.update ?? "id");
+        const name = sql.identifier(table);
+        const write = inTenant(own?.identity, (tx) =>
+          rights.delete
+            ? tx.execute(
+                sql`DELETE FROM ${name} WHERE id = ${foreign.ids[table]} RETURNING id`,
+              )
+            : tx.execute(
+                sql`UPDATE ${name} SET ${update} = ${update} WHERE id = ${foreign.ids[table]} RETURNING id`,
+              ),
+        );
+        if (rights.delete || rights.update)
+          expect([...(await write)], table).toEqual([]);
+        else await expect(write, table).rejects.toMatchObject(permissionDenied);
+      }
+      for (const [schema, table, pk] of serverOnly) {
+        const name = sql`${sql.identifier(schema)}.${sql.identifier(table)}`;
+        const column = sql.identifier(pk);
+        await expect(
+          inTenant(own?.identity, (tx) =>
+            tx.execute(sql`SELECT ${column} FROM ${name}`),
+          ),
+          table,
+        ).rejects.toMatchObject(permissionDenied);
+        await expect(
+          inTenant(own?.identity, (tx) => tx.execute(sql`DELETE FROM ${name}`)),
+          table,
+        ).rejects.toMatchObject(permissionDenied);
+      }
+    });
+  }
+
+  it("requires role-appropriate writes in the current tenant and rejects spoofed write scope", async () => {
+    const {
+      ADMIN: admin,
+      SUPPLIER: supplier,
+      BUYER: buyer,
+      VIEWER: viewer,
+      SUSPENDED: suspended,
+    } = fixtures;
+    const updateOrg = (id: string) =>
+      sql`UPDATE organizations SET legal_name = legal_name WHERE id = ${id} RETURNING id`;
+    expect(
+      await inTenant(admin.identity, (tx) =>
+        tx.execute(updateOrg(admin.ids.organizations)),
+      ),
+    ).toHaveLength(1);
+    for (const actor of [supplier, buyer, viewer, suspended]) {
+      expect(
+        await inTenant(actor.identity, (tx) =>
+          tx.execute(updateOrg(actor.ids.organizations)),
+        ),
+      ).toHaveLength(0);
+    }
+    const writeTier = (
+      offerId: string,
+    ) => sql`INSERT INTO supplier_offer_price_tiers
+      (offer_id, min_quantity, unit_price_cents) VALUES (${offerId}, 2, 100)`;
+    await expect(
+      inTenant(supplier.identity, (tx) =>
+        tx.execute(writeTier(supplier.ids.supplier_offers)),
+      ),
+    ).resolves.toBeDefined();
+    for (const [actor, target] of [
+      [supplier, admin],
+      [viewer, viewer],
+      [buyer, buyer],
+      [suspended, suspended],
+    ]) {
+      await expect(
+        inTenant(actor.identity, (tx) =>
+          tx.execute(writeTier(target.ids.supplier_offers)),
+        ),
+      ).rejects.toMatchObject(permissionDenied);
+    }
+    const lgpd = (
+      org: string,
+      user: string,
+      subject: string,
+    ) => sql`INSERT INTO lgpd_requests
+      (organization_id, requester_user_id, subject_user_id, type, due_at)
+      VALUES (${org}, ${user}, ${subject}, 'ACCESS', now()) RETURNING id`;
+    await expect(
+      inTenant(viewer.identity, (tx) =>
+        tx.execute(
+          lgpd(admin.ids.organizations, viewer.ids.users, viewer.ids.users),
+        ),
+      ),
+    ).rejects.toMatchObject(permissionDenied);
+    await expect(
+      inTenant(viewer.identity, (tx) =>
+        tx.execute(
+          lgpd(viewer.ids.organizations, viewer.ids.users, admin.ids.users),
+        ),
+      ),
+    ).rejects.toMatchObject(permissionDenied);
+    expect(
+      await inTenant(viewer.identity, (tx) =>
+        tx.execute(
+          lgpd(viewer.ids.organizations, viewer.ids.users, viewer.ids.users),
+        ),
+      ),
+    ).toHaveLength(1);
+    await expect(
+      withTenant(suspended.identity, "company:read", async () => null),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("shows only an explicitly shared RFQ to an invited supplier and never exposes magic token hashes", async () => {
+    const buyer = fixtures.BUYER;
+    const supplier = fixtures.SUPPLIER;
+    const inviteId = randomUUID();
+    await getDb()
+      .execute(sql`INSERT INTO rfq_invites (id, rfq_id, supplier_organization_id)
+      VALUES (${inviteId}, ${buyer.ids.rfqs}, ${supplier.ids.organizations})`);
+    await inTenant(supplier.identity, async (tx) => {
+      expect(
+        await tx.execute(sql`SELECT id FROM rfqs WHERE id = ${buyer.ids.rfqs}`),
+      ).toHaveLength(1);
+      expect(
+        await tx.execute(
+          sql`SELECT id FROM rfq_items WHERE id = ${buyer.ids.rfq_items}`,
+        ),
+      ).toHaveLength(1);
+      expect(
+        await tx.execute(
+          sql`SELECT id FROM quotes WHERE id = ${buyer.ids.quotes}`,
+        ),
+      ).toHaveLength(0);
+    });
+    await expect(
+      inTenant(supplier.identity, (tx) =>
+        tx.execute(sql`SELECT magic_token_hash FROM rfq_invites`),
+      ),
+    ).rejects.toMatchObject(permissionDenied);
+  });
+
+  it("exposes only the matching active invite to a magic token, not a tenant session", async () => {
+    vi.stubEnv("VERCEL", undefined);
+    const supplier = fixtures.SUPPLIER;
+    const verify = (token: string) =>
+      verifyMagic(
+        request("POST", "/api/notifications/magic-links/verify", { token }),
+      );
+    const response = await verify(supplier.token);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      id: supplier.ids.rfq_invites,
+      rfqId: supplier.ids.rfqs,
+      supplierOrganizationId: supplier.ids.organizations,
+    });
+    expect((await verify(fixtures.SUSPENDED.token)).status).toBe(410);
+    expect((await verify("")).status).toBe(401);
+    expect(
+      await inTenant(undefined, (tx) =>
+        tx.execute(sql`SELECT id FROM rfq_invites`),
+      ),
+    ).toHaveLength(0);
+  });
+});

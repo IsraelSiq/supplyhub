@@ -37,7 +37,7 @@ export const organizationDocuments = pgTable(
     ...timestamps,
   },
   (t) => [index("organization_documents_org_idx").on(t.organizationId, t.type)],
-);
+).enableRLS();
 
 export const lgpdRequests = pgTable(
   "lgpd_requests",

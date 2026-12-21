@@ -7,6 +7,9 @@ import { MagicTokenService } from "./magic-tokens";
 import { OutboxDispatcher } from "./outbox";
 
 vi.mock("@/db", () => ({ getDb: () => ({}) }));
+vi.mock("@/modules/platform/rate-limit-store", () => ({
+  consumeBucket: async () => ({ attempts: 1, resetsAt: Date.now() + 60_000 }),
+}));
 
 function post(body?: unknown, headers?: HeadersInit) {
   return new Request("http://localhost", {

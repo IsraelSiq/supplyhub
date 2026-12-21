@@ -165,8 +165,8 @@ export async function readInput<T>(
 export async function respond(
   run: (correlationId: string) => Promise<NextResponse>,
   request?: Request,
+  correlationId = resolveCorrelationId(request),
 ) {
-  const correlationId = resolveCorrelationId(request);
   try {
     const response = await runWithCorrelationId(correlationId, () =>
       run(correlationId),

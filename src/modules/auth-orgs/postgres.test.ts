@@ -145,7 +145,9 @@ describe.skipIf(!managementUrl)("auth-orgs em PostgreSQL", () => {
 
   it("registra donos e guarda somente hashes; exige sessão e mesma origem", async () => {
     cookie.value = undefined;
-    expect((await getCompany()).status).toBe(401);
+    expect(
+      (await getCompany(request("GET", "/api/organizations/me"))).status,
+    ).toBe(401);
     expect(
       (
         await updateCompany(
@@ -188,7 +190,7 @@ describe.skipIf(!managementUrl)("auth-orgs em PostgreSQL", () => {
       }),
     );
     expect(saved.status, await saved.clone().text()).toBe(200);
-    const response = await getCompany();
+    const response = await getCompany(request("GET", "/api/organizations/me"));
     expect(response.headers.get("cache-control")).toBe("no-store");
     const body = await response.json();
     expect(body.company).toMatchObject({
@@ -212,7 +214,9 @@ describe.skipIf(!managementUrl)("auth-orgs em PostgreSQL", () => {
       ).status,
     ).toBe(400);
     cookie.value = tokenB;
-    expect(await (await getCompany()).json()).toMatchObject({
+    expect(
+      await (await getCompany(request("GET", "/api/organizations/me"))).json(),
+    ).toMatchObject({
       company: { legalName: "Empresa B", tradeName: "Fantasia" },
     });
   });
@@ -236,7 +240,9 @@ describe.skipIf(!managementUrl)("auth-orgs em PostgreSQL", () => {
       }),
     );
     expect(fromStaleTab.status).toBe(200);
-    expect(await (await getCompany()).json()).toMatchObject({
+    expect(
+      await (await getCompany(request("GET", "/api/organizations/me"))).json(),
+    ).toMatchObject({
       company: { phone: "11999990000" },
       addresses: [{ label: "Depósito atualizado" }],
     });
@@ -303,7 +309,9 @@ describe.skipIf(!managementUrl)("auth-orgs em PostgreSQL", () => {
       expect(await tx.select().from(supplierCoverageAreas)).toEqual([]);
     });
     cookie.value = tokenB;
-    expect(await (await getCompany()).json()).toMatchObject({
+    expect(
+      await (await getCompany(request("GET", "/api/organizations/me"))).json(),
+    ).toMatchObject({
       company: { legalName: "Empresa B" },
       coverage: expect.any(Array),
     });
@@ -325,7 +333,11 @@ describe.skipIf(!managementUrl)("auth-orgs em PostgreSQL", () => {
       .set({ role: "VIEWER" })
       .where(eq(memberships.userId, identity.userId));
     try {
-      expect(await (await getCompany()).json()).toMatchObject({
+      expect(
+        await (
+          await getCompany(request("GET", "/api/organizations/me"))
+        ).json(),
+      ).toMatchObject({
         canEdit: false,
       });
       expect(

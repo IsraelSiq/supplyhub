@@ -24,13 +24,19 @@ export async function withTenant<T>(
              set_config('supplyhub.user_id', ${userId}, true)
     `);
 
+    const [{ status }] = await tx.execute<{
+      status: (typeof organizations.$inferSelect)["status"] | null;
+    }>(sql`SELECT supplyhub_auth.tenant_organization_status() AS status`);
+    if (status === "SUSPENDED") {
+      throw new AuthError(
+        403,
+        SUSPENDED_ORGANIZATION_MESSAGE,
+        "ORGANIZATION_SUSPENDED",
+      );
+    }
     const [member] = await tx
-      .select({ role: memberships.role, status: organizations.status })
+      .select({ role: memberships.role })
       .from(memberships)
-      .innerJoin(
-        organizations,
-        eq(organizations.id, memberships.organizationId),
-      )
       .where(
         and(
           eq(memberships.organizationId, organizationId),
@@ -38,13 +44,6 @@ export async function withTenant<T>(
         ),
       );
     if (!member) throw new AuthError(401, "Sessão inválida.");
-    if (member.status === "SUSPENDED") {
-      throw new AuthError(
-        403,
-        SUSPENDED_ORGANIZATION_MESSAGE,
-        "ORGANIZATION_SUSPENDED",
-      );
-    }
     if (!hasPermission(member.role, permission)) {
       throw new AuthError(403, "Você não tem permissão para editar a empresa.");
     }

@@ -64,6 +64,13 @@
       "when": 1797832919086,
       "tag": "0008_lgpd_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797833857887,
+      "tag": "0009_complete_rls_and_rate_limits",
+      "breakpoints": true
     }
   ]
 }
