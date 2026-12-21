@@ -1,4 +1,4 @@
-import { asc, eq, lte, lt, or, sql } from "drizzle-orm";
+import { asc, eq, lte, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   authCredentials,
@@ -10,6 +10,7 @@ import {
 import { recordAuditEvent } from "@/modules/audit";
 import {
   AuthError,
+  AuthRateLimitError,
   isUniqueViolation,
   SUSPENDED_ORGANIZATION_MESSAGE,
 } from "./errors";
@@ -73,6 +74,7 @@ export async function registerCompany(
 }
 
 async function registerLoginAttempt(key: string) {
+  const limit = 10;
   const db = getDb();
   await db.execute(sql`
     DELETE FROM ${authLoginAttempts} AS attempt
@@ -91,14 +93,13 @@ async function registerLoginAttempt(key: string) {
     .onConflictDoUpdate({
       target: authLoginAttempts.email,
       set: {
-        attempts: sql`case when ${expired} then 1 else ${authLoginAttempts.attempts} + 1 end`,
+        attempts: sql`case when ${expired} then 1 else least(${authLoginAttempts.attempts} + 1, ${limit + 1}) end`,
         resetsAt: sql`case when ${expired} then ${reset} else ${authLoginAttempts.resetsAt} end`,
       },
-      setWhere: or(expired, lt(authLoginAttempts.attempts, 10)),
     })
-    .returning({ attempts: authLoginAttempts.attempts });
-  if (!attempt) {
-    throw new AuthError(429, "Muitas tentativas. Aguarde alguns minutos.");
+    .returning();
+  if (attempt.attempts > limit) {
+    throw new AuthRateLimitError(attempt.resetsAt, limit);
   }
 }
 

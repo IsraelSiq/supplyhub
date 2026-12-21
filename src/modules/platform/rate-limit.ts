@@ -146,6 +146,9 @@ export async function rateLimit<R extends Response>(
         ),
         resolveCorrelationId(request),
       );
+  if (response.status === 429 && response.headers.has("Retry-After")) {
+    return response;
+  }
   const reset =
     response.status === 429 && allowed
       ? Math.max(bucket.resetsAt, Date.now() + windowSeconds * 1000)

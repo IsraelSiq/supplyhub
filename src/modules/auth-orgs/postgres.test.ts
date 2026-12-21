@@ -382,17 +382,31 @@ describe.skipIf(!managementUrl)("auth-orgs em PostgreSQL", () => {
     cookie.value = tokenA;
     expect((await login(loginRequest(attacker, "errada"))).status).toBe(401);
     const [attempt] = await getDb().select().from(authLoginAttempts);
+    const resetsAt = new Date(Date.now() + 45_000);
     await getDb()
       .update(authLoginAttempts)
-      .set({ attempts: 10 })
+      .set({ attempts: 10, resetsAt })
       .where(eq(authLoginAttempts.email, attempt.email));
-    expect((await login(loginRequest(attacker))).status).toBe(429);
+    const blocked = await login(loginRequest(attacker));
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get("X-RateLimit-Limit")).toBe("10");
+    expect(blocked.headers.get("X-RateLimit-Remaining")).toBe("0");
+    const reset = String(Math.ceil(resetsAt.getTime() / 1000));
+    expect(blocked.headers.get("X-RateLimit-Reset")).toBe(reset);
+    const retry = Number(blocked.headers.get("Retry-After"));
+    expect(retry).toBeGreaterThan(0);
+    expect(retry).toBeLessThanOrEqual(45);
     const response = await login(loginRequest(owner));
     expect(response.status, await response.clone().text()).toBe(200);
     const newToken = readToken(response);
     expect(newToken).not.toBe(tokenA);
     expect(await getSession(tokenA)).toBeNull();
-    expect((await login(loginRequest(attacker))).status).toBe(429);
+    const blockedAgain = await login(loginRequest(attacker));
+    expect(blockedAgain.status).toBe(429);
+    expect(blockedAgain.headers.get("X-RateLimit-Reset")).toBe(reset);
+    expect(Number(blockedAgain.headers.get("Retry-After"))).toBeLessThanOrEqual(
+      retry,
+    );
     await getDb()
       .update(authLoginAttempts)
       .set({ resetsAt: new Date(0) })
