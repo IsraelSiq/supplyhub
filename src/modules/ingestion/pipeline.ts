@@ -1149,6 +1149,8 @@ export async function executeCatalogIngestionJob(
 
     const availabilitySource =
       job.sourceType === "XLSX" ? "XLSX_IMPORT" : "CSV_IMPORT";
+    const batchCreatedByEan = new Map<string, IndexedProduct>();
+    const batchCreatedByCatNameBrand = new Map<string, IndexedProduct>();
 
     for (const row of evaluatedRows) {
       processedRows++;
@@ -1236,6 +1238,30 @@ export async function executeCatalogIngestionJob(
             let createdProduct: IndexedProduct | null = null;
 
             if (!productId) {
+              const catNameBrandKey = `${row.categoryId}::${normalizeName(parsed.productName)}::${parsed.brand?.toLowerCase() ?? ""}`;
+              const batchMatch =
+                (parsed.gtinEan
+                  ? batchCreatedByEan.get(parsed.gtinEan)
+                  : undefined) ??
+                (() => {
+                  const candidate =
+                    batchCreatedByCatNameBrand.get(catNameBrandKey);
+                  if (!candidate) return undefined;
+                  if (
+                    parsed.gtinEan &&
+                    candidate.gtinEan &&
+                    candidate.gtinEan !== parsed.gtinEan
+                  ) {
+                    return undefined;
+                  }
+                  return candidate;
+                })();
+              if (batchMatch) {
+                productId = batchMatch.id;
+              }
+            }
+
+            if (!productId) {
               const [inserted] = await tx
                 .insert(canonicalProducts)
                 .values({
@@ -1261,6 +1287,13 @@ export async function executeCatalogIngestionJob(
                 baseUnit: parsed.baseUnit,
                 attributes: row.resolvedNewProductAttributes,
               };
+              if (parsed.gtinEan) {
+                batchCreatedByEan.set(parsed.gtinEan, createdProduct);
+              }
+              batchCreatedByCatNameBrand.set(
+                `${row.categoryId}::${normalizeName(parsed.productName)}::${parsed.brand?.toLowerCase() ?? ""}`,
+                createdProduct,
+              );
             }
 
             const nextAvailabilityStatus: OfferAvailabilityStatus | null =
