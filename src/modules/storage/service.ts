@@ -9,6 +9,7 @@ const formats = {
   "image/jpeg": "jpg",
   "image/webp": "webp",
   "application/json": "json",
+  "application/xml": "xml",
   "text/csv": "csv",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
 } as const;
@@ -106,6 +107,13 @@ function detectMime(
         JSON.parse(text);
         detected = "application/json";
       }
+    } catch {
+      detected = null;
+    }
+  } else if (allowedMimes.includes("application/xml")) {
+    try {
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      if (text.trimStart().startsWith("<")) detected = "application/xml";
     } catch {
       detected = null;
     }
@@ -254,6 +262,9 @@ export function createStorageService({
           "Cache-Control": "private, no-store",
           "Content-Disposition": `attachment; filename="arquivo.${formats[object.mime]}"`,
           "Content-Type": object.mime,
+          ...(object.mime === "application/xml"
+            ? { "Content-Security-Policy": "sandbox; default-src 'none'" }
+            : {}),
           "X-Content-Type-Options": "nosniff",
         },
       });
