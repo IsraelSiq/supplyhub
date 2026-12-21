@@ -6,7 +6,6 @@ import {
   canonicalProducts,
   categories,
   organizations,
-  outboxEvents,
   purchaseOrders,
   quotes,
   rfqs,
@@ -14,6 +13,8 @@ import {
   supplierOffers,
   users,
 } from "@/db/schema";
+import { getOutboxMetrics } from "@/modules/observability";
+import { listDeadLetterJobs } from "@/modules/worker";
 
 const count = sql<number>`count(*)::int`;
 
@@ -48,8 +49,7 @@ export async function getOperationalSnapshot(db: Database) {
     rfqStatus,
     quoteStatus,
     orderStatus,
-    outboxStatus,
-    [oldestPending],
+    outboxMetrics,
     failedEvents,
     recentAudit,
   ] = await Promise.all([
@@ -72,27 +72,8 @@ export async function getOperationalSnapshot(db: Database) {
     countBy<string>(db, rfqs, rfqs.status),
     countBy<string>(db, quotes, quotes.status),
     countBy<string>(db, purchaseOrders, purchaseOrders.status),
-    countBy<"PENDING" | "PROCESSING" | "SENT" | "FAILED">(
-      db,
-      outboxEvents,
-      outboxEvents.status,
-    ),
-    db
-      .select({ createdAt: sql<Date | null>`min(${outboxEvents.createdAt})` })
-      .from(outboxEvents)
-      .where(eq(outboxEvents.status, "PENDING")),
-    db
-      .select({
-        id: outboxEvents.id,
-        type: outboxEvents.type,
-        attempts: outboxEvents.attempts,
-        lastError: outboxEvents.lastError,
-        createdAt: outboxEvents.createdAt,
-      })
-      .from(outboxEvents)
-      .where(eq(outboxEvents.status, "FAILED"))
-      .orderBy(desc(outboxEvents.createdAt))
-      .limit(5),
+    getOutboxMetrics(db),
+    listDeadLetterJobs(db, 10),
     db
       .select({
         id: auditLogs.id,
@@ -114,7 +95,6 @@ export async function getOperationalSnapshot(db: Database) {
       .limit(10),
   ]);
 
-  const oldest = oldestPending?.createdAt;
   return {
     organizations: {
       total:
@@ -139,11 +119,14 @@ export async function getOperationalSnapshot(db: Database) {
     quotes: quoteStatus,
     orders: orderStatus,
     outbox: {
-      pending: outboxStatus.PENDING ?? 0,
-      processing: outboxStatus.PROCESSING ?? 0,
-      sent: outboxStatus.SENT ?? 0,
-      failed: outboxStatus.FAILED ?? 0,
-      oldestPendingAt: oldest ? new Date(oldest) : null,
+      pending: outboxMetrics.pending,
+      processing: outboxMetrics.processing,
+      sent: outboxMetrics.sent,
+      failed: outboxMetrics.failed,
+      totalRetries: outboxMetrics.totalRetries,
+      oldestPendingAt: outboxMetrics.oldestPendingAt,
+      oldestPendingLagMs: outboxMetrics.oldestPendingLagMs,
+      byJobType: outboxMetrics.byJobType,
     },
     failedEvents,
     recentAudit,

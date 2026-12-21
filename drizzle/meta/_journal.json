@@ -50,6 +50,13 @@
       "when": 1797827603485,
       "tag": "0006_audit_versioning_and_session_revocation",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797829988891,
+      "tag": "0007_outbox_worker_observability",
+      "breakpoints": true
     }
   ]
 }
