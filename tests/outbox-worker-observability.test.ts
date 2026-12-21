@@ -16,7 +16,9 @@ import {
   supplierOffers,
 } from "@/db/schema";
 import {
+  createDrizzleMagicTokenStore,
   createDrizzleOutboxStore,
+  MagicTokenService,
   OutboxDispatcher,
   OutboxService,
   ResendDeliveryError,
@@ -277,6 +279,16 @@ describe.skipIf(!managementUrl)(
         ]),
       );
 
+      // Simulate an expired delivery token on the invite while the RFQ is still open
+      const magicSecret = process.env.NOTIFICATIONS_MAGIC_SECRET!;
+      await db
+        .update(rfqInvites)
+        .set({
+          magicTokenHash: "0".repeat(64),
+          tokenExpiresAt: new Date(Date.now() - 60_000),
+        })
+        .where(eq(rfqInvites.id, invite.id));
+
       const requeueRes = await requeueOutbox(
         request("POST", `/api/admin/outbox/${outboxRows[0].id}/requeue`),
         params(outboxRows[0].id),
@@ -344,7 +356,8 @@ describe.skipIf(!managementUrl)(
         })
         .where(eq(outboxEvents.id, outboxRows[0].id));
 
-      // Worker recovers and succeeds on retry after requeue
+      // Worker recovers, re-issues a fresh delivery link for the expired token, and succeeds
+      const tokens = new MagicTokenService(createDrizzleMagicTokenStore(db));
       const succeedingDispatcher = new OutboxDispatcher(store, {
         email: {
           send: vi.fn(async () => ({
@@ -352,7 +365,13 @@ describe.skipIf(!managementUrl)(
             provider: "sink" as const,
           })),
         },
-        makeInviteLink: async () => "http://localhost:3000/r/test-token",
+        makeInviteLink: async (inviteId) => {
+          const { token } = await tokens.issueDeliveryToken(
+            inviteId,
+            magicSecret,
+          );
+          return `http://localhost:3000/r/${token}`;
+        },
         clock: () => now,
       });
       const recovered = await succeedingDispatcher.processPending(10);

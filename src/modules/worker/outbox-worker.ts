@@ -285,9 +285,14 @@ export class OutboxWorker<TResult = unknown> {
       }
 
       const durationMs = settlement.lastDurationMs ?? 0;
-      const settled = await this.store.settle(row.id, row.attempts, settlement, {
-        lockedBy: row.lockedBy,
-      });
+      const settled = await this.store.settle(
+        row.id,
+        row.attempts,
+        settlement,
+        {
+          lockedBy: row.lockedBy,
+        },
+      );
       if (!settled) {
         recordWorkerJobMetric(metrics, {
           type: row.type,

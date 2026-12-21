@@ -1,6 +1,6 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { Database } from "@/db";
-import { outboxEvents } from "@/db/schema";
+import { outboxEvents, rfqInvites, rfqs } from "@/db/schema";
 import { recordAuditEvent } from "@/modules/audit";
 import { AuthError } from "@/modules/auth-orgs/errors";
 import {
@@ -97,6 +97,54 @@ export async function requeueDeadLetterJob(
         409,
         "Somente jobs com falha terminal podem ser reprocessados.",
       );
+    }
+
+    if (
+      existing.type === "RFQ_INVITE_SENT" &&
+      existing.aggregateType === "rfq_invite"
+    ) {
+      const [invite] = await tx
+        .select({
+          id: rfqInvites.id,
+          status: rfqInvites.status,
+          revokedAt: rfqInvites.revokedAt,
+          magicTokenHash: rfqInvites.magicTokenHash,
+          tokenExpiresAt: rfqInvites.tokenExpiresAt,
+          rfqStatus: rfqs.status,
+          deadlineAt: rfqs.deadlineAt,
+        })
+        .from(rfqInvites)
+        .innerJoin(rfqs, eq(rfqs.id, rfqInvites.rfqId))
+        .where(eq(rfqInvites.id, existing.aggregateId))
+        .for("update", { of: rfqInvites });
+
+      const inviteInactive =
+        !invite ||
+        !!invite.revokedAt ||
+        (invite.status !== "PENDING" && invite.status !== "VIEWED") ||
+        invite.rfqStatus !== "OPEN" ||
+        (!!invite.deadlineAt && invite.deadlineAt <= now);
+
+      if (inviteInactive) {
+        throw new AuthError(
+          409,
+          "O convite ou a cotação não está mais ativo para reprocessamento.",
+        );
+      }
+
+      if (
+        invite.magicTokenHash &&
+        (!invite.tokenExpiresAt || invite.tokenExpiresAt <= now)
+      ) {
+        await tx
+          .update(rfqInvites)
+          .set({
+            magicTokenHash: null,
+            tokenExpiresAt: null,
+            updatedAt: now,
+          })
+          .where(eq(rfqInvites.id, invite.id));
+      }
     }
 
     const [updated] = await tx
