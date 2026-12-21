@@ -1,5 +1,5 @@
 {
-  "id": "b9a05333-28a4-4283-bb39-c2f9c5c66274",
+  "id": "71a56980-8c11-47c2-b43d-b4ce7231a925",
   "prevId": "ae29ab40-c029-4953-81a1-bef4d4d0e1bb",
   "version": "7",
   "dialect": "postgresql",
@@ -111,18 +111,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
-        },
-        "revoked_at": {
-          "name": "revoked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revoked_reason": {
-          "name": "revoked_reason",
-          "type": "varchar(40)",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -2952,13 +2940,6 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "schema_version": {
-          "name": "schema_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
         "organization_id": {
           "name": "organization_id",
           "type": "uuid",
@@ -2989,29 +2970,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "correlation_id": {
-          "name": "correlation_id",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'legacy'"
-        },
-        "outcome": {
-          "name": "outcome",
-          "type": "audit_outcome",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'SUCCESS'"
-        },
-        "source": {
-          "name": "source",
-          "type": "audit_source",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'API'"
-        },
         "metadata": {
           "name": "metadata",
           "type": "jsonb",
@@ -3024,13 +2982,6 @@
           "type": "inet",
           "primaryKey": false,
           "notNull": false
-        },
-        "retain_until": {
-          "name": "retain_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now() + interval '365 days'"
         },
         "created_at": {
           "name": "created_at",
@@ -3073,36 +3024,6 @@
             },
             {
               "expression": "entity_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "audit_logs_correlation_idx": {
-          "name": "audit_logs_correlation_idx",
-          "columns": [
-            {
-              "expression": "correlation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "audit_logs_retain_until_idx": {
-          "name": "audit_logs_retain_until_idx",
-          "columns": [
-            {
-              "expression": "retain_until",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -3261,30 +3182,155 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
+    },
+    "public.private_storage_objects": {
+      "name": "private_storage_objects",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "object_key": {
+          "name": "object_key",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entity_type": {
+          "name": "entity_type",
+          "type": "varchar(60)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entity_id": {
+          "name": "entity_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mime": {
+          "name": "mime",
+          "type": "varchar(40)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "size_bytes": {
+          "name": "size_bytes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sha256": {
+          "name": "sha256",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "retain_until": {
+          "name": "retain_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scan_status": {
+          "name": "scan_status",
+          "type": "varchar(8)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "private_storage_objects_owner_idx": {
+          "name": "private_storage_objects_owner_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "entity_type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "entity_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "private_storage_objects_retention_idx": {
+          "name": "private_storage_objects_retention_idx",
+          "columns": [
+            {
+              "expression": "retain_until",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "private_storage_objects_organization_id_organizations_id_fk": {
+          "name": "private_storage_objects_organization_id_organizations_id_fk",
+          "tableFrom": "private_storage_objects",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "private_storage_objects_object_key_unique": {
+          "name": "private_storage_objects_object_key_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "object_key"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
     }
   },
   "enums": {
-    "public.audit_outcome": {
-      "name": "audit_outcome",
-      "schema": "public",
-      "values": [
-        "SUCCESS",
-        "FAILURE",
-        "DENIED"
-      ]
-    },
-    "public.audit_source": {
-      "name": "audit_source",
-      "schema": "public",
-      "values": [
-        "API",
-        "ADMIN",
-        "AUTH",
-        "SYSTEM",
-        "MAGIC_LINK",
-        "WORKER"
-      ]
-    },
     "public.base_unit": {
       "name": "base_unit",
       "schema": "public",

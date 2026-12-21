@@ -40,8 +40,15 @@
     {
       "idx": 5,
       "version": "7",
-      "when": 1797826258556,
-      "tag": "0005_audit_versioning_and_session_revocation",
+      "when": 1797826159233,
+      "tag": "0005_private_storage",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797827603485,
+      "tag": "0006_audit_versioning_and_session_revocation",
       "breakpoints": true
     }
   ]
