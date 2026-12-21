@@ -6,14 +6,18 @@ import { CatalogError } from "@/modules/catalog/errors";
 import { respondCatalog } from "@/modules/catalog/http";
 import {
   attachAuthorizedProductMediaUrl,
+  canUploadProductMedia,
   listProductMediaForViewer,
   uploadProductMedia,
 } from "@/modules/catalog/media";
 import type { ProductMediaScope } from "@/modules/catalog/media-schemas";
 import { limitRoute } from "@/modules/platform/rate-limit";
 import { magicIp } from "@/modules/rfq/http";
+import { defaultMaxBytes } from "@/modules/storage";
 
 export const dynamic = "force-dynamic";
+
+const MULTIPART_OVERHEAD_BYTES = 256 * 1024;
 
 function parseFormString(value: FormDataEntryValue | null): string {
   return typeof value === "string" ? value : "";
@@ -53,11 +57,29 @@ export const POST = limitRoute(
     respondCatalog(async (correlationId) => {
       assertSameOrigin(request);
       const viewer = await requireCatalogViewer({ request, correlationId });
+      if (!canUploadProductMedia(viewer)) {
+        throw new CatalogError(
+          "FORBIDDEN",
+          "Apenas fornecedores autorizados ou administradores podem enviar mídia de produto.",
+          403,
+        );
+      }
       const { id } = await context.params;
       const contentType = request.headers.get("content-type") ?? "";
       const audit = { correlationId, ip: magicIp(request.headers) };
 
       if (contentType.toLowerCase().includes("multipart/form-data")) {
+        const contentLength = Number(request.headers.get("content-length"));
+        if (
+          Number.isFinite(contentLength) &&
+          contentLength > defaultMaxBytes + MULTIPART_OVERHEAD_BYTES
+        ) {
+          throw new CatalogError(
+            "PAYLOAD_TOO_LARGE",
+            "Arquivo excede o limite de 10 MiB.",
+            413,
+          );
+        }
         const formData = await request.formData();
         const file = formData.get("file");
         if (!(file instanceof File)) {
