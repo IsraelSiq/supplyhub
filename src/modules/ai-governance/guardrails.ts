@@ -42,6 +42,8 @@ const PROTECTED_FACT_PATTERNS: Record<
     "csosn",
     "ean",
     "gtin",
+    "gtinean",
+    "eangtin",
     "anvisa",
     "registroanvisa",
     "registromapa",
@@ -81,8 +83,39 @@ function normalizeKey(key: string): string {
     .replace(/[^a-z0-9]/g, "");
 }
 
+const INLINE_PROTECTED_VALUE_PATTERNS: readonly {
+  category: ProtectedFactCategory;
+  pattern: RegExp;
+}[] = [
+  {
+    category: "PRICE",
+    pattern: /(?:R\$\s*\d|\bBRL\s*\d|\bpre[çc]o\s*[:=]?\s*(?:R\$\s*)?\d)/i,
+  },
+  {
+    category: "FISCAL_CODE",
+    pattern:
+      /\b(?:NCM|CEST|CFOP|GTIN|EAN|ANVISA|REGISTRO\s+ANVISA)\s*[:=#-]?\s*\d[\d.\-/]{3,}/i,
+  },
+  {
+    category: "STOCK",
+    pattern:
+      /\b(?:estoque|saldo(?:\s+de\s+estoque)?|dispon[ií]ve(?:l|is))\s*[:=]?\s*\d+/i,
+  },
+];
+
+function keySegments(key: string): string[] {
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
 function matchProtectedCategory(key: string): ProtectedFactCategory | null {
   const normalized = normalizeKey(key);
+  const segments = keySegments(key);
   for (const [category, tokens] of Object.entries(PROTECTED_FACT_PATTERNS) as [
     ProtectedFactCategory,
     readonly string[],
@@ -91,6 +124,7 @@ function matchProtectedCategory(key: string): ProtectedFactCategory | null {
       tokens.some(
         (token) =>
           normalized === token ||
+          segments.includes(token) ||
           (token.length >= 5 && normalized.includes(token)),
       )
     ) {
@@ -107,6 +141,17 @@ function walkPayload(
   depth = 0,
 ): void {
   if (depth > 6 || value === null || value === undefined) return;
+  if (typeof value === "string") {
+    for (const { category, pattern } of INLINE_PROTECTED_VALUE_PATTERNS) {
+      if (pattern.test(value)) {
+        violations.push({
+          category,
+          fieldPath: pathPrefix || "(value)",
+        });
+      }
+    }
+    return;
+  }
   if (Array.isArray(value)) {
     for (let i = 0; i < value.length; i++) {
       walkPayload(value[i], `${pathPrefix}[${i}]`, violations, depth + 1);
