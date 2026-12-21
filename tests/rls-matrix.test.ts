@@ -28,6 +28,9 @@ const publicMatrix = {
   supplier_offers: { update: "sku", delete: true },
   supplier_offer_price_tiers: { delete: true },
   supplier_offer_availability_history: {},
+  catalog_import_mappings: { update: "name", delete: true },
+  ingestion_jobs: { update: "stage" },
+  ingestion_job_items: { update: "status" },
   rfqs: {},
   rfq_items: {},
   rfq_invites: {},
@@ -159,6 +162,12 @@ describe.skipIf(!managementUrl)("PostgreSQL isolation matrix", () => {
           VALUES (${ids.supplier_offer_price_tiers}, ${ids.supplier_offers}, 1, 100)`);
         await tx.execute(sql`INSERT INTO supplier_offer_availability_history (id, offer_id, supplier_organization_id, actor_user_id, status, source)
           VALUES (${ids.supplier_offer_availability_history}, ${ids.supplier_offers}, ${org}, ${user}, 'AVAILABLE', 'MANUAL')`);
+        await tx.execute(sql`INSERT INTO catalog_import_mappings (id, supplier_organization_id, name, source_type, column_map)
+          VALUES (${ids.catalog_import_mappings}, ${org}, 'Padrao', 'XLSX', '{"sku":"sku"}'::jsonb)`);
+        await tx.execute(sql`INSERT INTO ingestion_jobs (id, supplier_organization_id, source_type, source_filename, source_sha256, idempotency_key, correlation_id)
+          VALUES (${ids.ingestion_jobs}, ${org}, 'XLSX', 'catalogo.xlsx', ${"0".repeat(64)}, ${`idem-${org}`}, ${`corr-${org}`})`);
+        await tx.execute(sql`INSERT INTO ingestion_job_items (id, job_id, supplier_organization_id, row_number, status, raw_data)
+          VALUES (${ids.ingestion_job_items}, ${ids.ingestion_jobs}, ${org}, 2, 'PENDING', '{}'::jsonb)`);
         await tx.execute(sql`INSERT INTO rfqs (id, buyer_organization_id, delivery_cep, status, deadline_at)
           VALUES (${ids.rfqs}, ${org}, '01001000', 'OPEN', now() + interval '1 day')`);
         await tx.execute(sql`INSERT INTO rfq_items (id, rfq_id, description, quantity)

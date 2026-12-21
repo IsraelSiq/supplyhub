@@ -42,6 +42,9 @@ describe("database schema", () => {
       "audit_logs",
       "lgpd_requests",
       "private_storage_objects",
+      "catalog_import_mappings",
+      "ingestion_jobs",
+      "ingestion_job_items",
     ]) {
       expect(byName.has(name), name).toBe(true);
     }

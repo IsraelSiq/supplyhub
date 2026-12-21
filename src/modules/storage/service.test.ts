@@ -3,6 +3,7 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildXlsxBuffer, XLSX_MIME } from "@/modules/ingestion/xlsx";
 import { createLocalDriver } from "./local";
 import {
   createStorageService,
@@ -168,5 +169,63 @@ describe("private storage", () => {
     const response = await jsonStorage.download(entity, uploaded.id);
     expect(response.headers.get("content-type")).toBe("application/json");
     expect(await response.text()).toBe('{"ok":true}');
+  });
+
+  it("blocks XLSX on default storage and accepts valid OOXML XLSX only when explicitly allowed", async () => {
+    const xlsxBytes = buildXlsxBuffer([
+      {
+        name: "Catalogo",
+        rows: [
+          ["sku", "product_name"],
+          ["SKU-1", "Item"],
+        ],
+      },
+    ]);
+    const xlsxFile = new File([new Uint8Array(xlsxBytes)], "catalogo.xlsx", {
+      type: XLSX_MIME,
+    });
+
+    const { storage: defaultStorage } = setup(async () => "CLEAN");
+    await expect(
+      defaultStorage.upload(entity, xlsxFile, new Date(1000)),
+    ).rejects.toMatchObject({ status: 415 });
+
+    const objects = new Map();
+    const importStorage = createStorageService({
+      driver: createLocalDriver(directory),
+      metadata: {
+        async insert(object) {
+          objects.set(object.id, object);
+        },
+        async find(_scope, id) {
+          return objects.get(id);
+        },
+        async delete(_scope, id) {
+          objects.delete(id);
+        },
+      },
+      authorize: async () => randomUUID(),
+      scan: async () => "CLEAN",
+      allowedMimes: [XLSX_MIME],
+      now: () => 0,
+    });
+
+    const fakeZip = new File(
+      [Buffer.from("PK\x03\x04not-an-xlsx")],
+      "fake.xlsx",
+      {
+        type: XLSX_MIME,
+      },
+    );
+    await expect(
+      importStorage.upload(entity, fakeZip, new Date(1000)),
+    ).rejects.toMatchObject({ status: 415 });
+
+    const uploaded = await importStorage.upload(
+      entity,
+      xlsxFile,
+      new Date(1000),
+    );
+    expect(uploaded.mime).toBe(XLSX_MIME);
   });
 });

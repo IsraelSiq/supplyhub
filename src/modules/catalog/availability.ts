@@ -11,6 +11,7 @@ export type OfferAvailabilityStatus =
 export const OFFER_AVAILABILITY_SOURCES = [
   "MANUAL",
   "CSV_IMPORT",
+  "XLSX_IMPORT",
   "API",
 ] as const;
 
@@ -41,6 +42,7 @@ export const OFFER_AVAILABILITY_SOURCE_LABELS: Record<
 > = {
   MANUAL: "Atualização manual",
   CSV_IMPORT: "Importação CSV",
+  XLSX_IMPORT: "Importação XLSX",
   API: "API",
 };
 

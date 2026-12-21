@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { isLikelyXlsxSignature } from "@/modules/ingestion/xlsx";
 
 export const defaultMaxBytes = 10 * 1024 * 1024;
 
@@ -8,6 +9,8 @@ const formats = {
   "image/jpeg": "jpg",
   "image/webp": "webp",
   "application/json": "json",
+  "text/csv": "csv",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
 } as const;
 
 export type StorageMime = keyof typeof formats;
@@ -84,6 +87,14 @@ function detectMime(
   ) {
     detected = "image/webp";
   } else if (
+    allowedMimes.includes(
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ) &&
+    isLikelyXlsxSignature(bytes)
+  ) {
+    detected =
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  } else if (
     allowedMimes.includes("application/json") &&
     bytes.byteLength > 0
   ) {
@@ -94,6 +105,17 @@ function detectMime(
       if (text.startsWith("{") || text.startsWith("[")) {
         JSON.parse(text);
         detected = "application/json";
+      }
+    } catch {
+      detected = null;
+    }
+  } else if (allowedMimes.includes("text/csv") && bytes.byteLength > 0) {
+    try {
+      if (!bytes.includes(0)) {
+        const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        if (text.trim().length > 0) {
+          detected = "text/csv";
+        }
       }
     } catch {
       detected = null;

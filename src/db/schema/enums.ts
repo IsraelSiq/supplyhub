@@ -63,6 +63,7 @@ export const offerAvailabilityStatus = pgEnum("offer_availability_status", [
 export const offerAvailabilitySource = pgEnum("offer_availability_source", [
   "MANUAL",
   "CSV_IMPORT",
+  "XLSX_IMPORT",
   "API",
 ]);
 
@@ -209,3 +210,38 @@ export const purchaseRequisitionEventType = pgEnum(
     "CONVERTED_TO_RFQ",
   ],
 );
+
+export const ingestionSourceType = pgEnum("ingestion_source_type", [
+  "CSV",
+  "XLSX",
+]);
+
+export const ingestionJobStatus = pgEnum("ingestion_job_status", [
+  "QUEUED",
+  "RUNNING",
+  "COMPLETED",
+  "PARTIAL_FAILURE",
+  "FAILED",
+  "CANCELLED",
+]);
+
+export const ingestionJobStage = pgEnum("ingestion_job_stage", [
+  "COLLECTING",
+  "EXTRACTING",
+  "NORMALIZING",
+  "VALIDATING",
+  "DEDUPLICATING",
+  "ENRICHING",
+  "PUBLISHING",
+  "COMPLETED",
+  "FAILED",
+]);
+
+export const ingestionItemStatus = pgEnum("ingestion_item_status", [
+  "PENDING",
+  "VALID",
+  "PUBLISHED",
+  "DUPLICATE",
+  "SKIPPED",
+  "ERROR",
+]);
