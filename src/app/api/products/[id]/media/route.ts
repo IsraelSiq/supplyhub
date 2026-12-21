@@ -13,7 +13,7 @@ import {
 import type { ProductMediaScope } from "@/modules/catalog/media-schemas";
 import { limitRoute } from "@/modules/platform/rate-limit";
 import { magicIp } from "@/modules/rfq/http";
-import { defaultMaxBytes } from "@/modules/storage";
+import { getConfiguredStorageMaxBytes } from "@/modules/storage";
 
 export const dynamic = "force-dynamic";
 
@@ -70,13 +70,14 @@ export const POST = limitRoute(
 
       if (contentType.toLowerCase().includes("multipart/form-data")) {
         const contentLength = Number(request.headers.get("content-length"));
+        const maxBytes = getConfiguredStorageMaxBytes();
         if (
           Number.isFinite(contentLength) &&
-          contentLength > defaultMaxBytes + MULTIPART_OVERHEAD_BYTES
+          contentLength > maxBytes + MULTIPART_OVERHEAD_BYTES
         ) {
           throw new CatalogError(
             "PAYLOAD_TOO_LARGE",
-            "Arquivo excede o limite de 10 MiB.",
+            "Arquivo excede o limite de tamanho permitido.",
             413,
           );
         }

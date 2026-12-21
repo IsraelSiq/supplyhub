@@ -78,6 +78,18 @@ export async function deleteStoredObjectKey(key: string): Promise<boolean> {
   }
 }
 
+export function getConfiguredStorageMaxBytes(): number {
+  const maxBytes = Number(process.env.STORAGE_MAX_BYTES ?? defaultMaxBytes);
+  if (
+    !Number.isSafeInteger(maxBytes) ||
+    maxBytes < 1 ||
+    maxBytes > 2_147_483_647
+  ) {
+    throw new Error("Invalid STORAGE_MAX_BYTES.");
+  }
+  return maxBytes;
+}
+
 export function createPrivateStorage(
   authorizeEntity: (
     viewer: Viewer,
@@ -87,14 +99,7 @@ export function createPrivateStorage(
   scan?: Scanner,
   options?: { allowedMimes?: readonly StorageMime[] },
 ) {
-  const maxBytes = Number(process.env.STORAGE_MAX_BYTES ?? defaultMaxBytes);
-  if (
-    !Number.isSafeInteger(maxBytes) ||
-    maxBytes < 1 ||
-    maxBytes > 2_147_483_647
-  ) {
-    throw new Error("Invalid STORAGE_MAX_BYTES.");
-  }
+  const maxBytes = getConfiguredStorageMaxBytes();
   return createStorageService({
     driver: configuredDriver(),
     metadata: storageMetadata,
