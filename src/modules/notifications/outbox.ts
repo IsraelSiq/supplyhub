@@ -291,6 +291,8 @@ export class OutboxDispatcher {
         QUOTE_SUBMITTED: handler,
         RFQ_NEGOTIATION_UPDATED: handler,
         ORDER_CONFIRMED: handler,
+        ORDER_STATUS_UPDATED: handler,
+        ORDER_RECEIPT_RECORDED: handler,
         REQUISITION_APPROVED: handler,
         REQUISITION_REJECTED: handler,
         SUPPLIER_DOCUMENT_EXPIRING: handler,

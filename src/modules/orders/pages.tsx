@@ -6,8 +6,11 @@ import { dateTime, layout, money, panel } from "@/modules/rfq/client";
 import { requestId } from "@/modules/rfq/http";
 import { pageError } from "@/modules/rfq/page";
 import { OrderActions } from "./actions";
+import { listOrderAttachments } from "./attachments";
+import { OrderDetailPanel } from "./detail-panel";
 import { orderStatus } from "./labels";
-import { readOrders } from "./service";
+import { readOrderReceipts } from "./receipts";
+import { listOrderEvents, readOrders } from "./service";
 
 type Side = "buyer" | "supplier";
 const snapshotSchema = z.object({
@@ -38,11 +41,16 @@ const snapshotSchema = z.object({
 
 export async function OrdersPage({ side, id }: { side: Side; id?: string }) {
   try {
-    const orders = await readOrders(
-      await requireSession(),
-      side,
-      id ? requestId(id) : undefined,
-    );
+    const identity = await requireSession();
+    const orderId = id ? requestId(id) : undefined;
+    const orders = await readOrders(identity, side, orderId);
+    const detailData = orderId
+      ? await Promise.all([
+          listOrderEvents(identity, side, orderId),
+          listOrderAttachments(identity, side, orderId),
+          readOrderReceipts(identity, side, orderId),
+        ])
+      : null;
     const root = side === "buyer" ? "/pedidos" : "/fornecedores/pedidos";
     const title = side === "buyer" ? "Meus pedidos" : "Pedidos recebidos";
     return (
@@ -209,6 +217,36 @@ export async function OrdersPage({ side, id }: { side: Side; id?: string }) {
                 status={order.status}
                 detail={!!id}
               />
+              {detailData && (
+                <OrderDetailPanel
+                  orderId={order.id}
+                  side={side}
+                  status={order.status}
+                  canResolveDivergence={detailData[2].canResolveDivergence}
+                  events={detailData[0].map((ev) => ({
+                    ...ev,
+                    createdAt: ev.createdAt.toISOString(),
+                  }))}
+                  attachments={detailData[1].map((att) => ({
+                    id: att.id,
+                    kind: att.kind,
+                    label: att.label,
+                    mime: att.mime,
+                    sizeBytes: att.sizeBytes,
+                    scanStatus: att.scanStatus,
+                    createdAt: att.createdAt.toISOString(),
+                  }))}
+                  itemsSummary={detailData[2].itemsSummary}
+                  receipts={detailData[2].receipts.map((receipt) => ({
+                    ...receipt,
+                    receivedAt: receipt.receivedAt.toISOString(),
+                  }))}
+                  divergences={detailData[2].divergences.map((div) => ({
+                    ...div,
+                    createdAt: div.createdAt.toISOString(),
+                  }))}
+                />
+              )}
             </article>
           );
         })}
