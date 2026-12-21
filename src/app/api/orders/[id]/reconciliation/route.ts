@@ -20,6 +20,7 @@ import { readAttachmentFile } from "@/modules/rfq/negotiation-http";
 import { getConfiguredStorageMaxBytes } from "@/modules/storage";
 
 type Context = { params: Promise<{ id: string }> };
+const MAX_ATTACHMENT_JSON_BYTES = 1024 * 1024;
 
 export function GET(request: Request, { params }: Context) {
   return respond(async (correlationId) => {
@@ -48,6 +49,7 @@ export const POST = limitRoute(
         const { attachmentId, fields } = await readInput(
           request,
           attachedFiscalInput,
+          MAX_ATTACHMENT_JSON_BYTES,
         );
         return json(
           await addAttachedFiscalDocument(

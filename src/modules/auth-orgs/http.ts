@@ -120,6 +120,7 @@ export function getClientIp(request: Request) {
 export async function readInput<T>(
   request: Request,
   schema: ZodType<T>,
+  maxBytes = 64 * 1024,
 ): Promise<T> {
   if (
     request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !==
@@ -136,7 +137,7 @@ export async function readInput<T>(
     const { done, value } = await reader.read();
     if (done) break;
     bytes += value.byteLength;
-    if (bytes > 64 * 1024) {
+    if (bytes > maxBytes) {
       await reader.cancel();
       throw new AuthError(413, "Dados demais para uma única solicitação.");
     }

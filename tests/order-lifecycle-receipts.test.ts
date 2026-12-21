@@ -873,6 +873,68 @@ describe.skipIf(!managementUrl)(
       expect(confirmation.status).toBe(201);
     });
 
+    it("accepts a fiscal attachment with 990 lines and bounds the larger JSON body", async () => {
+      const { orderId } = await seedOrder(
+        buyer.organizationId,
+        buyer.userId,
+        supplier.organizationId,
+      );
+      const ctx = { params: Promise.resolve({ id: orderId }) };
+      const root = `/api/orders/${orderId}`;
+      cookie.value = buyer.token;
+      const form = new FormData();
+      form.append("file", pdfFile());
+      form.append("side", "buyer");
+      form.append("kind", "INVOICE");
+      const attachment = await uploadAttachment(
+        new Request(`http://localhost:3000${root}/attachments`, {
+          method: "POST",
+          headers: { Origin: "http://localhost:3000" },
+          body: form,
+        }),
+        ctx,
+      );
+      expect(attachment.status).toBe(201);
+      const { id: attachmentId } = await attachment.json();
+      await getDb()
+        .update(privateStorageObjects)
+        .set({ scanStatus: "CLEAN" })
+        .where(eq(privateStorageObjects.id, attachmentId));
+      const input = {
+        attachmentId,
+        fields: {
+          reference: "NF-990",
+          total: "990",
+          items: Array.from({ length: 990 }, (_, index) => ({
+            line: String(index + 1),
+            description: "🎟".repeat(60),
+            unit: "UN",
+            quantity: "1",
+            unitPrice: "1",
+            total: "1",
+          })),
+        },
+      };
+      const path = `${root}/reconciliation`;
+      expect(Buffer.byteLength(JSON.stringify(input))).toBeGreaterThan(
+        64 * 1024,
+      );
+      expect(
+        (
+          await importFiscalRoute(
+            request("POST", path, {
+              ...input,
+              padding: " ".repeat(1024 * 1024),
+            }),
+            ctx,
+          )
+        ).status,
+      ).toBe(413);
+      expect(
+        (await importFiscalRoute(request("POST", path, input), ctx)).status,
+      ).toBe(201);
+    });
+
     it("handles partial receipts, idempotency, excess justification, damage divergences, authorized corrections and snapshot immutability", async () => {
       const { orderId, orderItemId } = await seedOrder(
         buyer.organizationId,
