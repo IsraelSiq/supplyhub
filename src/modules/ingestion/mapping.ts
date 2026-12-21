@@ -70,7 +70,7 @@ export function resolveAndValidateColumnMap(
   if (explicitEntries.length === 0) {
     const autoMap = suggestColumnMap(trimmedHeaders);
     const effectiveHeaders = trimmedHeaders.map((h) =>
-      h ? (autoMap[h] ?? normalizeCatalogImportHeader(h)) : "",
+      h ? (autoMap[h] ?? "") : "",
     );
     const hasIdentity = effectiveHeaders.some(
       (h) => h === "product_name" || h === "product_id" || h === "gtin_ean",
