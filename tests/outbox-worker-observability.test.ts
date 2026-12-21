@@ -279,13 +279,28 @@ describe.skipIf(!managementUrl)(
         ]),
       );
 
-      // Simulate an expired delivery token on the invite while the RFQ is still open
+      // Expired delivery token on the invite cannot be reactivated by requeue
       const magicSecret = process.env.NOTIFICATIONS_MAGIC_SECRET!;
       await db
         .update(rfqInvites)
         .set({
           magicTokenHash: "0".repeat(64),
           tokenExpiresAt: new Date(Date.now() - 60_000),
+        })
+        .where(eq(rfqInvites.id, invite.id));
+
+      const expiredRequeueRes = await requeueOutbox(
+        request("POST", `/api/admin/outbox/${outboxRows[0].id}/requeue`),
+        params(outboxRows[0].id),
+      );
+      expect(expiredRequeueRes.status).toBe(409);
+
+      // Reset invite to unissued state (no expired token) so requeue is allowed
+      await db
+        .update(rfqInvites)
+        .set({
+          magicTokenHash: null,
+          tokenExpiresAt: null,
         })
         .where(eq(rfqInvites.id, invite.id));
 

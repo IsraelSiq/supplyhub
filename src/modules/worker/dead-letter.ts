@@ -136,14 +136,10 @@ export async function requeueDeadLetterJob(
         invite.magicTokenHash &&
         (!invite.tokenExpiresAt || invite.tokenExpiresAt <= now)
       ) {
-        await tx
-          .update(rfqInvites)
-          .set({
-            magicTokenHash: null,
-            tokenExpiresAt: null,
-            updatedAt: now,
-          })
-          .where(eq(rfqInvites.id, invite.id));
+        throw new AuthError(
+          409,
+          "O link do convite expirou e não pode ser reativado por reprocessamento.",
+        );
       }
     }
 
