@@ -76,31 +76,21 @@ export async function recordPublicOfferPriceSnapshots(
   });
 
   const minOrderQuantity = Math.max(input.minOrderQuantity, 1);
-  const points: Array<{ quantity: number; unitPriceCents: number }> = [];
+  const pointsByQuantity = new Map<number, number>();
   if (input.referencePriceCents !== null) {
-    points.push({
-      quantity: minOrderQuantity,
-      unitPriceCents: input.referencePriceCents,
-    });
+    pointsByQuantity.set(minOrderQuantity, input.referencePriceCents);
   }
   for (const tier of input.tiers) {
     if (tier.maxQuantity != null && tier.maxQuantity < minOrderQuantity) {
       continue;
     }
     const effectiveQuantity = Math.max(tier.minQuantity, minOrderQuantity);
-    if (
-      !points.some(
-        (point) =>
-          point.quantity === effectiveQuantity &&
-          point.unitPriceCents === tier.unitPriceCents,
-      )
-    ) {
-      points.push({
-        quantity: effectiveQuantity,
-        unitPriceCents: tier.unitPriceCents,
-      });
-    }
+    pointsByQuantity.set(effectiveQuantity, tier.unitPriceCents);
   }
+  const points = Array.from(pointsByQuantity, ([quantity, unitPriceCents]) => ({
+    quantity,
+    unitPriceCents,
+  }));
 
   if (points.length === 0) return;
 
