@@ -49,7 +49,7 @@ export const orderStatusTransitionInput = z.object({
     z.enum(ORDER_TRANSITION_STATUSES),
   ),
   side: sideInput.optional(),
-  reason: z.string().trim().min(3).max(500).optional(),
+  reason: z.string().trim().min(1).max(500).optional(),
   idempotencyKey: z.string().trim().min(1).max(128).optional(),
 });
 
