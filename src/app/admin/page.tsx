@@ -15,9 +15,20 @@ import {
   type OperationalSnapshot,
 } from "@/modules/admin";
 import { adminGuard } from "./guard";
+import { OutboxRequeueButton } from "./outbox-requeue-button";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Monitor operacional · Admin · SupplyHub" };
+
+function formatLag(lagMs: number | null) {
+  if (lagMs === null) return "—";
+  if (lagMs < 1_000) return `${lagMs} ms`;
+  const seconds = Math.round(lagMs / 1_000);
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.round(minutes / 60)}h`;
+}
 
 const dateTime = new Intl.DateTimeFormat("pt-BR", {
   dateStyle: "short",
@@ -140,32 +151,83 @@ function OperationalMonitor({ snapshot }: { snapshot: OperationalSnapshot }) {
             <CardTitle>Fila de notificações</CardTitle>
             <CardDescription>
               {outbox.oldestPendingAt
-                ? `Pendente mais antiga: ${dateTime.format(outbox.oldestPendingAt)}`
+                ? `Atraso máximo: ${formatLag(outbox.oldestPendingLagMs)} · desde ${dateTime.format(outbox.oldestPendingAt)}`
                 : "Nenhuma notificação pendente"}
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-3">
             <StatusList
               counts={{
                 PENDING: outbox.pending,
                 PROCESSING: outbox.processing,
                 SENT: outbox.sent,
                 FAILED: outbox.failed,
+                RETRIES: outbox.totalRetries,
               }}
               labels={{
                 PENDING: "Pendentes",
                 PROCESSING: "Processando",
                 SENT: "Enviadas",
-                FAILED: "Falharam",
+                FAILED: "Fila de falhas",
+                RETRIES: "Retentativas",
               }}
             />
           </CardContent>
         </Card>
       </div>
+      {outbox.byJobType.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Métricas por tipo de job</CardTitle>
+            <CardDescription>
+              Atraso, sucesso, falha terminal e retentativas por fila.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b text-muted-foreground">
+                    <th className="py-2 pr-4">Job</th>
+                    <th className="py-2 pr-4">Pendentes</th>
+                    <th className="py-2 pr-4">Enviados</th>
+                    <th className="py-2 pr-4">Falhas</th>
+                    <th className="py-2 pr-4">Retentativas</th>
+                    <th className="py-2 pr-4">Atraso</th>
+                    <th className="py-2">Duração média</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {outbox.byJobType.map((item) => (
+                    <tr key={item.type}>
+                      <td className="py-2 pr-4 font-medium">{item.type}</td>
+                      <td className="py-2 pr-4 tabular-nums">{item.pending}</td>
+                      <td className="py-2 pr-4 tabular-nums">{item.sent}</td>
+                      <td className="py-2 pr-4 tabular-nums">{item.failed}</td>
+                      <td className="py-2 pr-4 tabular-nums">{item.retries}</td>
+                      <td className="py-2 pr-4 tabular-nums">
+                        {formatLag(item.oldestPendingLagMs)}
+                      </td>
+                      <td className="py-2 tabular-nums">
+                        {item.avgDurationMs !== null
+                          ? `${item.avgDurationMs} ms`
+                          : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Falhas recentes de envio</CardTitle>
+            <CardTitle>Fila de falhas (dead-letter)</CardTitle>
+            <CardDescription>
+              Jobs que esgotaram retentativas podem ser reprocessados.
+            </CardDescription>
           </CardHeader>
           <CardContent>
             {snapshot.failedEvents.length === 0 ? (
@@ -175,17 +237,28 @@ function OperationalMonitor({ snapshot }: { snapshot: OperationalSnapshot }) {
             ) : (
               <ul className="space-y-2 text-sm">
                 {snapshot.failedEvents.map((event) => (
-                  <li key={event.id} className="rounded-md border p-2">
-                    <p className="font-medium">{event.type}</p>
-                    <p className="text-muted-foreground">
-                      {event.attempts} tentativas ·{" "}
-                      {dateTime.format(event.createdAt)}
-                    </p>
-                    {event.lastError && (
-                      <p className="truncate text-destructive">
-                        {event.lastError}
+                  <li
+                    key={event.id}
+                    className="flex flex-wrap items-start justify-between gap-3 rounded-md border p-2"
+                  >
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <p className="font-medium">{event.type}</p>
+                      <p className="text-muted-foreground">
+                        {event.attempts}/{event.maxAttempts} tentativas ·{" "}
+                        {dateTime.format(
+                          event.deadLetteredAt ?? event.createdAt,
+                        )}
                       </p>
-                    )}
+                      <p className="truncate font-mono text-xs text-muted-foreground">
+                        correlation: {event.correlationId}
+                      </p>
+                      {event.lastError && (
+                        <p className="truncate text-destructive">
+                          {event.lastError}
+                        </p>
+                      )}
+                    </div>
+                    <OutboxRequeueButton jobId={event.id} />
                   </li>
                 ))}
               </ul>

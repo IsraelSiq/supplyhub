@@ -12,7 +12,11 @@ import {
 import { companyName, notFound, workflowActor } from "./access";
 import type { SendInput } from "./input";
 import { matchSuppliers, supplierCap } from "./matching";
-import { appLink, enqueueEmail } from "./notifications";
+import {
+  appLink,
+  enqueueEmail,
+  listRfqFailedDeliveryCounts,
+} from "./notifications";
 
 export async function sendRfq(
   identity: TenantIdentity,
@@ -106,11 +110,13 @@ export async function sendRfq(
         supplierName: companyName(supplier),
         itemCount: items.length,
       };
-      await enqueueEmail(tx, supplier.email, {
+      const queuedEmail = await enqueueEmail(tx, supplier.email, {
         type: "RFQ_INVITE_SENT",
         aggregateType: "rfq_invite",
         aggregateId: invite.id,
         channel: "EMAIL",
+        idempotencyKey: `rfq-invite:${invite.id}`,
+        correlationId,
         payload: { ...payload, inviteId: invite.id },
       });
       const event = {
@@ -123,7 +129,11 @@ export async function sendRfq(
       } catch {
         whatsAppUrl = buildEventWhatsAppLink(event);
       }
-      invites.push({ supplierName: companyName(supplier), whatsAppUrl });
+      invites.push({
+        supplierName: companyName(supplier),
+        whatsAppUrl,
+        emailQueued: Boolean(queuedEmail),
+      });
     }
     await recordAuditEvent(tx, {
       organizationId: buyer.id,
@@ -147,11 +157,19 @@ export async function sendRfq(
 export function listRfqs(identity: TenantIdentity) {
   return getDb().transaction(async (tx) => {
     const buyer = await workflowActor(tx, identity, "buyer");
-    return tx
+    const rows = await tx
       .select()
       .from(rfqs)
       .where(eq(rfqs.buyerOrganizationId, buyer.id))
       .orderBy(desc(rfqs.createdAt));
+    const failedCounts = await listRfqFailedDeliveryCounts(
+      tx,
+      rows.map((row) => row.id),
+    );
+    return rows.map((row) => ({
+      ...row,
+      failedDeliveryCount: failedCounts[row.id] ?? 0,
+    }));
   });
 }
 

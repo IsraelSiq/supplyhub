@@ -22,7 +22,11 @@ import { compare } from "@/modules/quotes/comparison";
 import { businessDate } from "@/modules/quotes/input";
 import { submittedQuotes } from "@/modules/quotes/service";
 import { companyName, notFound, workflowActor } from "@/modules/rfq/access";
-import { appLink, enqueueEmail } from "@/modules/rfq/notifications";
+import {
+  appLink,
+  enqueueEmail,
+  listRfqInviteDeliveries,
+} from "@/modules/rfq/notifications";
 
 type Mode = "single" | "split";
 type Side = "buyer" | "supplier";
@@ -67,10 +71,12 @@ export async function readComparison(identity: TenantIdentity, id: string) {
       id,
       false,
     );
+    const deliveries = await listRfqInviteDeliveries(tx, rfq.id);
     return {
       rfq,
       items,
       plans,
+      deliveries,
       offers: offers.map(({ supplierEmail: _email, ...offer }) => {
         void _email;
         return offer;
@@ -369,6 +375,8 @@ export async function updateOrderStatus(
         channel: "EMAIL",
         aggregateType: "purchase_order",
         aggregateId: id,
+        idempotencyKey: `order-confirmed:${id}`,
+        correlationId,
         payload: {
           recipientName: companyName(buyer),
           orderReference: id.slice(0, 8).toUpperCase(),

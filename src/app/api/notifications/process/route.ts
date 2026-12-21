@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import {
+  recordAuditEvent,
   resolveCorrelationId,
   runWithCorrelationId,
   withCorrelationHeader,
@@ -15,6 +16,10 @@ import {
   OutboxDispatcher,
   type EmailAdapter,
 } from "@/modules/notifications";
+import {
+  createStructuredLogger,
+  sanitizeOperationalError,
+} from "@/modules/observability";
 
 const headers = { "Cache-Control": "no-store" };
 
@@ -53,11 +58,15 @@ export async function POST(request: Request) {
 
     try {
       const db = getDb();
+      const logger = createStructuredLogger({
+        component: "notifications-worker",
+      });
       const tokens = new MagicTokenService(
         createDrizzleMagicTokenStore(db, correlationId),
       );
       let email: EmailAdapter | undefined;
       const dispatcher = new OutboxDispatcher(createDrizzleOutboxStore(db), {
+        logger,
         email: {
           send(message) {
             email ??= createEmailAdapter();
@@ -76,6 +85,24 @@ export async function POST(request: Request) {
           const { token } = await tokens.issueDeliveryToken(inviteId, secret);
           return new URL(`/r/${token}`, origin).href;
         },
+        async onDeadLetter({ row, reason, correlationId: jobCorrelationId }) {
+          await recordAuditEvent(db, {
+            action: "outbox.dead_lettered",
+            entityType: "outbox_event",
+            entityId: row.id,
+            outcome: "FAILURE",
+            source: "WORKER",
+            correlationId: jobCorrelationId,
+            metadata: {
+              jobType: row.type,
+              aggregateType: row.aggregateType,
+              aggregateId: row.aggregateId,
+              channel: row.channel,
+              attempts: row.attempts,
+              reason,
+            },
+          });
+        },
       });
       return withCorrelationHeader(
         NextResponse.json(
@@ -84,7 +111,12 @@ export async function POST(request: Request) {
         ),
         correlationId,
       );
-    } catch {
+    } catch (error) {
+      createStructuredLogger({ component: "notifications-worker" }).error(
+        "worker.endpoint.failed",
+        { reason: sanitizeOperationalError(error) },
+        correlationId,
+      );
       return withCorrelationHeader(
         NextResponse.json({ error: "unavailable" }, { status: 503, headers }),
         correlationId,

@@ -272,6 +272,8 @@ export async function submitQuote(
       channel: "EMAIL",
       aggregateType: "quote",
       aggregateId: quote.id,
+      idempotencyKey: `quote-submitted:${quote.id}`,
+      correlationId,
       payload: {
         buyerName: companyName(buyer),
         supplierName: companyName(invite.supplier),
