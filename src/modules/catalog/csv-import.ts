@@ -31,6 +31,7 @@ import {
   normalizeUnitPriceCents,
   type BaseUnit,
 } from "./units";
+import { recordPublicOfferPriceSnapshots } from "@/modules/price-history/recording";
 
 const MAX_PRICE_CENTS = MAX_PG_INT32;
 const PRICE_LIMIT = "R$ 21.474.836,47";
@@ -1144,6 +1145,20 @@ export async function importOffersFromCsv(
               unitPriceCents: tier.unitPriceCents,
             })),
           );
+        }
+
+        if ((row.isActive ?? true) && row.priceMode === "PUBLIC_PRICE") {
+          await recordPublicOfferPriceSnapshots(tx, {
+            offerId: upsertedOffer.id,
+            productId,
+            supplierOrganizationId: params.supplierOrganizationId,
+            baseUnit: matchedProduct?.baseUnit ?? row.baseUnit,
+            packUnit: row.packUnit,
+            packQuantity: row.packQuantity,
+            minOrderQuantity: row.minOrderQuantity,
+            referencePriceCents: row.referencePriceCents,
+            tiers: row.tiers,
+          });
         }
 
         return { createdProduct };

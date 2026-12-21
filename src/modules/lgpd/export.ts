@@ -9,6 +9,7 @@ import {
   organizationAddresses,
   organizationDocuments,
   organizations,
+  productPriceSnapshots,
   purchaseOrderItems,
   purchaseOrders,
   quoteItems,
@@ -265,6 +266,7 @@ export async function buildOrganizationExportPayload(
     orgRfqs,
     orgQuotes,
     orgOrders,
+    orgPriceSnapshots,
     orgRequests,
     orgAuditTrail,
   ] = await Promise.all([
@@ -382,6 +384,40 @@ export async function buildOrganizationExportPayload(
         ),
       )
       .orderBy(desc(purchaseOrders.createdAt)),
+    db
+      .select({
+        id: productPriceSnapshots.id,
+        productId: productPriceSnapshots.productId,
+        source: productPriceSnapshots.source,
+        visibility: productPriceSnapshots.visibility,
+        currency: productPriceSnapshots.currency,
+        unitPriceCents: productPriceSnapshots.unitPriceCents,
+        normalizedUnitPriceCents:
+          productPriceSnapshots.normalizedUnitPriceCents,
+        baseUnit: productPriceSnapshots.baseUnit,
+        packUnit: productPriceSnapshots.packUnit,
+        packQuantity: productPriceSnapshots.packQuantity,
+        quantity: productPriceSnapshots.quantity,
+        freightType: productPriceSnapshots.freightType,
+        freightCents: productPriceSnapshots.freightCents,
+        taxesIncluded: productPriceSnapshots.taxesIncluded,
+        unavailableComponents: productPriceSnapshots.unavailableComponents,
+        observedAt: productPriceSnapshots.observedAt,
+        validUntil: productPriceSnapshots.validUntil,
+        retainUntil: productPriceSnapshots.retainUntil,
+      })
+      .from(productPriceSnapshots)
+      .where(
+        or(
+          eq(productPriceSnapshots.ownerOrganizationId, orgId),
+          and(
+            eq(productPriceSnapshots.visibility, "PUBLIC"),
+            eq(productPriceSnapshots.supplierOrganizationId, orgId),
+          ),
+        ),
+      )
+      .orderBy(desc(productPriceSnapshots.observedAt))
+      .limit(500),
     db
       .select({
         id: lgpdRequests.id,
@@ -521,6 +557,7 @@ export async function buildOrganizationExportPayload(
           items: orderItemsByOrder.get(order.id) ?? [],
         }),
       ),
+      priceHistorySnapshots: orgPriceSnapshots,
       lgpdRequests: orgRequests,
       auditTrail: orgAuditTrail,
     },

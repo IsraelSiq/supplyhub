@@ -14,6 +14,7 @@ import { recordAuditEvent } from "@/modules/audit";
 import { AuthError } from "@/modules/auth-orgs/errors";
 import type { TenantIdentity, Transaction } from "@/modules/auth-orgs/session";
 import { normalizeUnitPriceCents } from "@/modules/catalog/units";
+import { recordQuotePriceSnapshots } from "@/modules/price-history/recording";
 import {
   createDrizzleMagicTokenStore,
   MagicTokenService,
@@ -249,6 +250,31 @@ export async function submitQuote(
       .values(
         input.paymentTerms.map((term) => ({ ...term, quoteId: quote.id })),
       );
+    const rfqItemById = new Map(items.map((row) => [row.id, row]));
+    await recordQuotePriceSnapshots(tx, {
+      quoteId: quote.id,
+      buyerOrganizationId: rfq.buyerOrganizationId,
+      supplierOrganizationId: invite.supplier.id,
+      freightType: input.freightType,
+      freightCents:
+        input.freightType !== "FOB" ? (input.freightCents ?? 0) : null,
+      validUntil: input.validUntil,
+      observedAt: now,
+      lines: input.items
+        .filter((item) => item.availability !== "UNAVAILABLE")
+        .map((item) => {
+          const rfqItem = rfqItemById.get(item.rfqItemId)!;
+          return {
+            quoteItemId: itemIds.get(item.rfqItemId)!,
+            productId: rfqItem.productId,
+            baseUnit: rfqItem.unit,
+            packUnit: item.packUnit!,
+            packQuantity: item.packQuantity!,
+            quantity: Number(rfqItem.quantity),
+            unitPriceCents: item.unitPriceCents!,
+          };
+        }),
+    });
     await tx
       .update(rfqInvites)
       .set({ status: "RESPONDED", updatedAt: now })

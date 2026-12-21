@@ -22,6 +22,7 @@ vi.mock("next/navigation", () => ({
 const POLICY: LgpdRetentionPolicy = {
   auditRetentionDays: 365,
   fiscalRetentionDays: 1825,
+  priceHistoryRetentionDays: 365,
   responseDeadlineDays: 15,
   exportRetentionDays: 15,
   provisional: true,

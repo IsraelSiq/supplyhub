@@ -14,6 +14,7 @@ import { recordAuditEvent } from "@/modules/audit";
 import { AuthError } from "@/modules/auth-orgs/errors";
 import type { TenantIdentity, Transaction } from "@/modules/auth-orgs/session";
 import { BASE_UNITS } from "@/modules/catalog/units";
+import { recordPurchaseOrderPriceSnapshots } from "@/modules/price-history/recording";
 import {
   createDrizzleMagicTokenStore,
   MagicTokenService,
@@ -207,6 +208,32 @@ export async function checkout(
           };
         }),
       );
+      await recordPurchaseOrderPriceSnapshots(tx, {
+        purchaseOrderId: order.id,
+        quoteId: offer.id,
+        buyerOrganizationId: buyer.id,
+        supplierOrganizationId: offer.supplierOrganizationId,
+        freightType: offer.freightType,
+        freightCents: award.freightUnknown ? null : award.freightCents,
+        freightUnknown: award.freightUnknown,
+        observedAt: now,
+        lines: awardedLines.map((line) => {
+          const item = items.find((row) => row.id === line.rfqItemId)!;
+          const quoteLine = offer.lines.find(
+            (row) => row.id === line.quoteItemId,
+          )!;
+          return {
+            purchaseOrderItemId: line.orderItemId,
+            quoteItemId: quoteLine.id,
+            productId: item.productId,
+            baseUnit: item.unit,
+            packUnit: quoteLine.packUnit,
+            packQuantity: Number(quoteLine.packQuantity),
+            quantity: Number(item.quantity),
+            unitPriceCents: line.packPriceCents,
+          };
+        }),
+      });
       await recordAuditEvent(tx, {
         organizationId: buyer.id,
         actorUserId: identity.userId,

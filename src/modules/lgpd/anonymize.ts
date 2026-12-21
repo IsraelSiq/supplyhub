@@ -9,6 +9,7 @@ import {
   organizationAddresses,
   organizations,
   privateStorageObjects,
+  productPriceSnapshots,
   purchaseOrders,
   supplierCoverageAreas,
   supplierPublicProfiles,
@@ -332,6 +333,27 @@ export async function anonymizeOrganizationInTx(
   await tx
     .delete(supplierPublicProfiles)
     .where(eq(supplierPublicProfiles.organizationId, org.id));
+
+  // Delete public offer price snapshots and non-fiscal own price snapshots on org anonymization.
+  // Purchased order price snapshots follow the same fiscal retention rule as purchase_orders.
+  await tx
+    .delete(productPriceSnapshots)
+    .where(
+      and(
+        eq(productPriceSnapshots.supplierOrganizationId, org.id),
+        eq(productPriceSnapshots.visibility, "PUBLIC"),
+      ),
+    );
+  await tx
+    .delete(productPriceSnapshots)
+    .where(
+      fiscal.hasActiveFiscalRetention
+        ? and(
+            eq(productPriceSnapshots.ownerOrganizationId, org.id),
+            ne(productPriceSnapshots.source, "PURCHASED_ORDER"),
+          )
+        : eq(productPriceSnapshots.ownerOrganizationId, org.id),
+    );
 
   await revokeOrganizationSessions(tx, org.id, "LGPD_ANONYMIZED");
   const invalidatedObjects = await invalidatePriorExportsInTx(tx, {
