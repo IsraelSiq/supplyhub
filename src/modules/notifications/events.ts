@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DOCUMENT_TYPES } from "@/modules/compliance/restriction";
 
 export const notificationLinkSchema = z.url({ protocol: /^https?$/ }).refine(
   (link) => {
@@ -38,10 +39,20 @@ export const orderConfirmedSchema = z.object({
   }),
 });
 
+const supplierDocumentExpiringSchema = z.object({
+  type: z.literal("SUPPLIER_DOCUMENT_EXPIRING"),
+  payload: z.object({
+    documentType: z.enum(DOCUMENT_TYPES),
+    validUntil: z.iso.date(),
+    threshold: z.literal([30, 7]),
+  }),
+});
+
 export const notificationEventSchema = z.discriminatedUnion("type", [
   rfqInviteSentSchema,
   quoteSubmittedSchema,
   orderConfirmedSchema,
+  supplierDocumentExpiringSchema,
 ]);
 
 export type RfqInviteSent = z.infer<typeof rfqInviteSentSchema>;
@@ -55,6 +66,7 @@ export const queuedEventSchema = z.discriminatedUnion("type", [
   }),
   quoteSubmittedSchema,
   orderConfirmedSchema,
+  supplierDocumentExpiringSchema,
 ]);
 
 export const notificationChannelSchema = z.enum([

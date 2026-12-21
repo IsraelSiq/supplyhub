@@ -1,3 +1,4 @@
+import { DOCUMENT_TYPE_LABELS } from "@/modules/compliance/restriction";
 import type {
   NotificationEvent,
   OrderConfirmed,
@@ -71,6 +72,8 @@ export function eventWhatsAppMessage(event: NotificationEvent): string {
       return quoteSubmittedWhatsAppMessage(event.payload);
     case "ORDER_CONFIRMED":
       return orderConfirmedWhatsAppMessage(event.payload);
+    case "SUPPLIER_DOCUMENT_EXPIRING":
+      return `${DOCUMENT_TYPE_LABELS[event.payload.documentType]} vence em ${event.payload.validUntil}.`;
   }
 }
 

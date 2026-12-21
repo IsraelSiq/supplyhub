@@ -2,11 +2,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST as processPending } from "@/app/api/notifications/process/route";
 import { POST as verify } from "@/app/api/notifications/magic-links/verify/route";
 import { POST as whatsappLink } from "@/app/api/notifications/whatsapp-link/route";
+import {
+  enqueueSupplierDocumentReminders,
+  purgeSupplierDocumentFiles,
+} from "@/modules/compliance/supplier-document-reminders";
 import { eventExamples, inviteId, orgId, rfqId } from "./fixtures.test-support";
 import { MagicTokenService } from "./magic-tokens";
 import { OutboxDispatcher } from "./outbox";
 
 vi.mock("@/db", () => ({ getDb: () => ({}) }));
+vi.mock("@/modules/compliance/supplier-document-reminders", () => ({
+  enqueueSupplierDocumentReminders: vi.fn(),
+  purgeSupplierDocumentFiles: vi.fn(),
+}));
 vi.mock("@/modules/platform/rate-limit-store", () => ({
   consumeBucket: async () => ({ attempts: 1, resetsAt: Date.now() + 60_000 }),
   findRateLimitedInvite: async () => undefined,
@@ -37,11 +45,14 @@ describe("notification routes", () => {
       .mockResolvedValue([]);
     expect((await processPending(post())).status).toBe(401);
     expect(dispatch).not.toHaveBeenCalled();
+    expect(enqueueSupplierDocumentReminders).not.toHaveBeenCalled();
     const response = await processPending(
       post(undefined, { authorization: `Bearer ${secret}` }),
     );
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(enqueueSupplierDocumentReminders).toHaveBeenCalledOnce();
+    expect(purgeSupplierDocumentFiles).toHaveBeenCalledOnce();
     await expect(response.json()).resolves.toEqual({ results: [] });
   });
 

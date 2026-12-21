@@ -78,6 +78,7 @@ const defaultNotificationTypes = [
   "RFQ_INVITE_SENT",
   "QUOTE_SUBMITTED",
   "ORDER_CONFIRMED",
+  "SUPPLIER_DOCUMENT_EXPIRING",
 ];
 
 export function createDrizzleOutboxStore(
@@ -252,6 +253,11 @@ export type DispatchResult = {
 type DispatcherOptions = {
   email: EmailAdapter;
   makeInviteLink: (inviteId: string) => Promise<string>;
+  supplierDocumentReminderIsCurrent?: (
+    id: string,
+    recipient: string,
+    threshold: number,
+  ) => Promise<boolean>;
   workerId?: string;
   maxAttempts?: number;
   baseDelayMs?: number;
@@ -283,6 +289,7 @@ export class OutboxDispatcher {
         RFQ_INVITE_SENT: handler,
         QUOTE_SUBMITTED: handler,
         ORDER_CONFIRMED: handler,
+        SUPPLIER_DOCUMENT_EXPIRING: handler,
       },
       {
         workerId: options.workerId,
@@ -343,6 +350,20 @@ export class OutboxDispatcher {
       recipientEmail: row.payload.recipientEmail,
     });
     if (input.channel === "IN_APP") return;
+    if (input.type === "SUPPLIER_DOCUMENT_EXPIRING") {
+      if (input.channel !== "EMAIL" || !input.recipientEmail) return;
+      const isCurrent = this.options.supplierDocumentReminderIsCurrent;
+      if (!isCurrent)
+        throw new Error("Verificação do documento não configurada.");
+      if (
+        !(await isCurrent(
+          input.aggregateId,
+          input.recipientEmail,
+          input.payload.threshold,
+        ))
+      )
+        return;
+    }
 
     let event: NotificationEvent;
     if (input.type === "RFQ_INVITE_SENT") {
