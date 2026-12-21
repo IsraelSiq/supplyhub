@@ -223,7 +223,10 @@ export async function getRequisition(identity: TenantIdentity, id: string) {
       .from(purchaseRequisitionEvents)
       .leftJoin(users, eq(users.id, purchaseRequisitionEvents.actorUserId))
       .where(eq(purchaseRequisitionEvents.requisitionId, requisition.id))
-      .orderBy(asc(purchaseRequisitionEvents.createdAt));
+      .orderBy(
+        asc(purchaseRequisitionEvents.createdAt),
+        asc(purchaseRequisitionEvents.id),
+      );
 
     const userIds = [
       requisition.requesterUserId,
@@ -340,6 +343,7 @@ export async function createRequisition(
       fromStatus: null,
       toStatus: "DRAFT",
       metadata: { itemCount: items.length, urgency: input.urgency },
+      createdAt: now,
     });
 
     if (input.submit) {
@@ -351,6 +355,7 @@ export async function createRequisition(
         fromStatus: "DRAFT",
         toStatus: "PENDING_APPROVAL",
         metadata: { itemCount: items.length },
+        createdAt: new Date(now.getTime() + 1),
       });
     }
 
