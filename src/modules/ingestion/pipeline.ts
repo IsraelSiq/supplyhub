@@ -1772,6 +1772,14 @@ export async function reprocessIngestionJob(
   const overrides = params.rowOverrides ?? {};
   const mergedRows = original.failedItems.map((item) => {
     const rowOverride = overrides[String(item.rowNumber)] ?? {};
+    const hadFormulaError = item.errors.some((e) => /fórmula/i.test(e));
+    if (hadFormulaError && Object.keys(rowOverride).length === 0) {
+      throw new IngestionError(
+        "FORMULA_CORRECTION_REQUIRED",
+        `A linha ${item.rowNumber} foi rejeitada por conter fórmula e exige correção explícita antes de reprocessar.`,
+        422,
+      );
+    }
     return { ...item.rawData, ...rowOverride };
   });
 
