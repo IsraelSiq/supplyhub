@@ -11,6 +11,7 @@ import {
   privateStorageObjects,
   purchaseOrders,
   supplierCoverageAreas,
+  supplierPublicProfiles,
   users,
 } from "@/db/schema";
 import { AuthError } from "@/modules/auth-orgs/errors";
@@ -328,6 +329,9 @@ export async function anonymizeOrganizationInTx(
   await tx
     .delete(supplierCoverageAreas)
     .where(eq(supplierCoverageAreas.organizationId, org.id));
+  await tx
+    .delete(supplierPublicProfiles)
+    .where(eq(supplierPublicProfiles.organizationId, org.id));
 
   await revokeOrganizationSessions(tx, org.id, "LGPD_ANONYMIZED");
   const invalidatedObjects = await invalidatePriorExportsInTx(tx, {

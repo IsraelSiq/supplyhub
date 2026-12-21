@@ -13,6 +13,7 @@ export const ROUTE_AUTHORIZATION = {
   "GET /api/admin/supplier-documents": "platform-admin",
   "GET /api/admin/supplier-documents/[id]": "platform-admin",
   "PATCH /api/admin/supplier-documents/[id]": "platform-admin",
+  "PATCH /api/admin/supplier-profiles/[organizationId]": "platform-admin",
   "POST /api/auth/login": "public",
   "POST /api/auth/logout": "public",
   "POST /api/auth/register": "public",
@@ -86,6 +87,8 @@ export const ROUTE_AUTHORIZATION = {
   "POST /api/rfqs/match": "session",
   "GET /api/rfqs/products": "session",
   "GET /api/search": "public",
+  "GET /api/supplier-profile/me": "supplier",
+  "PUT /api/supplier-profile/me": "supplier",
 } as const satisfies Record<RateLimitedRoute, string> & Record<string, string>;
 
 export const API_ROUTE_POLICIES = Object.fromEntries(

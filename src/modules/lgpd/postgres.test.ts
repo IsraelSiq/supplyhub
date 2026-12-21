@@ -27,6 +27,7 @@ import {
   quotes,
   rfqInvites,
   rfqs,
+  supplierPublicProfiles,
   users,
 } from "@/db/schema";
 import { getSessionStatus } from "@/modules/auth-orgs/session";
@@ -532,7 +533,7 @@ describe.skipIf(!managementUrl)("LGPD lifecycle with PostgreSQL", () => {
     expect(preservedOrder.totalCents).toBe(155000);
     expect(preservedOrder.termsSnapshot).toEqual(order.termsSnapshot);
 
-    // Org WITHOUT orders: anonymizes legalName and removes addresses too
+    // Org WITHOUT orders: anonymizes legalName and removes addresses/public profile too
     await getDb().insert(organizationAddresses).values({
       organizationId: buyerWithoutOrders.organizationId,
       label: "Matriz",
@@ -541,6 +542,17 @@ describe.skipIf(!managementUrl)("LGPD lifecycle with PostgreSQL", () => {
       city: "São Paulo",
       addressLine: "Rua Teste, 100",
     });
+    await getDb()
+      .insert(supplierPublicProfiles)
+      .values({
+        organizationId: buyerWithoutOrders.organizationId,
+        slug: `anon-profile-${buyerWithoutOrders.organizationId.slice(0, 8)}`,
+        displayName: "Contato comercial antigo",
+        contactEmail: "contato.antigo@example.com",
+        showContactEmail: true,
+        published: true,
+        reviewStatus: "APPROVED",
+      });
     cookie.token = buyerWithoutOrders.token;
     const req2Res = await createRequest(
       request("POST", "/api/lgpd/requests", {
@@ -575,6 +587,16 @@ describe.skipIf(!managementUrl)("LGPD lifecycle with PostgreSQL", () => {
         ),
       );
     expect(remainingAddresses).toHaveLength(0);
+    const remainingPublicProfiles = await getDb()
+      .select()
+      .from(supplierPublicProfiles)
+      .where(
+        eq(
+          supplierPublicProfiles.organizationId,
+          buyerWithoutOrders.organizationId,
+        ),
+      );
+    expect(remainingPublicProfiles).toHaveLength(0);
   });
 
   it("allows platform admins to track and update LGPD requests while blocking non-admins", async () => {

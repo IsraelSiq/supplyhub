@@ -39,6 +39,11 @@ export const documentStatus = pgEnum("document_status", [
   "EXPIRED",
 ]);
 
+export const supplierPublicProfileReviewStatus = pgEnum(
+  "supplier_public_profile_review_status",
+  ["PENDING", "APPROVED", "REJECTED"],
+);
+
 export const restrictionLevel = pgEnum("restriction_level", [
   "NONE",
   "RESTRICTED",

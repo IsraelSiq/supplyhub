@@ -20,6 +20,7 @@ const publicMatrix = {
   memberships: {},
   organization_addresses: { delete: true },
   supplier_coverage_areas: { delete: true },
+  supplier_public_profiles: { update: "slug" },
   organization_documents: {},
   private_storage_objects: {},
   lgpd_requests: {},
@@ -142,6 +143,8 @@ describe.skipIf(!managementUrl)("PostgreSQL isolation matrix", () => {
           VALUES (${ids.organization_addresses}, ${org}, 'Main', '01001000', 'SP', 'São Paulo', 'Main')`);
         await tx.execute(sql`INSERT INTO supplier_coverage_areas (id, organization_id, type)
           VALUES (${ids.supplier_coverage_areas}, ${org}, 'BRASIL')`);
+        await tx.execute(sql`INSERT INTO supplier_public_profiles (id, organization_id, slug, display_name)
+          VALUES (${ids.supplier_public_profiles}, ${org}, ${profile.toLowerCase() + "-matrix"}, ${profile})`);
         await tx.execute(sql`INSERT INTO organization_documents (id, organization_id, type, file_key)
           VALUES (${ids.organization_documents}, ${org}, 'OTHER', 'private')`);
         await tx.execute(sql`INSERT INTO private_storage_objects (id, organization_id, object_key, entity_type, entity_id, mime, size_bytes, sha256, retain_until, scan_status)

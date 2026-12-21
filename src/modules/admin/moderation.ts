@@ -16,6 +16,7 @@ import {
   organizationDocuments,
   organizations,
   supplierOffers,
+  supplierPublicProfiles,
 } from "@/db/schema";
 import { recordAuditEvent } from "@/modules/audit";
 import { AuthError } from "@/modules/auth-orgs/errors";
@@ -63,6 +64,10 @@ export function verificationStatus(
 
 export type ModerationRow = {
   id: string;
+  publicProfileReviewStatus:
+    (typeof supplierPublicProfiles.$inferSelect)["reviewStatus"] | null;
+  publicProfileSlug: string | null;
+  publicProfileUpdatedAt: string | null;
   legalName: string;
   tradeName: string | null;
   cnpj: string;
@@ -112,6 +117,9 @@ export async function listOrganizationsForModeration(
   const rows = await db
     .select({
       id: organizations.id,
+      publicProfileReviewStatus: supplierPublicProfiles.reviewStatus,
+      publicProfileSlug: supplierPublicProfiles.slug,
+      publicProfileUpdatedAt: supplierPublicProfiles.updatedAt,
       legalName: organizations.legalName,
       tradeName: organizations.tradeName,
       cnpj: organizations.cnpj,
@@ -124,6 +132,10 @@ export async function listOrganizationsForModeration(
       createdAt: organizations.createdAt,
     })
     .from(organizations)
+    .leftJoin(
+      supplierPublicProfiles,
+      eq(supplierPublicProfiles.organizationId, organizations.id),
+    )
     .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(
       sql`case ${organizations.status} when 'PENDING' then 0 when 'SUSPENDED' then 1 else 2 end`,
@@ -185,6 +197,7 @@ export async function listOrganizationsForModeration(
     const docs = documents.get(row.id) ?? emptyDocuments();
     return {
       ...row,
+      publicProfileUpdatedAt: row.publicProfileUpdatedAt?.toISOString() ?? null,
       members: members.get(row.id) ?? 0,
       offers: offers.get(row.id) ?? 0,
       documents: docs,
