@@ -861,12 +861,16 @@ export async function convertRequisitionToRfq(
         "Informe um CEP de entrega na requisição ou no perfil da empresa antes de converter em cotação.",
       );
     }
+    const usesCompanyCep =
+      !existing.deliveryCep ||
+      deliveryCep === normalizeCep(actor.company.cep ?? undefined);
     const deliveryState =
       existing.deliveryState ??
       stateFromCep(deliveryCep) ??
-      actor.company.state ??
-      null;
-    const deliveryCity = existing.deliveryCity ?? actor.company.city ?? null;
+      (usesCompanyCep ? (actor.company.state ?? null) : null);
+    const deliveryCity =
+      existing.deliveryCity ??
+      (usesCompanyCep ? (actor.company.city ?? null) : null);
 
     const items = await tx
       .select()
