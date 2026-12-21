@@ -1,5 +1,5 @@
 {
-  "id": "e95adbaf-3daf-409f-9a73-05bc1429c0bc",
+  "id": "4fedfd61-519f-47cd-9bf2-b6b278be2719",
   "prevId": "73f48059-4582-465a-9453-bb7296783f3c",
   "version": "7",
   "dialect": "postgresql",
@@ -4261,6 +4261,587 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
+    "public.purchase_order_attachments": {
+      "name": "purchase_order_attachments",
+      "schema": "",
+      "columns": {
+        "object_id": {
+          "name": "object_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "purchase_order_id": {
+          "name": "purchase_order_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "uploaded_by_organization_id": {
+          "name": "uploaded_by_organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "uploaded_by_user_id": {
+          "name": "uploaded_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "purchase_order_attachment_kind",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'OTHER'"
+        },
+        "label": {
+          "name": "label",
+          "type": "varchar(120)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "event_id": {
+          "name": "event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "receipt_id": {
+          "name": "receipt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "purchase_order_attachments_po_idx": {
+          "name": "purchase_order_attachments_po_idx",
+          "columns": [
+            {
+              "expression": "purchase_order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "purchase_order_attachments_object_id_private_storage_objects_id_fk": {
+          "name": "purchase_order_attachments_object_id_private_storage_objects_id_fk",
+          "tableFrom": "purchase_order_attachments",
+          "tableTo": "private_storage_objects",
+          "columnsFrom": [
+            "object_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "purchase_order_attachments_purchase_order_id_purchase_orders_id_fk": {
+          "name": "purchase_order_attachments_purchase_order_id_purchase_orders_id_fk",
+          "tableFrom": "purchase_order_attachments",
+          "tableTo": "purchase_orders",
+          "columnsFrom": [
+            "purchase_order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "purchase_order_attachments_uploaded_by_organization_id_organizations_id_fk": {
+          "name": "purchase_order_attachments_uploaded_by_organization_id_organizations_id_fk",
+          "tableFrom": "purchase_order_attachments",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "uploaded_by_organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "purchase_order_attachments_uploaded_by_user_id_users_id_fk": {
+          "name": "purchase_order_attachments_uploaded_by_user_id_users_id_fk",
+          "tableFrom": "purchase_order_attachments",
+          "tableTo": "users",
+          "columnsFrom": [
+            "uploaded_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "purchase_order_attachments_event_scope_fk": {
+          "name": "purchase_order_attachments_event_scope_fk",
+          "tableFrom": "purchase_order_attachments",
+          "tableTo": "purchase_order_events",
+          "columnsFrom": [
+            "purchase_order_id",
+            "event_id"
+          ],
+          "columnsTo": [
+            "purchase_order_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "purchase_order_attachments_receipt_scope_fk": {
+          "name": "purchase_order_attachments_receipt_scope_fk",
+          "tableFrom": "purchase_order_attachments",
+          "tableTo": "purchase_order_receipts",
+          "columnsFrom": [
+            "purchase_order_id",
+            "receipt_id"
+          ],
+          "columnsTo": [
+            "purchase_order_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.purchase_order_divergences": {
+      "name": "purchase_order_divergences",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "purchase_order_id": {
+          "name": "purchase_order_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "receipt_id": {
+          "name": "receipt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "purchase_order_item_id": {
+          "name": "purchase_order_item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reported_by_organization_id": {
+          "name": "reported_by_organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reported_by_user_id": {
+          "name": "reported_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "purchase_order_divergence_reason",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "numeric(14, 3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "purchase_order_divergence_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'OPEN'"
+        },
+        "resolved_by_user_id": {
+          "name": "resolved_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolved_at": {
+          "name": "resolved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolution_notes": {
+          "name": "resolution_notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "purchase_order_divergences_po_idx": {
+          "name": "purchase_order_divergences_po_idx",
+          "columns": [
+            {
+              "expression": "purchase_order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "purchase_order_divergences_item_idx": {
+          "name": "purchase_order_divergences_item_idx",
+          "columns": [
+            {
+              "expression": "purchase_order_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "purchase_order_divergences_purchase_order_id_purchase_orders_id_fk": {
+          "name": "purchase_order_divergences_purchase_order_id_purchase_orders_id_fk",
+          "tableFrom": "purchase_order_divergences",
+          "tableTo": "purchase_orders",
+          "columnsFrom": [
+            "purchase_order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "purchase_order_divergences_receipt_id_purchase_order_receipts_id_fk": {
+          "name": "purchase_order_divergences_receipt_id_purchase_order_receipts_id_fk",
+          "tableFrom": "purchase_order_divergences",
+          "tableTo": "purchase_order_receipts",
+          "columnsFrom": [
+            "receipt_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "purchase_order_divergences_purchase_order_item_id_purchase_order_items_id_fk": {
+          "name": "purchase_order_divergences_purchase_order_item_id_purchase_order_items_id_fk",
+          "tableFrom": "purchase_order_divergences",
+          "tableTo": "purchase_order_items",
+          "columnsFrom": [
+            "purchase_order_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "purchase_order_divergences_reported_by_organization_id_organizations_id_fk": {
+          "name": "purchase_order_divergences_reported_by_organization_id_organizations_id_fk",
+          "tableFrom": "purchase_order_divergences",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "reported_by_organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "purchase_order_divergences_reported_by_user_id_users_id_fk": {
+          "name": "purchase_order_divergences_reported_by_user_id_users_id_fk",
+          "tableFrom": "purchase_order_divergences",
+          "tableTo": "users",
+          "columnsFrom": [
+            "reported_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "purchase_order_divergences_resolved_by_user_id_users_id_fk": {
+          "name": "purchase_order_divergences_resolved_by_user_id_users_id_fk",
+          "tableFrom": "purchase_order_divergences",
+          "tableTo": "users",
+          "columnsFrom": [
+            "resolved_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "purchase_order_divergences_qty_positive": {
+          "name": "purchase_order_divergences_qty_positive",
+          "value": "(\"purchase_order_divergences\".\"quantity\" > 0)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.purchase_order_events": {
+      "name": "purchase_order_events",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "purchase_order_id": {
+          "name": "purchase_order_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_organization_id": {
+          "name": "actor_organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_user_id": {
+          "name": "actor_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "from_status": {
+          "name": "from_status",
+          "type": "purchase_order_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "to_status": {
+          "name": "to_status",
+          "type": "purchase_order_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "metadata": {
+          "name": "metadata",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "purchase_order_events_idempotency_uq": {
+          "name": "purchase_order_events_idempotency_uq",
+          "columns": [
+            {
+              "expression": "purchase_order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "idempotency_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "purchase_order_events_po_created_idx": {
+          "name": "purchase_order_events_po_created_idx",
+          "columns": [
+            {
+              "expression": "purchase_order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "purchase_order_events_purchase_order_id_purchase_orders_id_fk": {
+          "name": "purchase_order_events_purchase_order_id_purchase_orders_id_fk",
+          "tableFrom": "purchase_order_events",
+          "tableTo": "purchase_orders",
+          "columnsFrom": [
+            "purchase_order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "purchase_order_events_actor_organization_id_organizations_id_fk": {
+          "name": "purchase_order_events_actor_organization_id_organizations_id_fk",
+          "tableFrom": "purchase_order_events",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "actor_organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "purchase_order_events_actor_user_id_users_id_fk": {
+          "name": "purchase_order_events_actor_user_id_users_id_fk",
+          "tableFrom": "purchase_order_events",
+          "tableTo": "users",
+          "columnsFrom": [
+            "actor_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "purchase_order_events_scope_uq": {
+          "name": "purchase_order_events_scope_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "purchase_order_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
     "public.purchase_order_items": {
       "name": "purchase_order_items",
       "schema": "",
@@ -4403,6 +4984,328 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.purchase_order_receipt_items": {
+      "name": "purchase_order_receipt_items",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "receipt_id": {
+          "name": "receipt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "purchase_order_item_id": {
+          "name": "purchase_order_item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "accepted_quantity": {
+          "name": "accepted_quantity",
+          "type": "numeric(14, 3)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'0'"
+        },
+        "rejected_quantity": {
+          "name": "rejected_quantity",
+          "type": "numeric(14, 3)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'0'"
+        },
+        "rejection_reason": {
+          "name": "rejection_reason",
+          "type": "purchase_order_divergence_reason",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "excess_justification": {
+          "name": "excess_justification",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "purchase_order_receipt_items_po_item_idx": {
+          "name": "purchase_order_receipt_items_po_item_idx",
+          "columns": [
+            {
+              "expression": "purchase_order_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "purchase_order_receipt_items_receipt_id_purchase_order_receipts_id_fk": {
+          "name": "purchase_order_receipt_items_receipt_id_purchase_order_receipts_id_fk",
+          "tableFrom": "purchase_order_receipt_items",
+          "tableTo": "purchase_order_receipts",
+          "columnsFrom": [
+            "receipt_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "purchase_order_receipt_items_purchase_order_item_id_purchase_order_items_id_fk": {
+          "name": "purchase_order_receipt_items_purchase_order_item_id_purchase_order_items_id_fk",
+          "tableFrom": "purchase_order_receipt_items",
+          "tableTo": "purchase_order_items",
+          "columnsFrom": [
+            "purchase_order_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "purchase_order_receipt_items_uq": {
+          "name": "purchase_order_receipt_items_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "receipt_id",
+            "purchase_order_item_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "purchase_order_receipt_items_qty_valid": {
+          "name": "purchase_order_receipt_items_qty_valid",
+          "value": "(\"purchase_order_receipt_items\".\"accepted_quantity\" >= 0 AND \"purchase_order_receipt_items\".\"rejected_quantity\" >= 0 AND (\"purchase_order_receipt_items\".\"rejected_quantity\" = 0 OR \"purchase_order_receipt_items\".\"rejection_reason\" IS NOT NULL))"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.purchase_order_receipts": {
+      "name": "purchase_order_receipts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "purchase_order_id": {
+          "name": "purchase_order_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "buyer_organization_id": {
+          "name": "buyer_organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recorded_by_user_id": {
+          "name": "recorded_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "received_at": {
+          "name": "received_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "location": {
+          "name": "location",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "corrects_receipt_id": {
+          "name": "corrects_receipt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "correction_reason": {
+          "name": "correction_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "purchase_order_receipts_po_created_idx": {
+          "name": "purchase_order_receipts_po_created_idx",
+          "columns": [
+            {
+              "expression": "purchase_order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "purchase_order_receipts_purchase_order_id_purchase_orders_id_fk": {
+          "name": "purchase_order_receipts_purchase_order_id_purchase_orders_id_fk",
+          "tableFrom": "purchase_order_receipts",
+          "tableTo": "purchase_orders",
+          "columnsFrom": [
+            "purchase_order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "purchase_order_receipts_buyer_organization_id_organizations_id_fk": {
+          "name": "purchase_order_receipts_buyer_organization_id_organizations_id_fk",
+          "tableFrom": "purchase_order_receipts",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "buyer_organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "purchase_order_receipts_recorded_by_user_id_users_id_fk": {
+          "name": "purchase_order_receipts_recorded_by_user_id_users_id_fk",
+          "tableFrom": "purchase_order_receipts",
+          "tableTo": "users",
+          "columnsFrom": [
+            "recorded_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "purchase_order_receipts_corrects_scope_fk": {
+          "name": "purchase_order_receipts_corrects_scope_fk",
+          "tableFrom": "purchase_order_receipts",
+          "tableTo": "purchase_order_receipts",
+          "columnsFrom": [
+            "purchase_order_id",
+            "corrects_receipt_id"
+          ],
+          "columnsTo": [
+            "purchase_order_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "purchase_order_receipts_idempotency_uq": {
+          "name": "purchase_order_receipts_idempotency_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "purchase_order_id",
+            "idempotency_key"
+          ]
+        },
+        "purchase_order_receipts_scope_uq": {
+          "name": "purchase_order_receipts_scope_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "purchase_order_id",
+            "id"
+          ]
+        },
+        "purchase_order_receipts_corrects_uq": {
+          "name": "purchase_order_receipts_corrects_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "corrects_receipt_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "purchase_order_receipts_correction_shape": {
+          "name": "purchase_order_receipts_correction_shape",
+          "value": "(\n        (\"purchase_order_receipts\".\"corrects_receipt_id\" IS NULL AND \"purchase_order_receipts\".\"correction_reason\" IS NULL)\n        OR (\"purchase_order_receipts\".\"corrects_receipt_id\" IS NOT NULL AND \"purchase_order_receipts\".\"correction_reason\" IS NOT NULL AND length(btrim(\"purchase_order_receipts\".\"correction_reason\")) >= 3)\n      )"
+        }
+      },
       "isRLSEnabled": true
     },
     "public.purchase_orders": {
@@ -5124,7 +6027,7 @@
         },
         "mime": {
           "name": "mime",
-          "type": "varchar(120)",
+          "type": "varchar(40)",
           "primaryKey": false,
           "notNull": true
         },
@@ -5885,752 +6788,6 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": true
-    },
-    "public.catalog_import_mappings": {
-      "name": "catalog_import_mappings",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "supplier_organization_id": {
-          "name": "supplier_organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "varchar(120)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source_type": {
-          "name": "source_type",
-          "type": "ingestion_source_type",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'XLSX'"
-        },
-        "sheet_name": {
-          "name": "sheet_name",
-          "type": "varchar(120)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "column_map": {
-          "name": "column_map",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "is_default": {
-          "name": "is_default",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "created_by_user_id": {
-          "name": "created_by_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_by_user_id": {
-          "name": "updated_by_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "catalog_import_mappings_org_name_uq": {
-          "name": "catalog_import_mappings_org_name_uq",
-          "columns": [
-            {
-              "expression": "supplier_organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "name",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "catalog_import_mappings_org_source_idx": {
-          "name": "catalog_import_mappings_org_source_idx",
-          "columns": [
-            {
-              "expression": "supplier_organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "source_type",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "catalog_import_mappings_supplier_organization_id_organizations_id_fk": {
-          "name": "catalog_import_mappings_supplier_organization_id_organizations_id_fk",
-          "tableFrom": "catalog_import_mappings",
-          "tableTo": "organizations",
-          "columnsFrom": [
-            "supplier_organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "catalog_import_mappings_created_by_user_id_users_id_fk": {
-          "name": "catalog_import_mappings_created_by_user_id_users_id_fk",
-          "tableFrom": "catalog_import_mappings",
-          "tableTo": "users",
-          "columnsFrom": [
-            "created_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "catalog_import_mappings_updated_by_user_id_users_id_fk": {
-          "name": "catalog_import_mappings_updated_by_user_id_users_id_fk",
-          "tableFrom": "catalog_import_mappings",
-          "tableTo": "users",
-          "columnsFrom": [
-            "updated_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
-    },
-    "public.ingestion_job_items": {
-      "name": "ingestion_job_items",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "job_id": {
-          "name": "job_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "supplier_organization_id": {
-          "name": "supplier_organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "row_number": {
-          "name": "row_number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "dedupe_key": {
-          "name": "dedupe_key",
-          "type": "varchar(256)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "ingestion_item_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'PENDING'"
-        },
-        "action": {
-          "name": "action",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'none'"
-        },
-        "sku": {
-          "name": "sku",
-          "type": "varchar(120)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "product_name": {
-          "name": "product_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "category_slug": {
-          "name": "category_slug",
-          "type": "varchar(120)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "canonical_product_id": {
-          "name": "canonical_product_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "offer_id": {
-          "name": "offer_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "raw_data": {
-          "name": "raw_data",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "errors": {
-          "name": "errors",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "ingestion_job_items_job_row_uq": {
-          "name": "ingestion_job_items_job_row_uq",
-          "columns": [
-            {
-              "expression": "job_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "row_number",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ingestion_job_items_job_status_idx": {
-          "name": "ingestion_job_items_job_status_idx",
-          "columns": [
-            {
-              "expression": "job_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ingestion_job_items_org_job_idx": {
-          "name": "ingestion_job_items_org_job_idx",
-          "columns": [
-            {
-              "expression": "supplier_organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "job_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "ingestion_job_items_job_id_ingestion_jobs_id_fk": {
-          "name": "ingestion_job_items_job_id_ingestion_jobs_id_fk",
-          "tableFrom": "ingestion_job_items",
-          "tableTo": "ingestion_jobs",
-          "columnsFrom": [
-            "job_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "ingestion_job_items_supplier_organization_id_organizations_id_fk": {
-          "name": "ingestion_job_items_supplier_organization_id_organizations_id_fk",
-          "tableFrom": "ingestion_job_items",
-          "tableTo": "organizations",
-          "columnsFrom": [
-            "supplier_organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "ingestion_job_items_canonical_product_id_canonical_products_id_fk": {
-          "name": "ingestion_job_items_canonical_product_id_canonical_products_id_fk",
-          "tableFrom": "ingestion_job_items",
-          "tableTo": "canonical_products",
-          "columnsFrom": [
-            "canonical_product_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "ingestion_job_items_offer_id_supplier_offers_id_fk": {
-          "name": "ingestion_job_items_offer_id_supplier_offers_id_fk",
-          "tableFrom": "ingestion_job_items",
-          "tableTo": "supplier_offers",
-          "columnsFrom": [
-            "offer_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
-    },
-    "public.ingestion_jobs": {
-      "name": "ingestion_jobs",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "supplier_organization_id": {
-          "name": "supplier_organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_user_id": {
-          "name": "actor_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "source_type": {
-          "name": "source_type",
-          "type": "ingestion_source_type",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source_filename": {
-          "name": "source_filename",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source_sha256": {
-          "name": "source_sha256",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "storage_object_id": {
-          "name": "storage_object_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sheet_name": {
-          "name": "sheet_name",
-          "type": "varchar(120)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mapping_id": {
-          "name": "mapping_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "column_map": {
-          "name": "column_map",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "idempotency_key": {
-          "name": "idempotency_key",
-          "type": "varchar(256)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "correlation_id": {
-          "name": "correlation_id",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'legacy'"
-        },
-        "parent_job_id": {
-          "name": "parent_job_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reprocess_count": {
-          "name": "reprocess_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "status": {
-          "name": "status",
-          "type": "ingestion_job_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'QUEUED'"
-        },
-        "stage": {
-          "name": "stage",
-          "type": "ingestion_job_stage",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'COLLECTING'"
-        },
-        "stage_history": {
-          "name": "stage_history",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "total_rows": {
-          "name": "total_rows",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "processed_rows": {
-          "name": "processed_rows",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "valid_rows": {
-          "name": "valid_rows",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "published_rows": {
-          "name": "published_rows",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_products": {
-          "name": "created_products",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "upserted_offers": {
-          "name": "upserted_offers",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "duplicate_rows": {
-          "name": "duplicate_rows",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "error_rows": {
-          "name": "error_rows",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "error_summary": {
-          "name": "error_summary",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "finished_at": {
-          "name": "finished_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "ingestion_jobs_org_idempotency_uq": {
-          "name": "ingestion_jobs_org_idempotency_uq",
-          "columns": [
-            {
-              "expression": "supplier_organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "idempotency_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ingestion_jobs_org_created_idx": {
-          "name": "ingestion_jobs_org_created_idx",
-          "columns": [
-            {
-              "expression": "supplier_organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ingestion_jobs_status_created_idx": {
-          "name": "ingestion_jobs_status_created_idx",
-          "columns": [
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "ingestion_jobs_supplier_organization_id_organizations_id_fk": {
-          "name": "ingestion_jobs_supplier_organization_id_organizations_id_fk",
-          "tableFrom": "ingestion_jobs",
-          "tableTo": "organizations",
-          "columnsFrom": [
-            "supplier_organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "ingestion_jobs_actor_user_id_users_id_fk": {
-          "name": "ingestion_jobs_actor_user_id_users_id_fk",
-          "tableFrom": "ingestion_jobs",
-          "tableTo": "users",
-          "columnsFrom": [
-            "actor_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "ingestion_jobs_storage_object_id_private_storage_objects_id_fk": {
-          "name": "ingestion_jobs_storage_object_id_private_storage_objects_id_fk",
-          "tableFrom": "ingestion_jobs",
-          "tableTo": "private_storage_objects",
-          "columnsFrom": [
-            "storage_object_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "ingestion_jobs_mapping_id_catalog_import_mappings_id_fk": {
-          "name": "ingestion_jobs_mapping_id_catalog_import_mappings_id_fk",
-          "tableFrom": "ingestion_jobs",
-          "tableTo": "catalog_import_mappings",
-          "columnsFrom": [
-            "mapping_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "ingestion_jobs_parent_job_fk": {
-          "name": "ingestion_jobs_parent_job_fk",
-          "tableFrom": "ingestion_jobs",
-          "tableTo": "ingestion_jobs",
-          "columnsFrom": [
-            "parent_job_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -6707,53 +6864,6 @@
         "FOB"
       ]
     },
-    "public.ingestion_item_status": {
-      "name": "ingestion_item_status",
-      "schema": "public",
-      "values": [
-        "PENDING",
-        "VALID",
-        "PUBLISHED",
-        "DUPLICATE",
-        "SKIPPED",
-        "ERROR"
-      ]
-    },
-    "public.ingestion_job_stage": {
-      "name": "ingestion_job_stage",
-      "schema": "public",
-      "values": [
-        "COLLECTING",
-        "EXTRACTING",
-        "NORMALIZING",
-        "VALIDATING",
-        "DEDUPLICATING",
-        "ENRICHING",
-        "PUBLISHING",
-        "COMPLETED",
-        "FAILED"
-      ]
-    },
-    "public.ingestion_job_status": {
-      "name": "ingestion_job_status",
-      "schema": "public",
-      "values": [
-        "QUEUED",
-        "RUNNING",
-        "COMPLETED",
-        "PARTIAL_FAILURE",
-        "FAILED",
-        "CANCELLED"
-      ]
-    },
-    "public.ingestion_source_type": {
-      "name": "ingestion_source_type",
-      "schema": "public",
-      "values": [
-        "CSV",
-        "XLSX"
-      ]
-    },
     "public.item_availability": {
       "name": "item_availability",
       "schema": "public",
@@ -6817,7 +6927,6 @@
       "values": [
         "MANUAL",
         "CSV_IMPORT",
-        "XLSX_IMPORT",
         "API"
       ]
     },
@@ -6921,6 +7030,38 @@
         "AUTHORIZED_URL"
       ]
     },
+    "public.purchase_order_attachment_kind": {
+      "name": "purchase_order_attachment_kind",
+      "schema": "public",
+      "values": [
+        "INVOICE",
+        "BOLETO",
+        "DELIVERY_PROOF",
+        "DIVERGENCE_EVIDENCE",
+        "OTHER"
+      ]
+    },
+    "public.purchase_order_divergence_reason": {
+      "name": "purchase_order_divergence_reason",
+      "schema": "public",
+      "values": [
+        "SHORTAGE",
+        "EXCESS",
+        "DAMAGED",
+        "WRONG_ITEM",
+        "QUALITY_ISSUE",
+        "OTHER"
+      ]
+    },
+    "public.purchase_order_divergence_status": {
+      "name": "purchase_order_divergence_status",
+      "schema": "public",
+      "values": [
+        "OPEN",
+        "RESOLVED",
+        "WAIVED"
+      ]
+    },
     "public.purchase_order_status": {
       "name": "purchase_order_status",
       "schema": "public",
@@ -6929,6 +7070,7 @@
         "CONFIRMED",
         "INVOICED",
         "SHIPPED",
+        "PARTIALLY_RECEIVED",
         "DELIVERED",
         "CANCELLED"
       ]

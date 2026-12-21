@@ -44,6 +44,10 @@ const publicMatrix = {
   quote_payment_terms: {},
   purchase_orders: {},
   purchase_order_items: {},
+  purchase_order_events: {},
+  purchase_order_receipts: {},
+  purchase_order_receipt_items: {},
+  purchase_order_divergences: {},
 } satisfies Record<string, { update?: string; delete?: boolean }>;
 
 const catalogs = [
@@ -53,6 +57,7 @@ const catalogs = [
   "product_aliases",
 ] as const;
 const negotiationTables = [
+  "purchase_order_attachments",
   "rfq_negotiation_attachments",
   "rfq_negotiation_events",
 ] as const;
@@ -195,6 +200,14 @@ describe.skipIf(!managementUrl)("PostgreSQL isolation matrix", () => {
           VALUES (${ids.purchase_orders}, ${ids.rfqs}, ${ids.quotes}, ${org}, ${org}, '{}', 100, 100)`);
         await tx.execute(sql`INSERT INTO purchase_order_items (id, purchase_order_id, description_snapshot, quantity, pack_unit, pack_quantity, unit_price_cents, total_cents)
           VALUES (${ids.purchase_order_items}, ${ids.purchase_orders}, 'Item', 1, 'UN', 1, 100, 100)`);
+        await tx.execute(sql`INSERT INTO purchase_order_events (id, purchase_order_id, actor_organization_id, actor_user_id, to_status)
+          VALUES (${ids.purchase_order_events}, ${ids.purchase_orders}, ${org}, ${user}, 'PENDING_CONFIRMATION')`);
+        await tx.execute(sql`INSERT INTO purchase_order_receipts (id, purchase_order_id, buyer_organization_id, recorded_by_user_id, received_at, location, idempotency_key)
+          VALUES (${ids.purchase_order_receipts}, ${ids.purchase_orders}, ${org}, ${user}, now(), 'Doca 1', 'rls-seed')`);
+        await tx.execute(sql`INSERT INTO purchase_order_receipt_items (id, receipt_id, purchase_order_item_id, accepted_quantity, rejected_quantity)
+          VALUES (${ids.purchase_order_receipt_items}, ${ids.purchase_order_receipts}, ${ids.purchase_order_items}, 1, 0)`);
+        await tx.execute(sql`INSERT INTO purchase_order_divergences (id, purchase_order_id, receipt_id, purchase_order_item_id, reported_by_organization_id, reported_by_user_id, reason, quantity, description)
+          VALUES (${ids.purchase_order_divergences}, ${ids.purchase_orders}, ${ids.purchase_order_receipts}, ${ids.purchase_order_items}, ${org}, ${user}, 'DAMAGED', 1, 'Avaria')`);
       });
     }
   });
@@ -293,19 +306,21 @@ describe.skipIf(!managementUrl)("PostgreSQL isolation matrix", () => {
     const managerObjectId = randomUUID();
     const sellerObjectId = randomUUID();
     const unlinkedNegotiationId = randomUUID();
+    const unlinkedOrderAttachmentId = randomUUID();
     await getDb().execute(sql`
       INSERT INTO private_storage_objects
         (id, organization_id, object_key, entity_type, entity_id, mime, size_bytes, sha256, retain_until, scan_status)
       VALUES
         (${managerObjectId}, ${manager.identity.organizationId}, ${randomUUID()}, 'supplier_compliance_document', ${manager.ids.organization_documents}, 'application/pdf', 1, repeat('a', 64), now(), 'clean'),
         (${sellerObjectId}, ${seller.identity.organizationId}, ${randomUUID()}, 'supplier_compliance_document', ${seller.ids.organization_documents}, 'application/pdf', 1, repeat('a', 64), now(), 'clean'),
-        (${unlinkedNegotiationId}, ${manager.identity.organizationId}, ${randomUUID()}, 'rfq_negotiation', ${manager.ids.rfq_invites}, 'application/pdf', 1, repeat('a', 64), now(), 'clean')
+        (${unlinkedNegotiationId}, ${manager.identity.organizationId}, ${randomUUID()}, 'rfq_negotiation', ${manager.ids.rfq_invites}, 'application/pdf', 1, repeat('a', 64), now(), 'clean'),
+        (${unlinkedOrderAttachmentId}, ${manager.identity.organizationId}, ${randomUUID()}, 'purchase_order', ${manager.ids.purchase_orders}, 'application/pdf', 1, repeat('a', 64), now(), 'clean')
     `);
     const read = async (identity?: TenantIdentity) => [
       ...(await inTenant(identity, (tx) =>
         tx.execute(sql`
             SELECT id FROM private_storage_objects
-            WHERE id IN (${managerObjectId}, ${sellerObjectId}, ${unlinkedNegotiationId})
+            WHERE id IN (${managerObjectId}, ${sellerObjectId}, ${unlinkedNegotiationId}, ${unlinkedOrderAttachmentId})
           `),
       )),
     ];

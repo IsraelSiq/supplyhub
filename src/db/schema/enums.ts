@@ -116,9 +116,25 @@ export const purchaseOrderStatus = pgEnum("purchase_order_status", [
   "CONFIRMED",
   "INVOICED",
   "SHIPPED",
+  "PARTIALLY_RECEIVED",
   "DELIVERED",
   "CANCELLED",
 ]);
+
+export const purchaseOrderAttachmentKind = pgEnum(
+  "purchase_order_attachment_kind",
+  ["INVOICE", "BOLETO", "DELIVERY_PROOF", "DIVERGENCE_EVIDENCE", "OTHER"],
+);
+
+export const purchaseOrderDivergenceReason = pgEnum(
+  "purchase_order_divergence_reason",
+  ["SHORTAGE", "EXCESS", "DAMAGED", "WRONG_ITEM", "QUALITY_ISSUE", "OTHER"],
+);
+
+export const purchaseOrderDivergenceStatus = pgEnum(
+  "purchase_order_divergence_status",
+  ["OPEN", "RESOLVED", "WAIVED"],
+);
 
 export const notificationChannel = pgEnum("notification_channel", [
   "EMAIL",

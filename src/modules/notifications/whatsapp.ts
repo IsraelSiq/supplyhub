@@ -95,6 +95,10 @@ export function eventWhatsAppMessage(event: NotificationEvent): string {
       return quoteSubmittedWhatsAppMessage(event.payload);
     case "ORDER_CONFIRMED":
       return orderConfirmedWhatsAppMessage(event.payload);
+    case "ORDER_STATUS_UPDATED":
+      return `Olá, ${event.payload.recipientName}! O pedido ${event.payload.orderReference} mudou para "${event.payload.statusLabel}". Acompanhe: ${event.payload.link}`;
+    case "ORDER_RECEIPT_RECORDED":
+      return `Olá, ${event.payload.recipientName}! Recebimento registrado para o pedido ${event.payload.orderReference} em ${event.payload.location}. Ver: ${event.payload.link}`;
     case "RFQ_NEGOTIATION_UPDATED":
       return `Há uma atualização na negociação de cotação: ${event.payload.link}`;
     case "SUPPLIER_DOCUMENT_EXPIRING":
