@@ -1852,18 +1852,28 @@ export async function reprocessIngestionJob(
   }
 
   const overrides = params.rowOverrides ?? {};
-  const mergedRows = original.failedItems.map((item) => {
+  const mergedRows: Record<string, string>[] = [];
+  let skippedFormulaRows = 0;
+
+  for (const item of original.failedItems) {
     const rowOverride = overrides[String(item.rowNumber)] ?? {};
     const hadFormulaError = item.errors.some((e) => /fórmula/i.test(e));
     if (hadFormulaError && Object.keys(rowOverride).length === 0) {
-      throw new IngestionError(
-        "FORMULA_CORRECTION_REQUIRED",
-        `A linha ${item.rowNumber} foi rejeitada por conter fórmula e exige correção explícita antes de reprocessar.`,
-        422,
-      );
+      skippedFormulaRows++;
+      continue;
     }
-    return { ...item.rawData, ...rowOverride };
-  });
+    mergedRows.push({ ...item.rawData, ...rowOverride });
+  }
+
+  if (mergedRows.length === 0) {
+    throw new IngestionError(
+      "FORMULA_CORRECTION_REQUIRED",
+      skippedFormulaRows > 0
+        ? "As linhas rejeitadas por conter fórmula exigem correção explícita antes de reprocessar."
+        : "Não há linhas elegíveis para reprocessamento neste job.",
+      422,
+    );
+  }
 
   const headerSet = new Set<string>();
   for (const row of mergedRows) {
