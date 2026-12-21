@@ -554,43 +554,59 @@ export async function updateOffer(
   const availabilityChanged =
     input.availabilityStatus !== undefined ||
     input.availabilityQuantity !== undefined;
-  let storedPreviousQuantity: number | null = existing.availability.quantity;
-  if (availabilityChanged) {
-    const [rawOffer] = await db
-      .select({ availabilityQuantity: supplierOffers.availabilityQuantity })
-      .from(supplierOffers)
-      .where(eq(supplierOffers.id, id))
-      .limit(1);
-    storedPreviousQuantity = rawOffer?.availabilityQuantity ?? null;
-  }
-  const nextAvailabilityStatus =
-    input.availabilityStatus ?? existing.availability.status;
-  const rawNextQuantity =
-    input.availabilityQuantity !== undefined
-      ? input.availabilityQuantity
-      : storedPreviousQuantity;
-  if (
-    availabilityChanged &&
-    (nextAvailabilityStatus === "AVAILABLE" ||
-      nextAvailabilityStatus === "LIMITED") &&
-    rawNextQuantity === 0
-  ) {
-    throw new CatalogError(
-      "INVALID_AVAILABILITY",
-      "Quantidade deve ser maior que zero para disponibilidade AVAILABLE ou LIMITED.",
-      400,
-    );
-  }
-  const nextAvailabilityQuantity = normalizeAvailabilityQuantity(
-    nextAvailabilityStatus,
-    rawNextQuantity,
-  );
   const nextAvailabilitySource: OfferAvailabilitySource =
     context?.availabilitySource ?? "MANUAL";
-  const nextAvailabilityUpdatedAt =
-    nextAvailabilityStatus === "UNKNOWN" ? null : new Date();
 
   await db.transaction(async (tx) => {
+    let previousAvailabilityStatus: OfferAvailabilityStatus =
+      existing.availability.status;
+    let previousAvailabilityQuantity: number | null = null;
+    let nextAvailabilityStatus: OfferAvailabilityStatus =
+      existing.availability.status;
+    let nextAvailabilityQuantity: number | null = null;
+    let nextAvailabilityUpdatedAt: Date | null = null;
+
+    if (availabilityChanged) {
+      const [currentAvailability] = await tx
+        .select({
+          availabilityStatus: supplierOffers.availabilityStatus,
+          availabilityQuantity: supplierOffers.availabilityQuantity,
+        })
+        .from(supplierOffers)
+        .where(eq(supplierOffers.id, id))
+        .limit(1);
+
+      previousAvailabilityStatus =
+        currentAvailability?.availabilityStatus ?? existing.availability.status;
+      previousAvailabilityQuantity =
+        currentAvailability?.availabilityQuantity ?? null;
+      nextAvailabilityStatus =
+        input.availabilityStatus ?? previousAvailabilityStatus;
+      const rawNextQuantity =
+        input.availabilityQuantity !== undefined
+          ? input.availabilityQuantity
+          : previousAvailabilityQuantity;
+
+      if (
+        (nextAvailabilityStatus === "AVAILABLE" ||
+          nextAvailabilityStatus === "LIMITED") &&
+        rawNextQuantity === 0
+      ) {
+        throw new CatalogError(
+          "INVALID_AVAILABILITY",
+          "Quantidade deve ser maior que zero para disponibilidade AVAILABLE ou LIMITED.",
+          400,
+        );
+      }
+
+      nextAvailabilityQuantity = normalizeAvailabilityQuantity(
+        nextAvailabilityStatus,
+        rawNextQuantity,
+      );
+      nextAvailabilityUpdatedAt =
+        nextAvailabilityStatus === "UNKNOWN" ? null : new Date();
+    }
+
     await tx
       .update(supplierOffers)
       .set({
@@ -643,9 +659,9 @@ export async function updateOffer(
         offerId: id,
         supplierOrganizationId: existing.supplierOrganizationId,
         actorUserId: context?.actorUserId ?? null,
-        previousStatus: existing.availability.status,
+        previousStatus: previousAvailabilityStatus,
         status: nextAvailabilityStatus,
-        previousQuantity: storedPreviousQuantity,
+        previousQuantity: previousAvailabilityQuantity,
         quantity: nextAvailabilityQuantity,
         source: nextAvailabilitySource,
         note: input.availabilityNote ?? null,
@@ -669,52 +685,64 @@ export async function updateOfferAvailability(
 }> {
   const input = updateOfferAvailabilitySchema.parse(rawInput);
   const existing = await getOfferById(db, id);
-  const [rawOffer] = await db
-    .select({ availabilityQuantity: supplierOffers.availabilityQuantity })
-    .from(supplierOffers)
-    .where(eq(supplierOffers.id, id))
-    .limit(1);
-  const previousQuantity = rawOffer?.availabilityQuantity ?? null;
   const nextQuantity = normalizeAvailabilityQuantity(
     input.status,
     input.quantity,
   );
   const updatedAt = input.status === "UNKNOWN" ? null : new Date();
 
-  const historyEntry = await db.transaction(async (tx) => {
-    await tx
-      .update(supplierOffers)
-      .set({
-        availabilityStatus: input.status,
-        availabilityQuantity: nextQuantity,
-        availabilityUpdatedAt: updatedAt,
-        availabilitySource: input.source,
-        updatedAt: new Date(),
-      })
-      .where(eq(supplierOffers.id, id));
+  const { previousStatus, previousQuantity, historyEntry } =
+    await db.transaction(async (tx) => {
+      const [currentAvailability] = await tx
+        .select({
+          availabilityStatus: supplierOffers.availabilityStatus,
+          availabilityQuantity: supplierOffers.availabilityQuantity,
+        })
+        .from(supplierOffers)
+        .where(eq(supplierOffers.id, id))
+        .limit(1);
 
-    const [inserted] = await tx
-      .insert(supplierOfferAvailabilityHistory)
-      .values({
-        offerId: id,
-        supplierOrganizationId: existing.supplierOrganizationId,
-        actorUserId: context?.actorUserId ?? null,
-        previousStatus: existing.availability.status,
-        status: input.status,
-        previousQuantity,
-        quantity: nextQuantity,
-        source: input.source,
-        note: input.note ?? null,
-      })
-      .returning();
+      const prevStatus =
+        currentAvailability?.availabilityStatus ?? existing.availability.status;
+      const prevQuantity = currentAvailability?.availabilityQuantity ?? null;
 
-    return inserted;
-  });
+      await tx
+        .update(supplierOffers)
+        .set({
+          availabilityStatus: input.status,
+          availabilityQuantity: nextQuantity,
+          availabilityUpdatedAt: updatedAt,
+          availabilitySource: input.source,
+          updatedAt: new Date(),
+        })
+        .where(eq(supplierOffers.id, id));
+
+      const [inserted] = await tx
+        .insert(supplierOfferAvailabilityHistory)
+        .values({
+          offerId: id,
+          supplierOrganizationId: existing.supplierOrganizationId,
+          actorUserId: context?.actorUserId ?? null,
+          previousStatus: prevStatus,
+          status: input.status,
+          previousQuantity: prevQuantity,
+          quantity: nextQuantity,
+          source: input.source,
+          note: input.note ?? null,
+        })
+        .returning();
+
+      return {
+        previousStatus: prevStatus,
+        previousQuantity: prevQuantity,
+        historyEntry: inserted,
+      };
+    });
 
   const offer = await getOfferById(db, id);
   return {
     offer,
-    previousStatus: existing.availability.status,
+    previousStatus,
     previousQuantity,
     historyEntry,
   };
