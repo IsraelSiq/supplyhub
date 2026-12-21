@@ -71,6 +71,13 @@
       "when": 1797833857887,
       "tag": "0009_complete_rls_and_rate_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797866088259,
+      "tag": "0011_product_media",
+      "breakpoints": true
     }
   ]
 }

@@ -9,3 +9,4 @@ export * from "./offers";
 export * from "./csv-import";
 export * from "./csv-export";
 export * from "./search";
+export * from "./media-schemas";

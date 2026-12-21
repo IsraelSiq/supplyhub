@@ -147,3 +147,20 @@ export const lgpdRequestStatus = pgEnum("lgpd_request_status", [
   "COMPLETED",
   "REJECTED",
 ]);
+
+export const productMediaScope = pgEnum("product_media_scope", [
+  "GLOBAL",
+  "TENANT",
+]);
+
+export const productMediaSourceType = pgEnum("product_media_source_type", [
+  "UPLOAD",
+  "AUTHORIZED_URL",
+]);
+
+export const productMediaReviewStatus = pgEnum("product_media_review_status", [
+  "PENDING",
+  "APPROVED",
+  "REJECTED",
+  "REMOVED",
+]);

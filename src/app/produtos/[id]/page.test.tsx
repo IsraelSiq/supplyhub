@@ -5,7 +5,11 @@ import { currentViewer, type Viewer } from "@/modules/auth-orgs/viewer";
 import { searchCatalog } from "@/modules/catalog";
 import ProductPage from "./page";
 
+vi.mock("server-only", () => ({}));
 vi.mock("@/db", () => ({ getDb: vi.fn() }));
+vi.mock("@/modules/catalog/media", () => ({
+  listProductMediaForViewer: vi.fn().mockResolvedValue([]),
+}));
 vi.mock("@/modules/catalog", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/modules/catalog")>();
   return {

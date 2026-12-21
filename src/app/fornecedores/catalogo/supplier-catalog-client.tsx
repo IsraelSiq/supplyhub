@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Download,
   FileSpreadsheet,
+  Image as ImageIcon,
   Package,
   Pencil,
   Plus,
@@ -12,6 +13,7 @@ import {
   Upload,
   XCircle,
 } from "lucide-react";
+import { ProductMediaManager } from "@/components/product-media-manager";
 import { RestrictedBadge } from "@/components/restricted-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -56,7 +58,7 @@ type TierDraft = {
   unitPriceBrl: string;
 };
 
-type TabKey = "offers" | "products" | "csv";
+type TabKey = "offers" | "products" | "media" | "csv";
 
 function parseBrlInputToCents(raw: string): number | null {
   const trimmed = raw.trim().replace(/^R\$\s*/i, "");
@@ -562,6 +564,15 @@ export function SupplierCatalogClient({
           >
             <Plus className="size-3.5" />
             Produtos canônicos ({products.length})
+          </Button>
+          <Button
+            type="button"
+            variant={activeTab === "media" ? "default" : "outline"}
+            size="sm"
+            onClick={() => setActiveTab("media")}
+          >
+            <ImageIcon className="size-3.5" />
+            Mídia dos produtos
           </Button>
           <Button
             type="button"
@@ -1369,6 +1380,17 @@ export function SupplierCatalogClient({
             </Card>
           )}
         </div>
+      )}
+
+      {activeTab === "media" && (
+        <ProductMediaManager
+          products={products.map((p) => ({
+            id: p.id,
+            name: p.name,
+            brand: p.brand,
+          }))}
+          organizationId={supplierId}
+        />
       )}
     </div>
   );

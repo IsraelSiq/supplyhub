@@ -23,6 +23,7 @@ const publicMatrix = {
   organization_documents: {},
   private_storage_objects: {},
   lgpd_requests: {},
+  product_media: { update: "alt_text", delete: true },
   supplier_offers: { update: "sku", delete: true },
   supplier_offer_price_tiers: { delete: true },
   rfqs: {},
@@ -139,6 +140,8 @@ describe.skipIf(!managementUrl)("PostgreSQL isolation matrix", () => {
           VALUES (${ids.private_storage_objects}, ${org}, ${randomUUID()}, 'document', ${ids.organization_documents}, 'application/pdf', 1, repeat('a', 64), now(), 'clean')`);
         await tx.execute(sql`INSERT INTO lgpd_requests (id, organization_id, requester_user_id, subject_user_id, type, due_at)
           VALUES (${ids.lgpd_requests}, ${org}, ${user}, ${user}, 'ACCESS', now())`);
+        await tx.execute(sql`INSERT INTO product_media (id, product_id, organization_id, scope, source_type, external_url, mime, sort_order, alt_text, provenance, license, review_status, created_by_user_id)
+          VALUES (${ids.product_media}, ${productId}, ${org}, 'TENANT', 'AUTHORIZED_URL', 'https://cdn.supplyhub.com.br/matrix.png', 'image/png', 0, 'Matrix photo', 'Catalogo proprio', 'Acervo proprio', 'PENDING', ${user})`);
         await tx.execute(sql`INSERT INTO supplier_offers (id, supplier_organization_id, product_id)
           VALUES (${ids.supplier_offers}, ${org}, ${productId})`);
         await tx.execute(sql`INSERT INTO supplier_offer_price_tiers (id, offer_id, min_quantity, unit_price_cents)
@@ -315,6 +318,60 @@ describe.skipIf(!managementUrl)("PostgreSQL isolation matrix", () => {
     await expect(
       withTenant(suspended.identity, "company:read", async () => null),
     ).rejects.toMatchObject({ status: 403 });
+
+    const globalApprovedMediaId = randomUUID();
+    const globalPendingMediaId = randomUUID();
+    await getDb().execute(sql`INSERT INTO product_media
+      (id, product_id, organization_id, scope, source_type, external_url, mime, sort_order, alt_text, provenance, license, review_status, created_by_user_id)
+      VALUES
+        (${globalApprovedMediaId}, ${productId}, ${admin.ids.organizations}, 'GLOBAL', 'AUTHORIZED_URL', 'https://cdn.supplyhub.com.br/global-ok.png', 'image/png', 0, 'Global ok', 'Fabricante', 'Autorizada', 'APPROVED', ${admin.ids.users}),
+        (${globalPendingMediaId}, ${productId}, ${admin.ids.organizations}, 'GLOBAL', 'AUTHORIZED_URL', 'https://cdn.supplyhub.com.br/global-pending.png', 'image/png', 1, 'Global pending', 'Fabricante', 'Autorizada', 'PENDING', ${admin.ids.users})`);
+
+    await inTenant(buyer.identity, async (tx) => {
+      expect(
+        await tx.execute(
+          sql`SELECT id FROM product_media WHERE id = ${globalApprovedMediaId}`,
+        ),
+      ).toHaveLength(1);
+      expect(
+        await tx.execute(
+          sql`SELECT id FROM product_media WHERE id = ${globalPendingMediaId}`,
+        ),
+      ).toHaveLength(0);
+    });
+    expect(
+      await inTenant(supplier.identity, (tx) =>
+        tx.execute(
+          sql`UPDATE product_media SET alt_text = 'hack' WHERE id = ${globalApprovedMediaId} RETURNING id`,
+        ),
+      ),
+    ).toHaveLength(0);
+    expect(
+      await inTenant(supplier.identity, (tx) =>
+        tx.execute(
+          sql`DELETE FROM product_media WHERE id = ${globalApprovedMediaId} RETURNING id`,
+        ),
+      ),
+    ).toHaveLength(0);
+    await expect(
+      inTenant(supplier.identity, (tx) =>
+        tx.execute(sql`INSERT INTO product_media
+          (product_id, organization_id, scope, source_type, external_url, mime, sort_order, alt_text, provenance, license, created_by_user_id)
+          VALUES (${productId}, ${supplier.ids.organizations}, 'GLOBAL', 'AUTHORIZED_URL', 'https://cdn.supplyhub.com.br/spoof.png', 'image/png', 0, 'Spoof', 'Origem', 'Licenca', ${supplier.ids.users})`),
+      ),
+    ).rejects.toMatchObject(permissionDenied);
+    for (const actor of [buyer, viewer, suspended]) {
+      await expect(
+        inTenant(actor.identity, (tx) =>
+          tx.execute(sql`INSERT INTO product_media
+            (product_id, organization_id, source_type, external_url, mime, sort_order, alt_text, provenance, license, created_by_user_id)
+            VALUES (${productId}, ${actor.ids.organizations}, 'AUTHORIZED_URL', 'https://cdn.supplyhub.com.br/nope.png', 'image/png', 0, 'Nope', 'Origem', 'Licenca', ${actor.ids.users})`),
+        ),
+      ).rejects.toMatchObject(permissionDenied);
+    }
+    await getDb().execute(
+      sql`DELETE FROM product_media WHERE id IN (${globalApprovedMediaId}, ${globalPendingMediaId})`,
+    );
   });
 
   it("shows only an explicitly shared RFQ to an invited supplier and never exposes magic token hashes", async () => {

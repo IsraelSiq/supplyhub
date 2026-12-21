@@ -8,6 +8,7 @@ const tabs = [
   { href: "/admin", label: "Monitor e planos" },
   { href: "/admin/empresas", label: "Moderação de empresas" },
   { href: "/admin/categorias", label: "Categorias e restrições" },
+  { href: "/admin/midia", label: "Mídia de produtos" },
   { href: "/admin/privacidade", label: "Privacidade (LGPD)" },
 ];
 
