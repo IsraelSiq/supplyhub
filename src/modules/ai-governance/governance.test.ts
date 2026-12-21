@@ -170,7 +170,7 @@ describe("Protected factual guardrails", () => {
     expect(() =>
       assertNoInventedFacts({
         suggestedDescription:
-          "Seringa descartável indicada para uso clínico geral. Atendimento disponível 24 horas por dia.",
+          "Seringa descartável indicada para uso clínico geral. Atendimento disponível 24 horas por dia, suporte disponível 24x7 e 24/7.",
         suggestedAliases: ["seringa 10ml", "seringa descartavel"],
         categorySlug: "descartaveis-clinicos",
       }),
