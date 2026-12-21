@@ -8,7 +8,11 @@
   `Authorization: Bearer <NOTIFICATIONS_PROCESS_SECRET>` (segredo com pelo
   menos 32 caracteres). Cada execução reivindica até 10 eventos. Eventos
   abandonados voltam a ser elegíveis após cinco minutos; o identificador do
-  outbox é também a chave de idempotência no Resend.
+  outbox é também a chave de idempotência no Resend. O worker usa o Postgres
+  para coordenar réplicas e retentar com backoff. Falhas terminais ficam no
+  outbox e podem ser reencaminhadas pelo admin após corrigir a causa. Veja o
+  [guia técnico](../../../docs/fase-1.md#worker-de-notificações-e-fila-de-falhas)
+  para métricas, logs sanitizados e operação da fila.
 - Configure `RESEND_API_KEY` e `RESEND_FROM_EMAIL` (remetente verificado).
   Em desenvolvimento/teste sem chave, os e-mails vão para um sink local em
   memória, sem rede e sem logs. Em produção, a ausência de chave não é
@@ -26,11 +30,12 @@
   `/api/notifications/magic-links/verify` sem registrá-lo. O token dura até
   24 horas por padrão, limitado pelo prazo da RFQ. O fechamento da RFQ deve
   chamar `revokeRfqTokens`; a verificação também rejeita RFQs não abertas.
-  O limite é de 10 verificações por minuto por IP. Fora da Vercel, defina
-  `TRUST_PROXY=1` somente se todo o tráfego passar por um proxy confiável
-  que sobrescreva `X-Forwarded-For` e `X-Real-IP` recebidos do cliente. Sem
-  IP confiável, o limite compartilhado se aplica só a tentativas rejeitadas,
-  não a convites válidos.
+  A rota tem limite persistido de 20 requisições por minuto por IP e
+  convite identificado, além do limite de 10 verificações por minuto no
+  serviço de tokens. Tentativas rejeitadas têm cota separada das
+  verificações válidas no serviço. Fora da Vercel, defina `TRUST_PROXY=1`
+  somente se todo o tráfego passar por um proxy confiável que sobrescreva
+  `X-Forwarded-For` e `X-Real-IP` recebidos do cliente.
 - WhatsApp é manual: `POST /api/notifications/whatsapp-link` formata
   `{ event, phone? }` em um link `wa.me` e não envia mensagem. Para eventos
   enfileirados, a URL gerada é devolvida somente ao processador autenticado;

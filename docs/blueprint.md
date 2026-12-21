@@ -2,6 +2,8 @@
 
 Planejamento consolidado de **Produto** e **Arquitetura**, aprovado pelo Israel em 15/12/2026. As decisões tomadas na aprovação estão logo abaixo e prevalecem sobre o texto original quando houver diferença.
 
+Este documento registra o plano original do MVP. Para a arquitetura em operação e as entregas da Fase 1 do roadmap semanal pós-MVP (uma numeração independente), consulte o [guia técnico da Fase 1](fase-1.md). O worker entregue, por exemplo, usa o outbox no PostgreSQL e um endpoint agendado, não `pg-boss`.
+
 ---
 
 ## 0. Decisões da aprovação

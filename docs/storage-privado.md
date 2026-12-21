@@ -44,5 +44,9 @@ apenas no servidor, sem prefixo `NEXT_PUBLIC_`.
 | Supabase Storage | `https://<project-ref>.storage.supabase.co/storage/v1/s3` | Região do endpoint S3 do projeto |
 
 O módulo usa a conexão de servidor do Postgres, com filtros por
-organização e entidade. A tabela de metadados tem RLS habilitado e não
-concede acesso ao papel de tenant.
+organização e entidade. A tabela de metadados tem RLS habilitado. A partir da
+migration `0009`, o papel `supplyhub_tenant` pode ler somente as colunas
+permitidas de objetos da própria organização, sem chave do objeto e sem
+acesso a objetos de exportação LGPD. Upload, download e exclusão continuam
+passando pelo serviço privado. Consulte o [ciclo LGPD](lgpd.md) e o
+[guia técnico da Fase 1](fase-1.md).

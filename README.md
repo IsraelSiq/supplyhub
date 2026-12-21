@@ -6,6 +6,7 @@ enviam a cotação para fornecedores escolhidos (ou para todos os elegíveis) e 
 com frete, descontos por quantidade, prazo e condições de pagamento B2B.
 
 O blueprint aprovado (produto, arquitetura e plano de entregas) está em [`docs/blueprint.md`](docs/blueprint.md).
+Para operar a plataforma após o MVP, consulte o [guia técnico da Fase 1](docs/fase-1.md), o [guia de storage privado](docs/storage-privado.md) e o [ciclo LGPD](docs/lgpd.md).
 
 **App publicado:** [SupplyHub no Devin Apps](https://supplyhub--mptm7no1.preview.devinapps.com) (ambiente de preview).
 
@@ -53,12 +54,17 @@ Requisitos: Node.js 22.22+ (exigido por Vitest e jsdom) e Docker.
 cp .env.example .env
 npm install
 npm run db:up        # Postgres 16 via docker compose
-npm run db:migrate   # aplica as migrations de drizzle/
+npm run db:migrate   # aplica as migrations de drizzle/ até 0009
 npm run db:seed      # catálogo, contas e cotação de demonstração
 npm run dev          # http://localhost:3000
 ```
 
 `GET /api/health` mostra se o app está conectado ao banco.
+O setup local básico usa `DATABASE_URL` e `NEXT_PUBLIC_APP_URL` de `.env.example`;
+para enviar cotações configure `NOTIFICATIONS_MAGIC_SECRET`; para processar
+os convites no worker, configure também `NOTIFICATIONS_PROCESS_SECRET`.
+Consulte a [referência de ambiente](docs/fase-1.md#configuração-por-ambiente)
+para Resend, storage S3 compatível, proxy e prazos de auditoria/LGPD.
 
 ### Dados de demonstração
 
@@ -164,42 +170,35 @@ O plano semanal abaixo é o roadmap pós-MVP; a numeração de suas fases é ind
 
 ## Plano de Fases por Cota Semanal — SupplyHub
 
-Mapeamento completo das **77 issues abertas** em `IsraelSiq/supplyhub` (**65 issues executáveis** + **12 Epics guarda-chuva** `#15` a `#26`), distribuídas em **4 fases semanais** calibradas para a cota semanal do plano **Max** (estimativa de 15 a 25 issues por semana, agrupando ajustes pequenos em lotes por PR).
+Mapeamento original de **77 issues** em `IsraelSiq/supplyhub` (**65 issues executáveis** + **12 Epics guarda-chuva** `#15` a `#26`), distribuídas em **4 fases semanais** calibradas para a cota semanal do plano **Max** (estimativa de 15 a 25 issues por semana, agrupando ajustes pequenos em lotes por PR).
 
 ---
 
 ### Fase 1 (Semana 1) — Segurança, fundação de plataforma e ganhos rápidos de UX
 
-**Volume:** 17 issues (2 P0, 4 P1, 6 P2, 5 P3)\
-**Objetivo:** Construir as fundações técnicas que desbloqueiam quase todos os módulos seguintes (storage privado, RLS, auditoria, worker, LGPD) e já entregar melhorias visíveis no app atual agrupando os ajustes de UI em poucos PRs.
+**Status:** código concluído e integrado à `main` nos PRs #93 a #100, aprovados pelo QA. A Onda 4 ainda aguarda validação manual externa.
 
-#### Fundação de plataforma e segurança (6 issues — 1 PR por issue)
+#### Onda 1 — Storage, catálogo, sessão, auditoria e interface
 
-- **#74** `[P0, platform, security]` Criar storage privado reutilizável para documentos e mídia
-- **#70** `[P0, platform, security]` Ampliar testes de RLS e limites de taxa para novos domínios
-- **#86** `[P1, platform, security]` Verificar sessão ativa após suspensão da empresa
-- **#71** `[P1, platform, security]` Padronizar auditoria para mutações e decisões críticas
-- **#73** `[P1, platform, technical-debt]` Adicionar worker confiável e observabilidade estruturada
-- **#68** `[P1, platform, security]` Definir e implementar ciclo LGPD de dados da organização
+- [PR #93](https://github.com/IsraelSiq/supplyhub/pull/93) (`#74`): storage privado S3 compatível, com autorização por organização e entidade, quarentena e retenção.
+- [PR #94](https://github.com/IsraelSiq/supplyhub/pull/94) (`#90`, `#85`, `#89`, `#82`): atalhos da busca conforme permissões; filtros e página preservados no retorno do produto à busca; opção **Entrar para cotar** e cadastro no produto para visitantes, com retorno ao detalhe; faixa de preço mínimo/máximo com opção de incluir ofertas sob cotação.
+- [PR #95](https://github.com/IsraelSiq/supplyhub/pull/95) (`#80`): [exportação CSV](#exportação-de-catálogo-por-csv) das ofertas do fornecedor, compatível com a reimportação.
+- [PR #96](https://github.com/IsraelSiq/supplyhub/pull/96) (`#86`, `#71`): revogação de sessões na suspensão da empresa e auditoria versionada com correlação e sanitização de metadados.
+- [PR #97](https://github.com/IsraelSiq/supplyhub/pull/97) (`#91`, `#88`, `#81`, `#83`): atalho **Pedidos** para compradoras, botão **Sair** fora do menu da conta, correção do aviso de hidratação e erro de atributo inválido no admin.
 
-#### Validação em ambiente real e proteção de rotas (3 issues)
+#### Onda 2 — Notificações e LGPD
 
-- **#90** `[P2, platform, security]` Esconder atalhos de catálogo e admin na busca sem permissão
-- **#84** `[P2, rfq]` Validar entrega real de e-mail e WhatsApp
-- **#87** `[P2, platform]` Testar SupplyHub em HTTPS de produção e celular físico
+- [PR #98](https://github.com/IsraelSiq/supplyhub/pull/98) (`#73` e parte de código de `#84`): worker de outbox com retentativas, observabilidade estruturada, sanitização de dados pessoais, fila de falhas (dead-letter) e indicação de falha no envio da cotação.
+- [PR #99](https://github.com/IsraelSiq/supplyhub/pull/99) (`#68`): ciclo LGPD de solicitações, exportação em storage privado e anonimização com preservação de pedidos e snapshots fiscais.
 
-#### Lote rápido de UX e polimento (8 issues — agrupáveis em 2 a 3 PRs para economizar cota)
+#### Onda 3 — Isolamento e limites de requisições
 
-- **#85** `[P2, pim]` Preservar filtros ao voltar do produto para a busca
-- **#89** `[P2, rfq]` Mostrar login e cotação ao visitante no produto
-- **#80** `[P2, pim]` Exportar catálogo e ofertas do fornecedor em CSV
-- **#91** `[P3, procurement]` Adicionar atalho de pedidos no menu da compradora
-- **#88** `[P3, platform]` Deixar o botão Sair visível fora do menu da conta
-- **#83** `[P3, pim]` Mostrar erro claro para atributo inválido no admin
-- **#82** `[P3, pim]` Adicionar filtro de preço na busca
-- **#81** `[P3, platform, technical-debt]` Corrigir aviso de hidratação no atributo style
+- [PR #100](https://github.com/IsraelSiq/supplyhub/pull/100) (`#70`): matriz de RLS para todas as tabelas da aplicação e limites de taxa compartilhados via PostgreSQL para 23 combinações de método e rota sensíveis.
 
-**Epic fechado ao final da Fase 1:** `#26` `[Epic] Segurança, confiabilidade e LGPD`
+#### Onda 4 — Checkpoint manual pendente (fora do código)
+
+- [#84](https://github.com/IsraelSiq/supplyhub/issues/84): validar a entrega real do e-mail e do convite compartilhado manualmente por WhatsApp. A integração de código já foi entregue no PR #98; o app não envia mensagens de WhatsApp automaticamente.
+- [#87](https://github.com/IsraelSiq/supplyhub/issues/87): validar o SupplyHub em HTTPS de produção e em celulares físicos.
 
 ---
 
@@ -316,6 +315,6 @@ Mapeamento completo das **77 issues abertas** em `IsraelSiq/supplyhub` (**65 iss
 
 ### Como otimizar a cota semanal durante a execução
 
-1. **Agrupar ajustes pequenos em lotes:** as 8 issues de UX/polimento da Fase 1 podem sair em 2 ou 3 PRs em vez de 8 sessões separadas, economizando bastante cota.
+1. **Agrupar ajustes pequenos em lotes:** a Onda 1 agrupou correções relacionadas de busca/produto e de interface/admin em PRs.
 2. **Pesquisas em lote leve:** as 9 issues `kind:research` da Fase 4 não precisam de banco/CI pesado e podem ser entregues de forma enxuta.
 3. **Checkpoint ao fim de cada semana:** se a cota semanal acabar antes do previsto ou sobrar espaço, a fila já está ordenada por dependência (o que sobrar escorrega para o topo da semana seguinte sem retrabalho).
