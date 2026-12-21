@@ -84,7 +84,7 @@ const requisitionBaseSchema = z
     items: z
       .array(requisitionItemInput)
       .min(1, "Adicione pelo menos um item à requisição.")
-      .max(30, "A requisição aceita no máximo 30 itens."),
+      .max(20, "A requisição aceita no máximo 20 itens."),
   })
   .refine(
     ({ deliveryCep, deliveryState }) =>
