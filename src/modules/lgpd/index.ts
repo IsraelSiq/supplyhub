@@ -30,6 +30,7 @@ export {
   getLgpdRequest,
   listAllLgpdRequests,
   listLgpdRequests,
+  purgeExpiredLgpdExports,
   updateLgpdRequestStatus,
   type AdminLgpdRequestRow,
   type LgpdAuditContext,

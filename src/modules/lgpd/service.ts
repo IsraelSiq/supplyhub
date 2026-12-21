@@ -1,13 +1,18 @@
 import "server-only";
 
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray, lte } from "drizzle-orm";
 import { getDb } from "@/db";
-import { lgpdRequests, organizations, users } from "@/db/schema";
+import {
+  lgpdRequests,
+  organizations,
+  privateStorageObjects,
+  users,
+} from "@/db/schema";
 import { recordAuditEvent } from "@/modules/audit";
 import { AuthError } from "@/modules/auth-orgs/errors";
 import { hasPermission } from "@/modules/auth-orgs/rbac";
 import type { Viewer } from "@/modules/auth-orgs/viewer";
-import { StorageError } from "@/modules/storage";
+import { deleteStoredObjectKeys, StorageError } from "@/modules/storage";
 import { anonymizeOrganizationInTx, anonymizeUserInTx } from "./anonymize";
 import {
   buildOrganizationExportPayload,
@@ -299,6 +304,29 @@ export async function downloadLgpdExport(
     throw new AuthError(404, "Exportação LGPD indisponível.");
   }
 
+  const now = new Date();
+  if (row.exportExpiresAt && row.exportExpiresAt.getTime() <= now.getTime()) {
+    const expiredKeys = await db.transaction(async (tx) => {
+      await tx
+        .update(lgpdRequests)
+        .set({ exportObjectId: null, updatedAt: now })
+        .where(eq(lgpdRequests.id, row.id));
+      const deleted = await tx
+        .delete(privateStorageObjects)
+        .where(
+          and(
+            eq(privateStorageObjects.id, row.exportObjectId!),
+            eq(privateStorageObjects.organizationId, row.organizationId),
+            eq(privateStorageObjects.entityType, LGPD_EXPORT_ENTITY_TYPE),
+          ),
+        )
+        .returning({ key: privateStorageObjects.key });
+      return deleted.map((d) => d.key);
+    });
+    await deleteStoredObjectKeys(expiredKeys);
+    throw new AuthError(404, "Exportação LGPD indisponível ou expirada.");
+  }
+
   const storage = createLgpdExportStorage();
   let response: Response;
   try {
@@ -369,53 +397,101 @@ export async function executeLgpdAnonymization(
   }
 
   const now = new Date();
-  const updated = await db.transaction(async (tx) => {
-    const outcome =
-      row.scope === "ORGANIZATION"
-        ? await anonymizeOrganizationInTx(tx, row.organizationId, now)
-        : await anonymizeUserInTx(
-            tx,
-            row.subjectUserId ?? row.requesterUserId,
-            row.organizationId,
-            now,
-          );
+  const { saved: updated, invalidatedObjectKeys } = await db.transaction(
+    async (tx) => {
+      const outcome =
+        row.scope === "ORGANIZATION"
+          ? await anonymizeOrganizationInTx(tx, row.organizationId, now)
+          : await anonymizeUserInTx(
+              tx,
+              row.subjectUserId ?? row.requesterUserId,
+              row.organizationId,
+              now,
+            );
 
-    const [saved] = await tx
-      .update(lgpdRequests)
-      .set({
-        status: "COMPLETED",
-        handledByUserId: viewer.userId,
-        completedAt: now,
-        resolutionNote: outcome.resolutionNote,
-        updatedAt: now,
-      })
-      .where(eq(lgpdRequests.id, row.id))
-      .returning();
+      const [saved] = await tx
+        .update(lgpdRequests)
+        .set({
+          status: "COMPLETED",
+          handledByUserId: viewer.userId,
+          completedAt: now,
+          resolutionNote: outcome.resolutionNote,
+          updatedAt: now,
+        })
+        .where(eq(lgpdRequests.id, row.id))
+        .returning();
 
-    await recordAuditEvent(tx, {
-      organizationId: row.organizationId,
-      actorUserId: viewer.userId,
-      action: "lgpd.anonymization.completed",
-      entityType: "lgpd_request",
-      entityId: row.id,
-      outcome: "SUCCESS",
-      source: viewer.isPlatformAdmin ? "ADMIN" : "API",
-      correlationId: context.correlationId,
-      ip: context.ip,
-      metadata: {
-        scope: outcome.scope,
-        preservedOrderCount: outcome.preservedOrderCount,
-        fiscalRetainUntil: outcome.fiscalRetainUntil?.toISOString() ?? null,
-        ...(outcome.scope === "ORGANIZATION"
-          ? { fiscalIdentityPreserved: outcome.fiscalIdentityPreserved }
-          : {}),
-      },
-    });
+      await recordAuditEvent(tx, {
+        organizationId: row.organizationId,
+        actorUserId: viewer.userId,
+        action: "lgpd.anonymization.completed",
+        entityType: "lgpd_request",
+        entityId: row.id,
+        outcome: "SUCCESS",
+        source: viewer.isPlatformAdmin ? "ADMIN" : "API",
+        correlationId: context.correlationId,
+        ip: context.ip,
+        metadata: {
+          scope: outcome.scope,
+          preservedOrderCount: outcome.preservedOrderCount,
+          fiscalRetainUntil: outcome.fiscalRetainUntil?.toISOString() ?? null,
+          ...(outcome.scope === "ORGANIZATION"
+            ? { fiscalIdentityPreserved: outcome.fiscalIdentityPreserved }
+            : {}),
+        },
+      });
 
-    return saved;
-  });
+      return { saved, invalidatedObjectKeys: outcome.invalidatedObjectKeys };
+    },
+  );
+
+  await deleteStoredObjectKeys(invalidatedObjectKeys);
 
   return toSummary(updated, now);
+}
+
+export async function purgeExpiredLgpdExports(
+  now: Date = new Date(),
+): Promise<number> {
+  const db = getDb();
+  const deletedKeys = await db.transaction(async (tx) => {
+    const expired = await tx
+      .select({
+        id: privateStorageObjects.id,
+        key: privateStorageObjects.key,
+        entityId: privateStorageObjects.entityId,
+      })
+      .from(privateStorageObjects)
+      .where(
+        and(
+          eq(privateStorageObjects.entityType, LGPD_EXPORT_ENTITY_TYPE),
+          lte(privateStorageObjects.retainUntil, now),
+        ),
+      );
+    if (expired.length === 0) return [];
+
+    await tx
+      .update(lgpdRequests)
+      .set({ exportObjectId: null, updatedAt: now })
+      .where(
+        inArray(
+          lgpdRequests.id,
+          expired.map((e) => e.entityId),
+        ),
+      );
+    await tx
+      .delete(privateStorageObjects)
+      .where(
+        inArray(
+          privateStorageObjects.id,
+          expired.map((e) => e.id),
+        ),
+      );
+    return expired.map((e) => e.key);
+  });
+
+  await deleteStoredObjectKeys(deletedKeys);
+  return deletedKeys.length;
 }
 
 export type AdminLgpdRequestRow = LgpdRequestSummary & {

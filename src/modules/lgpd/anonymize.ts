@@ -1,11 +1,13 @@
 import "server-only";
 
-import { eq, or } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, or } from "drizzle-orm";
 import {
   authCredentials,
   authLoginAttempts,
+  lgpdRequests,
   organizationAddresses,
   organizations,
+  privateStorageObjects,
   purchaseOrders,
   supplierCoverageAreas,
   users,
@@ -24,6 +26,7 @@ export type UserAnonymizationResult = {
   anonymizedAt: Date;
   preservedOrderCount: number;
   fiscalRetainUntil: Date | null;
+  invalidatedObjectKeys: string[];
   resolutionNote: string;
 };
 
@@ -34,8 +37,67 @@ export type OrganizationAnonymizationResult = {
   preservedOrderCount: number;
   fiscalRetainUntil: Date | null;
   fiscalIdentityPreserved: boolean;
+  invalidatedObjectKeys: string[];
   resolutionNote: string;
 };
+
+async function invalidatePriorExportsInTx(
+  tx: Transaction,
+  options: { organizationId: string; userId?: string; now: Date },
+): Promise<string[]> {
+  const scopeFilter = options.userId
+    ? or(
+        eq(lgpdRequests.scope, "ORGANIZATION"),
+        eq(lgpdRequests.requesterUserId, options.userId),
+        eq(lgpdRequests.subjectUserId, options.userId),
+      )
+    : undefined;
+
+  const matchingRequests = await tx
+    .select({
+      id: lgpdRequests.id,
+      exportObjectId: lgpdRequests.exportObjectId,
+    })
+    .from(lgpdRequests)
+    .where(
+      and(
+        eq(lgpdRequests.organizationId, options.organizationId),
+        isNotNull(lgpdRequests.exportObjectId),
+        scopeFilter,
+      ),
+    );
+
+  const objectIds = matchingRequests
+    .map((r) => r.exportObjectId)
+    .filter((id): id is string => id !== null);
+  if (objectIds.length === 0) return [];
+
+  await tx
+    .update(lgpdRequests)
+    .set({
+      exportObjectId: null,
+      exportExpiresAt: options.now,
+      updatedAt: options.now,
+    })
+    .where(
+      inArray(
+        lgpdRequests.id,
+        matchingRequests.map((r) => r.id),
+      ),
+    );
+
+  const deletedObjects = await tx
+    .delete(privateStorageObjects)
+    .where(
+      and(
+        eq(privateStorageObjects.organizationId, options.organizationId),
+        inArray(privateStorageObjects.id, objectIds),
+      ),
+    )
+    .returning({ key: privateStorageObjects.key });
+
+  return deletedObjects.map((o) => o.key);
+}
 
 function findFiscalRetention(
   orders: Array<{ createdAt: Date }>,
@@ -125,6 +187,11 @@ export async function anonymizeUserInTx(
     .delete(authLoginAttempts)
     .where(eq(authLoginAttempts.email, user.email.toLowerCase()));
   await revokeUserSessions(tx, user.id, "LGPD_ANONYMIZED");
+  const invalidatedObjectKeys = await invalidatePriorExportsInTx(tx, {
+    organizationId,
+    userId: user.id,
+    now,
+  });
 
   const resolutionNote =
     fiscal.preservedOrderCount > 0 && fiscal.fiscalRetainUntil
@@ -137,6 +204,7 @@ export async function anonymizeUserInTx(
     anonymizedAt: now,
     preservedOrderCount: fiscal.preservedOrderCount,
     fiscalRetainUntil: fiscal.fiscalRetainUntil,
+    invalidatedObjectKeys,
     resolutionNote,
   };
 }
@@ -209,6 +277,10 @@ export async function anonymizeOrganizationInTx(
   }
 
   await revokeOrganizationSessions(tx, org.id, "LGPD_ANONYMIZED");
+  const invalidatedObjectKeys = await invalidatePriorExportsInTx(tx, {
+    organizationId: org.id,
+    now,
+  });
 
   const resolutionNote =
     fiscal.hasActiveFiscalRetention && fiscal.fiscalRetainUntil
@@ -222,6 +294,7 @@ export async function anonymizeOrganizationInTx(
     preservedOrderCount: fiscal.preservedOrderCount,
     fiscalRetainUntil: fiscal.fiscalRetainUntil,
     fiscalIdentityPreserved: fiscal.hasActiveFiscalRetention,
+    invalidatedObjectKeys,
     resolutionNote,
   };
 }

@@ -60,6 +60,14 @@ function configuredDriver(): StorageDriver {
   return driver;
 }
 
+export async function deleteStoredObjectKeys(
+  keys: readonly string[],
+): Promise<void> {
+  if (keys.length === 0) return;
+  const storageDriver = configuredDriver();
+  await Promise.allSettled(keys.map((key) => storageDriver.delete(key)));
+}
+
 export function createPrivateStorage(
   authorizeEntity: (
     viewer: Viewer,
