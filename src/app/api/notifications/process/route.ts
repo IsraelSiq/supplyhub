@@ -26,6 +26,7 @@ import {
   sanitizeOperationalError,
 } from "@/modules/observability";
 import { rateLimit } from "@/modules/platform/rate-limit";
+import { purgeExpiredPriceSnapshots } from "@/modules/price-history/service";
 
 const headers = { "Cache-Control": "no-store" };
 
@@ -118,6 +119,7 @@ export async function POST(request: Request) {
         });
         const results = await dispatcher.processPending();
         await purgeSupplierDocumentFiles(db);
+        await purgeExpiredPriceSnapshots(db);
         return withCorrelationHeader(
           NextResponse.json({ results }, { headers }),
           correlationId,

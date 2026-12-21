@@ -117,7 +117,14 @@
     {
       "idx": 20,
       "version": "7",
-      "when": 1797876352572,
+      "when": 1797876313066,
+      "tag": "0018_price_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797879049166,
       "tag": "0017_async_ingestion_xlsx",
       "breakpoints": true
     }

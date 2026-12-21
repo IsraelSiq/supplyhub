@@ -24,6 +24,7 @@ describe("database schema", () => {
       "canonical_products",
       "product_aliases",
       "product_media",
+      "product_price_snapshots",
       "supplier_offers",
       "supplier_offer_price_tiers",
       "rfqs",

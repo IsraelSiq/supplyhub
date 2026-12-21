@@ -6,6 +6,7 @@ import {
   enqueueSupplierDocumentReminders,
   purgeSupplierDocumentFiles,
 } from "@/modules/compliance/supplier-document-reminders";
+import { purgeExpiredPriceSnapshots } from "@/modules/price-history/service";
 import { eventExamples, inviteId, orgId, rfqId } from "./fixtures.test-support";
 import { MagicTokenService } from "./magic-tokens";
 import { OutboxDispatcher } from "./outbox";
@@ -14,6 +15,9 @@ vi.mock("@/db", () => ({ getDb: () => ({}) }));
 vi.mock("@/modules/compliance/supplier-document-reminders", () => ({
   enqueueSupplierDocumentReminders: vi.fn(),
   purgeSupplierDocumentFiles: vi.fn(),
+}));
+vi.mock("@/modules/price-history/service", () => ({
+  purgeExpiredPriceSnapshots: vi.fn(),
 }));
 vi.mock("@/modules/platform/rate-limit-store", () => ({
   consumeBucket: async () => ({ attempts: 1, resetsAt: Date.now() + 60_000 }),
@@ -53,6 +57,7 @@ describe("notification routes", () => {
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(enqueueSupplierDocumentReminders).toHaveBeenCalledOnce();
     expect(purgeSupplierDocumentFiles).toHaveBeenCalledOnce();
+    expect(purgeExpiredPriceSnapshots).toHaveBeenCalledOnce();
     await expect(response.json()).resolves.toEqual({ results: [] });
   });
 

@@ -31,6 +31,7 @@ import {
   normalizeUnitPriceCents,
   type BaseUnit,
 } from "./units";
+import { recordPublicOfferPriceSnapshots } from "@/modules/price-history/recording";
 
 const MAX_PRICE_CENTS = MAX_PG_INT32;
 const PRICE_LIMIT = "R$ 21.474.836,47";
@@ -1159,7 +1160,10 @@ export async function importOffersFromCsv(
               updatedAt: sql`now()`,
             },
           })
-          .returning({ id: supplierOffers.id });
+          .returning({
+            id: supplierOffers.id,
+            isActive: supplierOffers.isActive,
+          });
 
         if (nextAvailabilityStatus !== null) {
           await tx.insert(supplierOfferAvailabilityHistory).values({
@@ -1189,6 +1193,30 @@ export async function importOffersFromCsv(
               unitPriceCents: tier.unitPriceCents,
             })),
           );
+        }
+
+        if (upsertedOffer.isActive && row.priceMode === "PUBLIC_PRICE") {
+          const snapshotTiers = row.tiersProvided
+            ? row.tiers
+            : await tx
+                .select({
+                  minQuantity: supplierOfferPriceTiers.minQuantity,
+                  maxQuantity: supplierOfferPriceTiers.maxQuantity,
+                  unitPriceCents: supplierOfferPriceTiers.unitPriceCents,
+                })
+                .from(supplierOfferPriceTiers)
+                .where(eq(supplierOfferPriceTiers.offerId, upsertedOffer.id));
+          await recordPublicOfferPriceSnapshots(tx, {
+            offerId: upsertedOffer.id,
+            productId,
+            supplierOrganizationId: params.supplierOrganizationId,
+            baseUnit: matchedProduct?.baseUnit ?? row.baseUnit,
+            packUnit: row.packUnit,
+            packQuantity: row.packQuantity,
+            minOrderQuantity: row.minOrderQuantity,
+            referencePriceCents: row.referencePriceCents,
+            tiers: snapshotTiers,
+          });
         }
 
         return { createdProduct };

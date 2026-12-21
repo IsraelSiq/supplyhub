@@ -29,6 +29,7 @@ import {
   normalizeUnitPriceCents,
   type BaseUnit,
 } from "./units";
+import { recordPublicOfferPriceSnapshots } from "@/modules/price-history/recording";
 import { CatalogError } from "./errors";
 import {
   createOfferSchema,
@@ -418,11 +419,21 @@ export async function createOffer(
     );
   }
 
+  let productBaseUnit: BaseUnit;
   if (input.isActive) {
     await assertProductAttributesValidForPublication(db, input.productId);
+    const [product] = await db
+      .select({ baseUnit: canonicalProducts.baseUnit })
+      .from(canonicalProducts)
+      .where(eq(canonicalProducts.id, input.productId))
+      .limit(1);
+    productBaseUnit = product!.baseUnit;
   } else {
     const [product] = await db
-      .select({ id: canonicalProducts.id })
+      .select({
+        id: canonicalProducts.id,
+        baseUnit: canonicalProducts.baseUnit,
+      })
       .from(canonicalProducts)
       .where(eq(canonicalProducts.id, input.productId))
       .limit(1);
@@ -433,6 +444,7 @@ export async function createOffer(
         404,
       );
     }
+    productBaseUnit = product.baseUnit;
   }
 
   const availabilityProvided =
@@ -483,6 +495,20 @@ export async function createOffer(
           unitPriceCents: tier.unitPriceCents,
         })),
       );
+    }
+
+    if (input.isActive && input.priceMode === "PUBLIC_PRICE") {
+      await recordPublicOfferPriceSnapshots(tx, {
+        offerId: created.id,
+        productId: input.productId,
+        supplierOrganizationId: input.supplierOrganizationId,
+        baseUnit: productBaseUnit,
+        packUnit: input.packUnit,
+        packQuantity: input.packQuantity,
+        minOrderQuantity: input.minOrderQuantity,
+        referencePriceCents: input.referencePriceCents ?? null,
+        tiers: input.tiers,
+      });
     }
 
     if (availabilityProvided) {
@@ -665,6 +691,33 @@ export async function updateOffer(
         quantity: nextAvailabilityQuantity,
         source: nextAvailabilitySource,
         note: input.availabilityNote ?? null,
+      });
+    }
+
+    const pricingOrActivationChanged =
+      input.priceMode !== undefined ||
+      input.referencePriceCents !== undefined ||
+      input.packUnit !== undefined ||
+      input.packQuantity !== undefined ||
+      input.minOrderQuantity !== undefined ||
+      input.tiers !== undefined ||
+      (nextIsActive && !existing.isActive);
+
+    if (
+      nextIsActive &&
+      nextPriceMode === "PUBLIC_PRICE" &&
+      pricingOrActivationChanged
+    ) {
+      await recordPublicOfferPriceSnapshots(tx, {
+        offerId: id,
+        productId: existing.productId,
+        supplierOrganizationId: existing.supplierOrganizationId,
+        baseUnit: existing.productBaseUnit,
+        packUnit: input.packUnit ?? existing.packUnit,
+        packQuantity: input.packQuantity ?? existing.packQuantity,
+        minOrderQuantity: input.minOrderQuantity ?? existing.minOrderQuantity,
+        referencePriceCents: nextRefPrice,
+        tiers: nextTiers,
       });
     }
   });

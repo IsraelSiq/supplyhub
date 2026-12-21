@@ -25,6 +25,7 @@ const publicMatrix = {
   private_storage_objects: {},
   lgpd_requests: {},
   product_media: { update: "alt_text", delete: true },
+  product_price_snapshots: {},
   supplier_offers: { update: "sku", delete: true },
   supplier_offer_price_tiers: { delete: true },
   supplier_offer_availability_history: {},
@@ -156,6 +157,8 @@ describe.skipIf(!managementUrl)("PostgreSQL isolation matrix", () => {
           VALUES (${ids.lgpd_requests}, ${org}, ${user}, ${user}, 'ACCESS', now())`);
         await tx.execute(sql`INSERT INTO product_media (id, product_id, organization_id, scope, source_type, external_url, mime, sort_order, alt_text, provenance, license, review_status, created_by_user_id)
           VALUES (${ids.product_media}, ${productId}, ${org}, 'TENANT', 'AUTHORIZED_URL', 'https://cdn.supplyhub.com.br/matrix.png', 'image/png', 0, 'Matrix photo', 'Catalogo proprio', 'Acervo proprio', 'PENDING', ${user})`);
+        await tx.execute(sql`INSERT INTO product_price_snapshots (id, product_id, owner_organization_id, supplier_organization_id, source, visibility, unit_price_cents, normalized_unit_price_cents, base_unit, pack_unit, pack_quantity, quantity, retain_until)
+          VALUES (${ids.product_price_snapshots}, ${productId}, ${org}, ${org}, 'OWN_QUOTE', 'TENANT_PRIVATE', 1000, '10.0000', 'UN', 'CX', '100', '5', now() + interval '365 days')`);
         await tx.execute(sql`INSERT INTO supplier_offers (id, supplier_organization_id, product_id)
           VALUES (${ids.supplier_offers}, ${org}, ${productId})`);
         await tx.execute(sql`INSERT INTO supplier_offer_price_tiers (id, offer_id, min_quantity, unit_price_cents)
@@ -438,6 +441,49 @@ describe.skipIf(!managementUrl)("PostgreSQL isolation matrix", () => {
     }
     await getDb().execute(
       sql`DELETE FROM product_media WHERE id IN (${globalApprovedMediaId}, ${globalPendingMediaId})`,
+    );
+
+    const publicSnapshotId = randomUUID();
+    await getDb().execute(sql`INSERT INTO product_price_snapshots
+      (id, product_id, owner_organization_id, supplier_organization_id, source, visibility, offer_id, unit_price_cents, normalized_unit_price_cents, base_unit, pack_unit, pack_quantity, quantity, retain_until)
+      VALUES
+        (${publicSnapshotId}, ${productId}, NULL, ${supplier.ids.organizations}, 'PUBLIC_OFFER', 'PUBLIC', ${supplier.ids.supplier_offers}, 5000, '50.0000', 'UN', 'CX', '100', '1', now() + interval '365 days')`);
+
+    await inTenant(buyer.identity, async (tx) => {
+      expect(
+        await tx.execute(
+          sql`SELECT id FROM product_price_snapshots WHERE id = ${publicSnapshotId}`,
+        ),
+      ).toHaveLength(1);
+      expect(
+        await tx.execute(
+          sql`SELECT id FROM product_price_snapshots WHERE id = ${admin.ids.product_price_snapshots}`,
+        ),
+      ).toHaveLength(0);
+    });
+    expect(
+      await inTenant(suspended.identity, (tx) =>
+        tx.execute(
+          sql`SELECT id FROM product_price_snapshots WHERE id = ${publicSnapshotId}`,
+        ),
+      ),
+    ).toHaveLength(0);
+    await expect(
+      inTenant(buyer.identity, (tx) =>
+        tx.execute(sql`INSERT INTO product_price_snapshots
+          (product_id, owner_organization_id, supplier_organization_id, source, visibility, offer_id, unit_price_cents, normalized_unit_price_cents, base_unit, pack_unit, pack_quantity, quantity, retain_until)
+          VALUES (${productId}, NULL, ${supplier.ids.organizations}, 'PUBLIC_OFFER', 'PUBLIC', ${supplier.ids.supplier_offers}, 100, '1.0000', 'UN', 'UN', '1', '1', now() + interval '365 days')`),
+      ),
+    ).rejects.toMatchObject(permissionDenied);
+    await expect(
+      inTenant(buyer.identity, (tx) =>
+        tx.execute(sql`INSERT INTO product_price_snapshots
+          (product_id, owner_organization_id, supplier_organization_id, source, visibility, quote_id, unit_price_cents, normalized_unit_price_cents, base_unit, pack_unit, pack_quantity, quantity, retain_until)
+          VALUES (${productId}, ${buyer.ids.organizations}, ${admin.ids.organizations}, 'OWN_QUOTE', 'TENANT_PRIVATE', ${admin.ids.quotes}, 100, '1.0000', 'UN', 'UN', '1', '1', now() + interval '365 days')`),
+      ),
+    ).rejects.toMatchObject(permissionDenied);
+    await getDb().execute(
+      sql`DELETE FROM product_price_snapshots WHERE id = ${publicSnapshotId}`,
     );
   });
 
