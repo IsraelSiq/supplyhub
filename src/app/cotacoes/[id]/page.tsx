@@ -4,6 +4,7 @@ import { readComparison } from "@/modules/orders/service";
 import { Comparator } from "@/modules/quotes/comparator";
 import { businessDate } from "@/modules/quotes/input";
 import { dateTime, layout } from "@/modules/rfq/client";
+import { RfqDeliveryStatus } from "@/modules/rfq/delivery-status";
 import { requestId } from "@/modules/rfq/http";
 import { pageError } from "@/modules/rfq/page";
 
@@ -34,6 +35,7 @@ export default async function Page({
               ` · Prazo de resposta: ${dateTime(data.rfq.deadlineAt)}`}
           </p>
         </header>
+        <RfqDeliveryStatus deliveries={data.deliveries} />
         <Comparator data={data} today={businessDate()} />
       </div>
     );

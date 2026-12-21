@@ -52,9 +52,16 @@
       "breakpoints": true
     },
     {
+      "idx": 7,
+      "version": "7",
+      "when": 1797829988891,
+      "tag": "0007_outbox_worker_observability",
+      "breakpoints": true
+    },
+    {
       "idx": 8,
       "version": "7",
-      "when": 1797830032582,
+      "when": 1797832919086,
       "tag": "0008_lgpd_lifecycle",
       "breakpoints": true
     }

@@ -7,6 +7,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -27,19 +28,38 @@ export const outboxEvents = pgTable(
     aggregateType: varchar("aggregate_type", { length: 60 }).notNull(),
     aggregateId: uuid("aggregate_id").notNull(),
     channel: notificationChannel("channel"),
+    idempotencyKey: varchar("idempotency_key", { length: 256 }),
+    correlationId: varchar("correlation_id", { length: 64 })
+      .notNull()
+      .default("legacy"),
     payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
     status: outboxStatus("status").notNull().default("PENDING"),
     attempts: integer("attempts").notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull().default(5),
     availableAt: timestamp("available_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
+    lockedAt: timestamp("locked_at", { withTimezone: true }),
+    lockedBy: varchar("locked_by", { length: 120 }),
+    lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+    lastDurationMs: integer("last_duration_ms"),
     processedAt: timestamp("processed_at", { withTimezone: true }),
+    deadLetteredAt: timestamp("dead_lettered_at", { withTimezone: true }),
+    requeuedAt: timestamp("requeued_at", { withTimezone: true }),
     lastError: text("last_error"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
-  (t) => [index("outbox_events_pending_idx").on(t.status, t.availableAt)],
+  (t) => [
+    index("outbox_events_pending_idx").on(t.status, t.availableAt),
+    uniqueIndex("outbox_events_idempotency_uq")
+      .on(t.type, t.aggregateId, t.channel, t.idempotencyKey)
+      .where(sql`${t.idempotencyKey} is not null`),
+    index("outbox_events_correlation_idx").on(t.correlationId),
+    index("outbox_events_aggregate_idx").on(t.aggregateType, t.aggregateId),
+    index("outbox_events_failed_idx").on(t.status, t.deadLetteredAt),
+  ],
 );
 
 export const auditLogs = pgTable(

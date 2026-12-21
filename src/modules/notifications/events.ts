@@ -72,6 +72,8 @@ const outboxMetadataSchema = z.object({
   recipientEmail: z.email().optional(),
   phone: z.string().trim().min(1).nullish(),
   idempotencyKey: z.string().trim().min(1).max(256).optional(),
+  correlationId: z.string().trim().min(8).max(64).optional(),
+  maxAttempts: z.number().int().min(1).max(20).optional(),
   availableAt: z.date().optional(),
 });
 

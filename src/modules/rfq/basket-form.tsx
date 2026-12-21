@@ -20,7 +20,11 @@ type Match = {
 };
 type Sent = {
   id: string;
-  invites: { supplierName: string; whatsAppUrl: string }[];
+  invites: {
+    supplierName: string;
+    whatsAppUrl: string;
+    emailQueued?: boolean;
+  }[];
 };
 const freeItem: BasketRow = { description: "", unit: "UN", quantity: 1 };
 
@@ -155,7 +159,7 @@ export function BasketForm({
         </p>
         <ul className="space-y-2">
           {sent.invites.map((invite) => (
-            <li key={invite.whatsAppUrl}>
+            <li key={invite.whatsAppUrl} className="space-y-0.5">
               <a
                 href={invite.whatsAppUrl}
                 target="_blank"
@@ -164,6 +168,12 @@ export function BasketForm({
               >
                 Enviar WhatsApp · {invite.supplierName}
               </a>
+              {invite.emailQueued === false && (
+                <p className="text-xs text-destructive">
+                  Fornecedor sem e-mail cadastrado — avise pelo link de
+                  WhatsApp.
+                </p>
+              )}
             </li>
           ))}
         </ul>

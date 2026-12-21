@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { requireSession } from "@/modules/auth-orgs/http";
 import { dateTime, layout, panel } from "@/modules/rfq/client";
@@ -43,16 +44,25 @@ export default async function CotacoesPage() {
         <ul className="space-y-3">
           {rfqs.map((rfq) => (
             <li key={rfq.id} className={panel}>
-              <Link
-                className="font-semibold underline"
-                href={
-                  rfq.status === "DRAFT"
-                    ? `/cotacoes/nova?rascunho=${rfq.id}`
-                    : `/cotacoes/${rfq.id}`
-                }
-              >
-                {rfq.title || "Cotação sem título"}
-              </Link>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Link
+                  className="font-semibold underline"
+                  href={
+                    rfq.status === "DRAFT"
+                      ? `/cotacoes/nova?rascunho=${rfq.id}`
+                      : `/cotacoes/${rfq.id}`
+                  }
+                >
+                  {rfq.title || "Cotação sem título"}
+                </Link>
+                {rfq.failedDeliveryCount > 0 && (
+                  <Badge variant="destructive">
+                    {rfq.failedDeliveryCount === 1
+                      ? "1 falha no envio"
+                      : `${rfq.failedDeliveryCount} falhas no envio`}
+                  </Badge>
+                )}
+              </div>
               <p className="text-sm text-muted-foreground">
                 {status[rfq.status]}
                 {rfq.deadlineAt &&

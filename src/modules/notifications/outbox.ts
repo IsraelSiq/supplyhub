@@ -1,6 +1,17 @@
+import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, lte, or, sql } from "drizzle-orm";
 import type { Database } from "@/db";
 import { outboxEvents } from "@/db/schema";
+import {
+  getCurrentCorrelationId,
+  normalizeCorrelationId,
+  resolveCorrelationId,
+} from "@/modules/audit";
+import type {
+  StructuredLogger,
+  WorkerRunMetrics,
+} from "@/modules/observability";
+import { OutboxJobTimeoutError, OutboxWorker } from "@/modules/worker";
 import { renderNotificationEmail } from "./email-templates";
 import {
   notificationEventSchema,
@@ -13,18 +24,57 @@ import { buildEventWhatsAppLink, normalizeBrazilianPhone } from "./whatsapp";
 
 export type OutboxRow = typeof outboxEvents.$inferSelect;
 type OutboxInsert = typeof outboxEvents.$inferInsert;
-type Settlement =
-  | { status: "SENT"; processedAt: Date; lastError: null }
-  | { status: "PENDING"; availableAt: Date; lastError: string }
-  | { status: "FAILED"; processedAt: Date; lastError: string };
+
+export type OutboxSettlement =
+  | {
+      status: "SENT";
+      processedAt: Date;
+      deadLetteredAt?: null;
+      lockedAt?: null;
+      lockedBy?: null;
+      lastDurationMs?: number;
+      lastError: null;
+    }
+  | {
+      status: "PENDING";
+      availableAt: Date;
+      lockedAt?: null;
+      lockedBy?: null;
+      lastDurationMs?: number;
+      lastError: string;
+    }
+  | {
+      status: "FAILED";
+      processedAt: Date;
+      deadLetteredAt?: Date;
+      lockedAt?: null;
+      lockedBy?: null;
+      lastDurationMs?: number;
+      lastError: string;
+    };
+
+export type ClaimDueOptions = {
+  supportedTypes?: string[];
+  workerId?: string;
+};
 
 export interface OutboxStore {
   enqueue(event: OutboxInsert, idempotencyKey?: string): Promise<OutboxRow>;
-  claimDue(now: Date, leaseUntil: Date, limit: number): Promise<OutboxRow[]>;
-  settle(id: string, attempt: number, result: Settlement): Promise<boolean>;
+  claimDue(
+    now: Date,
+    leaseUntil: Date,
+    limit: number,
+    options?: ClaimDueOptions,
+  ): Promise<OutboxRow[]>;
+  settle(
+    id: string,
+    attempt: number,
+    result: OutboxSettlement,
+    options?: { lockedBy?: string | null },
+  ): Promise<boolean>;
 }
 
-const supportedTypes = [
+const defaultNotificationTypes = [
   "RFQ_INVITE_SENT",
   "QUOTE_SUBMITTED",
   "ORDER_CONFIRMED",
@@ -35,13 +85,25 @@ export function createDrizzleOutboxStore(
 ): OutboxStore {
   return {
     enqueue(event, idempotencyKey) {
+      const resolvedIdempotencyKey =
+        idempotencyKey ?? event.idempotencyKey ?? undefined;
+      const resolvedCorrelationId =
+        normalizeCorrelationId(event.correlationId) ??
+        getCurrentCorrelationId() ??
+        resolveCorrelationId();
+      const toInsert: OutboxInsert = {
+        ...event,
+        idempotencyKey: resolvedIdempotencyKey ?? null,
+        correlationId: resolvedCorrelationId,
+      };
+
       return db.transaction(async (tx) => {
-        if (idempotencyKey && event.channel) {
+        if (resolvedIdempotencyKey && toInsert.channel) {
           const key = JSON.stringify([
-            event.type,
-            event.aggregateId.toLowerCase(),
-            event.channel,
-            idempotencyKey,
+            toInsert.type,
+            toInsert.aggregateId.toLowerCase(),
+            toInsert.channel,
+            resolvedIdempotencyKey,
           ]);
           await tx.execute(
             sql`select pg_advisory_xact_lock(hashtextextended(${`supplyhub:outbox:${key}`}, 0))`,
@@ -51,10 +113,13 @@ export function createDrizzleOutboxStore(
             .from(outboxEvents)
             .where(
               and(
-                eq(outboxEvents.type, event.type),
-                eq(outboxEvents.aggregateId, event.aggregateId),
-                eq(outboxEvents.channel, event.channel),
-                sql`${outboxEvents.payload}->>'idempotencyKey' = ${idempotencyKey}`,
+                eq(outboxEvents.type, toInsert.type),
+                eq(outboxEvents.aggregateId, toInsert.aggregateId),
+                eq(outboxEvents.channel, toInsert.channel),
+                or(
+                  eq(outboxEvents.idempotencyKey, resolvedIdempotencyKey),
+                  sql`${outboxEvents.payload}->>'idempotencyKey' = ${resolvedIdempotencyKey}`,
+                ),
               ),
             )
             .limit(1);
@@ -62,19 +127,22 @@ export function createDrizzleOutboxStore(
         }
         const [created] = await tx
           .insert(outboxEvents)
-          .values(event)
+          .values(toInsert)
           .returning();
         return created;
       });
     },
-    claimDue(now, leaseUntil, limit) {
+    claimDue(now, leaseUntil, limit, options) {
+      const types = options?.supportedTypes?.length
+        ? options.supportedTypes
+        : defaultNotificationTypes;
       return db.transaction(async (tx) => {
         const rows = await tx
           .select({ id: outboxEvents.id })
           .from(outboxEvents)
           .where(
             and(
-              inArray(outboxEvents.type, supportedTypes),
+              inArray(outboxEvents.type, types),
               or(
                 eq(outboxEvents.status, "PENDING"),
                 eq(outboxEvents.status, "PROCESSING"),
@@ -90,12 +158,20 @@ export function createDrizzleOutboxStore(
           .limit(limit)
           .for("update", { skipLocked: true });
         if (!rows.length) return [];
+        const leaseOwner =
+          `${options?.workerId ?? "outbox-worker"}:${randomUUID().slice(0, 8)}`.slice(
+            0,
+            120,
+          );
         return tx
           .update(outboxEvents)
           .set({
             status: "PROCESSING",
             attempts: sql`${outboxEvents.attempts} + 1`,
             availableAt: leaseUntil,
+            lockedAt: now,
+            lockedBy: leaseOwner,
+            lastAttemptAt: now,
           })
           .where(
             inArray(
@@ -106,17 +182,23 @@ export function createDrizzleOutboxStore(
           .returning();
       });
     },
-    async settle(id, attempt, result) {
+    async settle(id, attempt, result, options) {
+      const conditions = [
+        eq(outboxEvents.id, id),
+        eq(outboxEvents.status, "PROCESSING"),
+        eq(outboxEvents.attempts, attempt),
+      ];
+      if (options?.lockedBy) {
+        conditions.push(eq(outboxEvents.lockedBy, options.lockedBy));
+      }
       const [updated] = await db
         .update(outboxEvents)
-        .set(result)
-        .where(
-          and(
-            eq(outboxEvents.id, id),
-            eq(outboxEvents.status, "PROCESSING"),
-            eq(outboxEvents.attempts, attempt),
-          ),
-        )
+        .set({
+          ...result,
+          lockedAt: null,
+          lockedBy: null,
+        })
+        .where(and(...conditions))
         .returning({ id: outboxEvents.id });
       return !!updated;
     },
@@ -136,6 +218,8 @@ export class OutboxService {
       availableAt,
       phone,
       idempotencyKey,
+      correlationId,
+      maxAttempts,
       recipientEmail,
     } = outboxEventInputSchema.parse(input);
     if (channel === "WHATSAPP_LINK" && phone) normalizeBrazilianPhone(phone);
@@ -146,6 +230,12 @@ export class OutboxService {
         aggregateId,
         aggregateType,
         availableAt,
+        idempotencyKey: idempotencyKey ?? null,
+        correlationId:
+          normalizeCorrelationId(correlationId) ??
+          getCurrentCorrelationId() ??
+          resolveCorrelationId(),
+        maxAttempts,
         payload: { event: payload, phone, idempotencyKey, recipientEmail },
       },
       idempotencyKey,
@@ -153,92 +243,96 @@ export class OutboxService {
   }
 }
 
-type DispatchResult = {
+export type DispatchResult = {
   id: string;
-  status: Settlement["status"] | "LEASE_LOST";
+  status: OutboxSettlement["status"] | "LEASE_LOST";
   whatsAppUrl?: string;
 };
 
 type DispatcherOptions = {
   email: EmailAdapter;
   makeInviteLink: (inviteId: string) => Promise<string>;
+  workerId?: string;
   maxAttempts?: number;
   baseDelayMs?: number;
+  maxDelayMs?: number;
+  leaseMs?: number;
+  jobTimeoutMs?: number;
   clock?: () => Date;
+  logger?: StructuredLogger;
+  onDeadLetter?: (info: {
+    row: OutboxRow;
+    reason: string;
+    correlationId: string;
+    durationMs: number;
+  }) => Promise<void>;
 };
 
 export class OutboxDispatcher {
-  private readonly maxAttempts: number;
-  private readonly baseDelayMs: number;
-  private readonly clock: () => Date;
+  private readonly worker: OutboxWorker<string | undefined>;
 
   constructor(
-    private readonly store: OutboxStore,
+    store: OutboxStore,
     private readonly options: DispatcherOptions,
   ) {
-    this.maxAttempts = options.maxAttempts ?? 5;
-    this.baseDelayMs = options.baseDelayMs ?? 30_000;
-    this.clock = options.clock ?? (() => new Date());
-    if (
-      !Number.isSafeInteger(this.maxAttempts) ||
-      this.maxAttempts < 1 ||
-      !Number.isSafeInteger(this.baseDelayMs) ||
-      this.baseDelayMs < 1
-    ) {
-      throw new Error("Configuração de retentativas inválida.");
-    }
+    const handler = (row: OutboxRow, context: { signal: AbortSignal }) =>
+      this.dispatch(row, context.signal);
+    this.worker = new OutboxWorker<string | undefined>(
+      store,
+      {
+        RFQ_INVITE_SENT: handler,
+        QUOTE_SUBMITTED: handler,
+        ORDER_CONFIRMED: handler,
+      },
+      {
+        workerId: options.workerId,
+        maxAttempts: options.maxAttempts,
+        baseDelayMs: options.baseDelayMs,
+        maxDelayMs: options.maxDelayMs,
+        leaseMs: options.leaseMs,
+        jobTimeoutMs: options.jobTimeoutMs,
+        clock: options.clock,
+        logger: options.logger,
+        onDeadLetter: options.onDeadLetter,
+        formatError: (error) => {
+          if (error instanceof ResendDeliveryError) return error.message;
+          if (error instanceof OutboxJobTimeoutError) return error.message;
+          return "Não foi possível processar a notificação.";
+        },
+      },
+    );
+  }
+
+  async processPendingWithMetrics(limit = 10): Promise<{
+    results: DispatchResult[];
+    metrics: WorkerRunMetrics;
+  }> {
+    const { results, metrics } = await this.worker.processBatch(limit);
+    return {
+      metrics,
+      results: results.map((item) => ({
+        id: item.id,
+        status: item.status,
+        whatsAppUrl: item.output,
+      })),
+    };
   }
 
   async processPending(limit = 10): Promise<DispatchResult[]> {
-    if (!Number.isInteger(limit) || limit < 1 || limit > 20)
-      throw new Error("Tamanho do lote inválido.");
-    const now = this.clock();
-    const rows = await this.store.claimDue(
-      now,
-      new Date(now.getTime() + 5 * 60_000),
-      limit,
-    );
-    return Promise.all(rows.map((row) => this.process(row)));
+    const { results } = await this.processPendingWithMetrics(limit);
+    return results;
   }
 
-  private async process(row: OutboxRow): Promise<DispatchResult> {
-    let settlement: Settlement;
-    let whatsAppUrl: string | undefined;
-    try {
-      if (row.attempts > this.maxAttempts)
-        throw new Error("Limite de tentativas excedido.");
-      whatsAppUrl = await this.dispatch(row);
-      settlement = {
-        status: "SENT",
-        processedAt: this.clock(),
-        lastError: null,
-      };
-    } catch (error) {
-      const lastError =
-        error instanceof ResendDeliveryError
-          ? error.message
-          : "Não foi possível processar a notificação.";
-      const now = this.clock();
-      const delay = Math.min(
-        this.baseDelayMs * 2 ** (row.attempts - 1),
-        60 * 60_000,
-      );
-      settlement =
-        row.attempts >= this.maxAttempts
-          ? { status: "FAILED", lastError, processedAt: now }
-          : {
-              status: "PENDING",
-              lastError,
-              availableAt: new Date(now.getTime() + delay),
-            };
-    }
-    if (!(await this.store.settle(row.id, row.attempts, settlement))) {
-      return { id: row.id, status: "LEASE_LOST" };
-    }
-    return { id: row.id, status: settlement.status, whatsAppUrl };
-  }
-
-  private async dispatch(row: OutboxRow): Promise<string | undefined> {
+  private async dispatch(
+    row: OutboxRow,
+    signal: AbortSignal,
+  ): Promise<string | undefined> {
+    const assertNotAborted = () => {
+      if (signal.aborted) {
+        throw new OutboxJobTimeoutError(this.options.jobTimeoutMs ?? 30_000);
+      }
+    };
+    assertNotAborted();
     const input = outboxEventInputSchema.parse({
       type: row.type,
       payload: row.payload.event,
@@ -254,6 +348,7 @@ export class OutboxDispatcher {
     if (input.type === "RFQ_INVITE_SENT") {
       const { inviteId, ...payload } = input.payload;
       const link = await this.options.makeInviteLink(inviteId);
+      assertNotAborted();
       event = notificationEventSchema.parse({
         type: input.type,
         payload: { ...payload, link },
@@ -264,6 +359,7 @@ export class OutboxDispatcher {
     if (input.channel === "WHATSAPP_LINK")
       return buildEventWhatsAppLink(event, input.phone);
     if (!input.recipientEmail) throw new Error("Destinatário não informado.");
+    assertNotAborted();
     await this.options.email.send({
       ...renderNotificationEmail(event),
       to: input.recipientEmail,
