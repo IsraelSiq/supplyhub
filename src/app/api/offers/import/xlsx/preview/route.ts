@@ -44,6 +44,18 @@ export const POST = limitRoute(
         );
       }
 
+      const contentLength = Number(request.headers.get("content-length") ?? "");
+      if (
+        Number.isFinite(contentLength) &&
+        contentLength > XLSX_MAX_BYTES + 256 * 1024
+      ) {
+        throw new IngestionError(
+          "FILE_TOO_LARGE",
+          `O arquivo XLSX excede o limite máximo de ${Math.round(XLSX_MAX_BYTES / (1024 * 1024))} MB.`,
+          413,
+        );
+      }
+
       const formData = await request.formData();
       const file = formData.get("file");
       if (!file || typeof file === "string") {

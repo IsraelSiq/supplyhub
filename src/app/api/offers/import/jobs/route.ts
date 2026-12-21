@@ -84,6 +84,17 @@ export const POST = limitRoute(
       let idempotencyKey: string | null = null;
       let allowDuplicate = false;
 
+      const contentLength = Number(request.headers.get("content-length") ?? "");
+      const maxRequestBytes =
+        Math.max(XLSX_MAX_BYTES, CSV_MAX_BYTES) + 256 * 1024;
+      if (Number.isFinite(contentLength) && contentLength > maxRequestBytes) {
+        throw new IngestionError(
+          "FILE_TOO_LARGE",
+          `O arquivo excede o limite máximo de ${Math.round(Math.max(XLSX_MAX_BYTES, CSV_MAX_BYTES) / (1024 * 1024))} MB.`,
+          413,
+        );
+      }
+
       if (contentType.includes("multipart/form-data")) {
         const formData = await request.formData();
         supplierOrganizationId = resolveSupplierOrganizationId(
