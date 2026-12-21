@@ -16,12 +16,13 @@ Este documento registra o inventário inicial de dados pessoais e comerciais do 
 
 ## 2. Prazos provisórios configuráveis por ambiente
 
-| Variável                      | Padrão          | Limites aceitos | Uso                                                                       |
-| ----------------------------- | --------------- | --------------- | ------------------------------------------------------------------------- |
-| `AUDIT_RETENTION_DAYS`        | `365` (1 ano)   | `1` a `3650`    | Define `audit_logs.retain_until`                                          |
-| `LGPD_FISCAL_RETENTION_DAYS`  | `1825` (5 anos) | `365` a `7300`  | Define o horizonte de preservação imutável de pedidos e snapshots fiscais |
-| `LGPD_RESPONSE_DEADLINE_DAYS` | `15` (15 dias)  | `1` a `60`      | Define `lgpd_requests.due_at` (Art. 19, II LGPD)                          |
-| `LGPD_EXPORT_RETENTION_DAYS`  | `15` (15 dias)  | `1` a `90`      | Define `retain_until` do pacote JSON no storage privado                   |
+| Variável                            | Padrão          | Limites aceitos | Uso                                                                       |
+| ----------------------------------- | --------------- | --------------- | ------------------------------------------------------------------------- |
+| `AUDIT_RETENTION_DAYS`              | `365` (1 ano)   | `1` a `3650`    | Define `audit_logs.retain_until`                                          |
+| `LGPD_FISCAL_RETENTION_DAYS`        | `1825` (5 anos) | `365` a `7300`  | Define o horizonte de preservação imutável de pedidos e snapshots fiscais |
+| `LGPD_RESPONSE_DEADLINE_DAYS`       | `15` (15 dias)  | `1` a `60`      | Define `lgpd_requests.due_at` (Art. 19, II LGPD)                          |
+| `LGPD_EXPORT_RETENTION_DAYS`        | `15` (15 dias)  | `1` a `90`      | Define `retain_until` do pacote JSON no storage privado                   |
+| `LGPD_PRICE_HISTORY_RETENTION_DAYS` | `365` (1 ano)   | `30` a `1825`   | Define `retain_until` dos snapshots de histórico de preços                |
 
 ## 3. Fluxo autenticado de solicitações
 
@@ -47,3 +48,8 @@ complementa o isolamento e limita requisições sensíveis, incluindo abertura d
 exportação e anonimização. A anonimização invalida o download de exportações afetadas na
 transação, mesmo se a remoção física do objeto falhar. Veja o [guia de storage privado](storage-privado.md)
 e o [guia técnico da Fase 1](fase-1.md).
+
+Na Fase 2, a exportação organizacional também inclui os snapshots de preços
+do próprio tenant. Na anonimização da organização, os preços públicos do
+fornecedor são removidos; snapshots próprios de compras são preservados quando
+há retenção fiscal ativa. Consulte o [guia técnico da Fase 2](fase-2.md).

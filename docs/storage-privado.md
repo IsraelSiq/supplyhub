@@ -28,6 +28,21 @@ que possui o documento ou a mídia:
   a limpeza conforme a sua política. Antes de excluir uma organização, remova
   seus objetos usando o storage; a FK impede deixar arquivos órfãos.
 
+## Formatos específicos da Fase 2
+
+PDF, PNG, JPG/JPEG e WEBP continuam sendo os formatos padrão. As exceções
+abaixo são autorizadas explicitamente no domínio, sem ampliar o upload genérico:
+
+| Fluxo                | Formato e limite                                                      | Validação                                                                                                                                                                                               |
+| -------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ingestão de catálogo | CSV e XLSX de até 5 MiB                                               | O XLSX passa pela validação da estrutura do arquivo e pelos limites de descompactação, abas e células. Os jobs guardam o arquivo-fonte no storage privado; essa validação não é uma inspeção antivírus. |
+| Conciliação fiscal   | XML de NF-e de até 1 MiB (ou menos, se o limite do storage for menor) | Apenas na rota de conciliação. O parser rejeita DTDs e XML malformado. Com `ORDER_ATTACHMENT_CLAMAV=1`, o XML também passa pela inspeção ClamAV.                                                        |
+
+Para limites, configuração e verificações ainda pendentes em produção, consulte
+o [guia técnico da Fase 2](fase-2.md).
+
+## Drivers e isolamento
+
 Em desenvolvimento e CI, o driver padrão escreve em `.private-storage/`.
 Se definir `STORAGE_LOCAL_DIR`, use um diretório exclusivo, fora de `public/`
 e de qualquer diretório servido pelo proxy web.
