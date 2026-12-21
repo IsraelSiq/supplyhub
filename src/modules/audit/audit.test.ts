@@ -140,14 +140,21 @@ describe("audit metadata sanitization", () => {
     const prose = sanitizeAuditMetadata({
       basicProse: "Basic checkout failed during onboarding",
       basicCred: "Header Basic dXNlcjpzZWNyZXQ= rejeitado",
+      basicShort: "Header Basic YTpi e Bearer abc12 rejeitados",
       basicUnpadded: "Header Basic dXNlcjpwYXNz rejeitado",
       dataUriProse:
         "Anexo data:image/png;base64,iVBORw0KGgo= recebido na revisão",
+      dataUriMultiline:
+        "Anexo data:image/png;base64,iVBORw0KGgo=\nAAAA1234==\nrecebido na revisão",
     });
     expect(prose.basicProse).toBe("Basic checkout failed during onboarding");
     expect(prose.basicCred).toBe("Header [REDACTED] rejeitado");
+    expect(prose.basicShort).toBe("Header [REDACTED] e [REDACTED] rejeitados");
     expect(prose.basicUnpadded).toBe("Header [REDACTED] rejeitado");
     expect(prose.dataUriProse).toBe("Anexo [REDACTED] recebido na revisão");
+    expect(prose.dataUriMultiline).toBe(
+      "Anexo [REDACTED]\nrecebido na revisão",
+    );
   });
 
   it("trunca strings longas sem partir emojis (pares substitutos) e limita profundidade", () => {
