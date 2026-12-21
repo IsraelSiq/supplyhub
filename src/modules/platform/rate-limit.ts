@@ -4,8 +4,9 @@ import { NextResponse } from "next/server";
 import { resolveCorrelationId, withCorrelationHeader } from "@/modules/audit";
 import { sessionFromCookie } from "@/modules/auth-orgs/http";
 import { getSession } from "@/modules/auth-orgs/session";
+import { hashMagicToken } from "@/modules/notifications/magic-tokens";
 import { magicIp } from "@/modules/rfq/http";
-import { consumeBucket } from "./rate-limit-store";
+import { consumeBucket, findRateLimitedInvite } from "./rate-limit-store";
 
 // Per-method fixed windows shared across instances. Path parameters never form
 // part of the bucket: changing a resource ID must not reset a user's quota.
@@ -106,6 +107,10 @@ export async function rateLimit<R extends Response>(
     const ip = clientIp(request);
     const identity =
       scope === "session" ? await getSession(await sessionFromCookie()) : null;
+    const inviteId =
+      scope === "token" && token
+        ? await findRateLimitedInvite(hashMagicToken(token))
+        : undefined;
     const key = createHash("sha256")
       .update(
         JSON.stringify([
@@ -113,7 +118,7 @@ export async function rateLimit<R extends Response>(
           scope === "worker" ? null : ip,
           identity?.organizationId,
           identity?.userId,
-          scope === "token" ? token : undefined,
+          inviteId,
         ]),
       )
       .digest("hex");

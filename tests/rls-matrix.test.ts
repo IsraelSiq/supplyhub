@@ -3,12 +3,15 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as verifyMagic } from "@/app/api/notifications/magic-links/verify/route";
 import { getDb } from "@/db";
+import { routeRateLimitBuckets } from "@/db/schema";
 import type { TenantIdentity, Transaction } from "@/modules/auth-orgs/session";
 import { withTenant } from "@/modules/auth-orgs/tenant";
 import {
   generateMagicToken,
   hashMagicToken,
 } from "@/modules/notifications/magic-tokens";
+import { RATE_LIMIT_POLICIES } from "@/modules/platform/rate-limit";
+import { resetRateLimitsForTests } from "@/modules/platform/rate-limit-store";
 import { createTestDatabase, managementUrl, request } from "./support/postgres";
 
 const publicMatrix = {
@@ -364,5 +367,19 @@ describe.skipIf(!managementUrl)("PostgreSQL isolation matrix", () => {
         tx.execute(sql`SELECT id FROM rfq_invites`),
       ),
     ).toHaveLength(0);
+  });
+  it("uses one quota row for unknown tokens without charging a known invite", async () => {
+    await resetRateLimitsForTests();
+    const path = "/api/notifications/magic-links/verify";
+    const { limit } =
+      RATE_LIMIT_POLICIES["POST /api/notifications/magic-links/verify"];
+    const verify = (token: string) =>
+      verifyMagic(request("POST", path, { token }));
+    expect((await verify(generateMagicToken())).status).toBe(401);
+    for (let i = 0; i < limit + 1; i++) await verify(generateMagicToken());
+    expect((await verify(generateMagicToken())).status).toBe(429);
+    expect(await getDb().select().from(routeRateLimitBuckets)).toHaveLength(1);
+    expect((await verify(fixtures.SUPPLIER.token)).status).toBe(200);
+    expect(await getDb().select().from(routeRateLimitBuckets)).toHaveLength(2);
   });
 });

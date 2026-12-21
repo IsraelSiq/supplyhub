@@ -1,6 +1,14 @@
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { routeRateLimitBuckets } from "@/db/schema";
+import { rfqInvites, routeRateLimitBuckets } from "@/db/schema";
+
+export async function findRateLimitedInvite(tokenHash: string) {
+  const [invite] = await getDb()
+    .select({ id: rfqInvites.id })
+    .from(rfqInvites)
+    .where(eq(rfqInvites.magicTokenHash, tokenHash));
+  return invite?.id;
+}
 
 export async function consumeBucket(
   key: string,
