@@ -286,7 +286,7 @@ export function productTextSearch(q: string) {
   const match = sql`
     (
       ${productTsvExpr} @@ ${tsqExpr}
-      OR ${categoryTsvExpr} @@ ${tsqExpr}
+      OR (${productTsvExpr} || ${categoryTsvExpr}) @@ ${tsqExpr}
       OR ${nameNorm} LIKE '%' || ${qLike} || '%'
       OR ${brandNorm} LIKE '%' || ${qLike} || '%'
       OR word_similarity(${qNorm}, ${nameNorm}) >= 0.35
@@ -299,7 +299,7 @@ export function productTextSearch(q: string) {
 
   const relevance = sql<number>`(
     CASE WHEN ${exactEanMatchSql} THEN 20 WHEN ${eanPrefixMatchSql} THEN 10 ELSE 0 END
-    + (GREATEST(ts_rank(${productTsvExpr}, ${tsqExpr}), ts_rank(${categoryTsvExpr}, ${tsqExpr})) * 3)
+    + (ts_rank(${productTsvExpr} || ${categoryTsvExpr}, ${tsqExpr}) * 3)
     + (GREATEST(word_similarity(${qNorm}, ${nameNorm}), similarity(${qNorm}, ${nameNorm})) * 2)
     + CASE WHEN ${aliasMatchSql} THEN 1.5 ELSE 0 END
   )::double precision`;

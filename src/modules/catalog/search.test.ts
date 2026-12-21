@@ -843,6 +843,12 @@ describe.skipIf(!hasDb)(
         categoryId: uniqueCat.id,
       });
       expect(result.items.map((item) => item.id)).toContain(product.id);
+
+      const combined = await searchCatalog(db, {
+        q: "Tala Ortopedia",
+        categoryId: uniqueCat.id,
+      });
+      expect(combined.items.map((item) => item.id)).toContain(product.id);
     });
   },
 );
