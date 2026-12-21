@@ -229,7 +229,7 @@ export async function checkout(
             baseUnit: item.unit,
             packUnit: quoteLine.packUnit,
             packQuantity: Number(quoteLine.packQuantity),
-            quantity: Number(item.quantity),
+            quantity: line.packs,
             unitPriceCents: line.packPriceCents,
           };
         }),
