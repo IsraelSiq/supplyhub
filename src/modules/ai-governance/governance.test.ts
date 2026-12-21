@@ -158,11 +158,11 @@ describe("Protected factual guardrails", () => {
     );
   });
 
-  it("allows non-factual descriptive suggestions", () => {
+  it("allows non-factual descriptive suggestions including service hours", () => {
     expect(() =>
       assertNoInventedFacts({
         suggestedDescription:
-          "Seringa descartável indicada para uso clínico geral.",
+          "Seringa descartável indicada para uso clínico geral. Atendimento disponível 24 horas por dia.",
         suggestedAliases: ["seringa 10ml", "seringa descartavel"],
         categorySlug: "descartaveis-clinicos",
       }),
