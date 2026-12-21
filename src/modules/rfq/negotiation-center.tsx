@@ -13,10 +13,6 @@ import type { readNegotiation } from "./negotiation";
 
 type Thread = Awaited<ReturnType<typeof readNegotiation>>;
 type Attachment = Thread["attachments"][number];
-type Target = Pick<
-  Thread["events"][number],
-  "id" | "kind" | "version" | "createdAt"
->;
 
 const statusLabels = {
   PENDING: "Pendente",
@@ -169,7 +165,7 @@ function NegotiationThread({ endpoint }: { endpoint: string }) {
       </p>
     );
 
-  const targets: Target[] = thread.events.filter(
+  const targets = thread.events.filter(
     ({ kind }) => kind === "MESSAGE" || kind === "PROPOSAL",
   );
   return (
@@ -339,14 +335,17 @@ function NegotiationThread({ endpoint }: { endpoint: string }) {
               Vincular anexo a
               <select className={control} name="target">
                 <option value="">Cotação</option>
-                {targets.map((event) => (
-                  <option key={event.id} value={event.id}>
-                    {event.kind === "MESSAGE"
-                      ? "Mensagem"
-                      : `Contraproposta v${event.version}`}{" "}
-                    · {dateTime(event.createdAt)}
-                  </option>
-                ))}
+                {targets.map((event, index) => {
+                  const preview = event.message?.replace(/\s+/g, " ") ?? "";
+                  return (
+                    <option key={event.id} value={event.id}>
+                      {event.kind === "MESSAGE"
+                        ? `Mensagem #${index + 1} · ${event.actorName}: ${preview.slice(0, 60)}${preview.length > 60 ? "…" : ""}`
+                        : `Contraproposta v${event.version}`}{" "}
+                      · {dateTime(event.createdAt)}
+                    </option>
+                  );
+                })}
               </select>
             </label>
             <label className="block">
