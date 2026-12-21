@@ -5530,7 +5530,7 @@
           "name": "product_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "owner_organization_id": {
           "name": "owner_organization_id",
@@ -5785,7 +5785,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "product_price_snapshots_owner_organization_id_organizations_id_fk": {

@@ -26,9 +26,9 @@ export const productPriceSnapshots = pgTable(
   "product_price_snapshots",
   {
     id: id(),
-    productId: uuid("product_id")
-      .notNull()
-      .references(() => canonicalProducts.id, { onDelete: "cascade" }),
+    productId: uuid("product_id").references(() => canonicalProducts.id, {
+      onDelete: "set null",
+    }),
     ownerOrganizationId: uuid("owner_organization_id").references(
       () => organizations.id,
       { onDelete: "cascade" },

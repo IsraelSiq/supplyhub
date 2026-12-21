@@ -193,7 +193,7 @@ export async function getProductPriceHistory(
 
     return {
       id: row.id,
-      productId: row.productId,
+      productId: row.productId ?? product.id,
       source: row.source,
       sourceLabel: PRICE_SNAPSHOT_SOURCE_LABELS[row.source],
       visibility: row.visibility,

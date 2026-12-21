@@ -2,7 +2,7 @@ CREATE TYPE "public"."price_snapshot_source" AS ENUM('PUBLIC_OFFER', 'OWN_QUOTE'
 CREATE TYPE "public"."price_snapshot_visibility" AS ENUM('PUBLIC', 'TENANT_PRIVATE');--> statement-breakpoint
 CREATE TABLE "product_price_snapshots" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"product_id" uuid NOT NULL,
+	"product_id" uuid,
 	"owner_organization_id" uuid,
 	"supplier_organization_id" uuid,
 	"source" "price_snapshot_source" NOT NULL,
@@ -30,7 +30,7 @@ CREATE TABLE "product_price_snapshots" (
 );
 --> statement-breakpoint
 ALTER TABLE "product_price_snapshots" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
-ALTER TABLE "product_price_snapshots" ADD CONSTRAINT "product_price_snapshots_product_id_canonical_products_id_fk" FOREIGN KEY ("product_id") REFERENCES "public"."canonical_products"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "product_price_snapshots" ADD CONSTRAINT "product_price_snapshots_product_id_canonical_products_id_fk" FOREIGN KEY ("product_id") REFERENCES "public"."canonical_products"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "product_price_snapshots" ADD CONSTRAINT "product_price_snapshots_owner_organization_id_organizations_id_fk" FOREIGN KEY ("owner_organization_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "product_price_snapshots" ADD CONSTRAINT "product_price_snapshots_supplier_organization_id_organizations_id_fk" FOREIGN KEY ("supplier_organization_id") REFERENCES "public"."organizations"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "product_price_snapshots" ADD CONSTRAINT "product_price_snapshots_offer_id_supplier_offers_id_fk" FOREIGN KEY ("offer_id") REFERENCES "public"."supplier_offers"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
