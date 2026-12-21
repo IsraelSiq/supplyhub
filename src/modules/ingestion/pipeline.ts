@@ -1491,6 +1491,7 @@ export async function executeCatalogIngestionJob(
               .returning({
                 id: supplierOffers.id,
                 isActive: supplierOffers.isActive,
+                packQuantity: supplierOffers.packQuantity,
               });
 
             if (nextAvailabilityStatus !== null) {
@@ -1545,7 +1546,7 @@ export async function executeCatalogIngestionJob(
                 supplierOrganizationId: job.supplierOrganizationId,
                 baseUnit: productBaseUnit,
                 packUnit: parsed.packUnit,
-                packQuantity: parsed.packQuantity,
+                packQuantity: Number(upsertedOffer.packQuantity),
                 minOrderQuantity: parsed.minOrderQuantity,
                 referencePriceCents: parsed.referencePriceCents,
                 tiers: snapshotTiers,
