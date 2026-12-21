@@ -134,6 +134,7 @@ export function CatalogXlsxImportPanel({ supplierId }: { supplierId: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [previewDirty, setPreviewDirty] = useState(false);
 
   const loadMappingsAndJobs = useCallback(async () => {
     if (!supplierId) return;
@@ -203,6 +204,7 @@ export function CatalogXlsxImportPanel({ supplierId }: { supplierId: string }) {
       setPreview(data.preview);
       setSheetName(data.preview.selectedSheet ?? "");
       setColumnMap(data.preview.appliedColumnMap);
+      setPreviewDirty(false);
     } catch {
       setError("Erro de rede ao validar a planilha XLSX.");
     } finally {
@@ -508,6 +510,7 @@ export function CatalogXlsxImportPanel({ supplierId }: { supplierId: string }) {
                             [header]: e.target.value,
                           };
                           setColumnMap(nextMap);
+                          setPreviewDirty(true);
                         }}
                         className="h-7 max-w-[170px] rounded border border-input bg-background px-1.5 text-xs"
                       >
@@ -540,11 +543,21 @@ export function CatalogXlsxImportPanel({ supplierId }: { supplierId: string }) {
                 </Button>
                 <Button
                   type="button"
-                  disabled={busy || !file || preview.mappingErrors.length > 0}
+                  disabled={
+                    busy ||
+                    !file ||
+                    previewDirty ||
+                    preview.mappingErrors.length > 0
+                  }
                   onClick={() => handleEnqueueJob(false)}
                 >
                   {busy ? "Enviando..." : "Confirmar e enfileirar importação"}
                 </Button>
+                {previewDirty && (
+                  <span className="self-center text-xs text-amber-600 dark:text-amber-400">
+                    Mapeamento alterado — atualize a prévia antes de confirmar.
+                  </span>
+                )}
               </div>
 
               <div className="rounded-lg border p-3">
