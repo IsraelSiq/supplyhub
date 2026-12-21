@@ -7,6 +7,7 @@ com frete, descontos por quantidade, prazo e condições de pagamento B2B.
 
 O blueprint aprovado (produto, arquitetura e plano de entregas) está em [`docs/blueprint.md`](docs/blueprint.md).
 Para operar a plataforma após o MVP, consulte o [guia técnico da Fase 1](docs/fase-1.md), o [guia de storage privado](docs/storage-privado.md) e o [ciclo LGPD](docs/lgpd.md).
+As entregas operacionais posteriores estão no [guia técnico da Fase 2](docs/fase-2.md).
 
 **App publicado:** [SupplyHub no Devin Apps](https://supplyhub--mptm7no1.preview.devinapps.com) (ambiente de preview).
 
@@ -54,7 +55,7 @@ Requisitos: Node.js 22.22+ (exigido por Vitest e jsdom) e Docker.
 cp .env.example .env
 npm install
 npm run db:up        # Postgres 16 via docker compose
-npm run db:migrate   # aplica as migrations de drizzle/ até 0009
+npm run db:migrate   # aplica as migrations de drizzle/ até 0020
 npm run db:seed      # catálogo, contas e cotação de demonstração
 npm run dev          # http://localhost:3000
 ```
@@ -204,41 +205,29 @@ Mapeamento original de **77 issues** em `IsraelSiq/supplyhub` (**65 issues execu
 
 ### Fase 2 (Semana 2) — Núcleo operacional B2B (todos os P1 restantes)
 
-**Volume:** 16 issues (13 P1, 3 P2)\
-**Objetivo:** Fechar 100% dos itens P1 do repositório: catálogo com mídia e atributos validados, compliance de fornecedores, negociação completa de RFQ, fluxo de compras/pedidos e ingestão assíncrona de XLSX.
+**Status:** código concluído na `main` (11 PRs e um follow-up, validados pelo QA), com migrations `0010` a `0020`. Este status não implica validação em produção real.
 
-#### Catálogo, mídia e disponibilidade (3 issues)
+#### Onda 1 — Catálogo, fornecedores, negociação e requisições
 
-- **#28** `[P1, pim]` Validar atributos obrigatórios e tipos por categoria
-- **#32** `[P1, pim]` Adicionar mídia de produto com validação e proveniência _(usa #74)_
-- **#57** `[P1, inventory]` Registrar disponibilidade por oferta com data de atualização
+- [PR #106](https://github.com/IsraelSiq/supplyhub/pull/106) (`#28`, `#57`; `0010`): validação de atributos no servidor por categoria e histórico de disponibilidade por oferta, com janela de frescor de sete dias.
+- [PR #107](https://github.com/IsraelSiq/supplyhub/pull/107) (`#32`; `0011`): mídia privada de produto com proveniência, licença, ordenação, texto alternativo e moderação.
+- [PR #103](https://github.com/IsraelSiq/supplyhub/pull/103) (`#50`; `0012`): documentação de fornecedores com validade, revisão manual, histórico de substituição e alertas em duas janelas (30 e sete dias).
+- [PR #109](https://github.com/IsraelSiq/supplyhub/pull/109) (`#46`; `0013`): perfil e vitrine B2B com publicação e indexação opt-in, prévia, proteção de dados privados e resposta `409` em conflito de versão.
+- [PR #104](https://github.com/IsraelSiq/supplyhub/pull/104) (`#41`, `#40`; `0014`): negociação privada por convite, com mensagens, contrapropostas versionadas e anexos privados.
+- [PR #105](https://github.com/IsraelSiq/supplyhub/pull/105) e [PR #108](https://github.com/IsraelSiq/supplyhub/pull/108) (`#48`, `#49`; `0015`): requisições internas com aprovação por papel, segregação de funções e conversão para rascunho de RFQ. O pedido segue o fluxo normal de fechamento da cotação.
 
-#### Fornecedores e compliance documental (2 issues)
+#### Onda 2 — Pedidos, ingestão, preços e governança de IA
 
-- **#46** `[P1, suppliers]` Publicar perfil e vitrine comercial do fornecedor
-- **#50** `[P1, suppliers, security]` Operar documentação de fornecedores com validade e revisão _(usa #74)_
+- [PR #112](https://github.com/IsraelSiq/supplyhub/pull/112) (`#53`, `#51`; `0016`): ciclo de vida de pedidos com anexos privados, snapshot imutável, recebimentos totais ou parciais e registro de divergências.
+- [PR #113](https://github.com/IsraelSiq/supplyhub/pull/113) (`#38`, `#36`; `0017`): ingestão assíncrona de catálogo com XLSX multi-aba, mapeamento, prévia, limites, deduplicação e reprocessamento.
+- [PR #111](https://github.com/IsraelSiq/supplyhub/pull/111) (`#60`; `0018`): histórico de preços públicos e próprios por produto, em unidade normalizada, com isolamento por organização e integração ao ciclo LGPD.
+- [PR #110](https://github.com/IsraelSiq/supplyhub/pull/110) (`#45`; `0019`): governança de sugestões de IA agnóstica de provedor, com revisão humana, bloqueio de alegações de estoque em texto livre (`422`) e eventos imutáveis.
 
-#### Central de cotações (RFQ) (2 issues)
+#### Onda 3 — Conciliação fiscal documental
 
-- **#41** `[P1, rfq]` Adicionar mensagens e contrapropostas versionadas às RFQs
-- **#40** `[P2, rfq, security]` Anexar documentos privados à negociação de cotação _(usa #74)_
+- [PR #114](https://github.com/IsraelSiq/supplyhub/pull/114) (`#52`; `0020`): confronto do snapshot do pedido, recebimento e documento fiscal, com XML de NF-e restrito à rota de conciliação e resolução auditada. Não consulta a SEFAZ nem compara ICMS isoladamente.
 
-#### Procurement e ciclo de pedidos (5 issues)
-
-- **#48** `[P1, procurement]` Criar requisições internas de compra com contexto empresarial
-- **#49** `[P1, procurement]` Adicionar aprovação simples por papel para requisições
-- **#53** `[P1, procurement]` Completar ciclo de vida e confirmação de pedidos de compra
-- **#51** `[P2, procurement]` Registrar recebimento total/parcial e divergências do pedido
-- **#52** `[P2, procurement]` Conciliar pedido, recebimento e documento fiscal
-
-#### Ingestão, histórico de preços e governança de IA (4 issues)
-
-- **#38** `[P1, integrations, technical-debt]` Criar pipeline de ingestão assíncrona com rastreio e reprocessamento _(usa #73)_
-- **#36** `[P1, integrations]` Importar planilhas XLSX com mapeamento e prévia
-- **#60** `[P1, intelligence]` Construir histórico de preços públicos e próprios por produto
-- **#45** `[P1, ai, security]` Definir governança, confiança e proveniência para sugestões de IA
-
-**Epic fechado ao final da Fase 2:** `#18` `[Epic] Evolução da central de cotações (RFQ)`
+**Validação em produção real pendente:** S3, Resend, ClamAV, HTTPS e dispositivos físicos. Veja o [guia técnico da Fase 2](docs/fase-2.md#validação-em-produção).
 
 ---
 
