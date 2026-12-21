@@ -131,7 +131,16 @@ export function computeOfferPricing(params: {
   };
 }
 
-export async function listSuppliers(db: Database) {
+const isSupplierOrganization = eq(organizations.isSupplier, true);
+const isPublicSupplier = and(
+  isSupplierOrganization,
+  eq(organizations.status, "ACTIVE"),
+);
+
+export async function listSuppliers(
+  db: Database,
+  options?: { publicOnly?: boolean },
+) {
   return db
     .select({
       id: organizations.id,
@@ -142,7 +151,7 @@ export async function listSuppliers(db: Database) {
       city: organizations.city,
     })
     .from(organizations)
-    .where(eq(organizations.isSupplier, true))
+    .where(options?.publicOnly ? isPublicSupplier : isSupplierOrganization)
     .orderBy(asc(organizations.legalName));
 }
 
@@ -279,11 +288,7 @@ async function hydrateOffers(
   });
 }
 
-const publicOfferConditions = [
-  eq(supplierOffers.isActive, true),
-  eq(organizations.isSupplier, true),
-  eq(organizations.status, "ACTIVE"),
-];
+const isPublicOffer = and(eq(supplierOffers.isActive, true), isPublicSupplier);
 
 export async function listOffers(
   db: Database | Transaction,
@@ -308,7 +313,7 @@ export async function listOffers(
     conditions.push(eq(supplierOffers.priceMode, filters.priceMode));
   }
   if (filters?.publicOnly) {
-    conditions.push(...publicOfferConditions);
+    conditions.push(isPublicOffer);
   } else if (filters?.activeOnly) {
     conditions.push(eq(supplierOffers.isActive, true));
   }
@@ -353,7 +358,7 @@ export async function getOfferById(
     .where(
       and(
         eq(supplierOffers.id, id),
-        options?.publicOnly ? and(...publicOfferConditions) : undefined,
+        options?.publicOnly ? isPublicOffer : undefined,
       ),
     )
     .limit(1);

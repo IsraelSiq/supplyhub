@@ -351,7 +351,7 @@ describe.skipIf(!managementUrl)("RBAC das rotas de catálogo", () => {
     ).toBe(200);
   });
 
-  it("hides suspended suppliers' active offers from public list and detail", async () => {
+  it("hides suspended suppliers and their active offers from public responses", async () => {
     const db = getDb();
     await db
       .update(organizations)
@@ -368,8 +368,14 @@ describe.skipIf(!managementUrl)("RBAC das rotas de catálogo", () => {
         const path = `/api/offers?supplierOrganizationId=${supplierB.organizationId}`;
         const list = await listOffers(request("GET", path));
         expect(list.status).toBe(200);
-        const { offers } = (await list.json()) as { offers: { id: string }[] };
+        const { offers, suppliers } = (await list.json()) as {
+          offers: { id: string }[];
+          suppliers: { id: string }[];
+        };
         expect(offers.some(({ id }) => id === offerB)).toBe(visible);
+        expect(
+          suppliers.some(({ id }) => id === supplierB.organizationId),
+        ).toBe(visible);
         const detail = await getOffer(
           request("GET", `/api/offers/${offerB}`),
           params(offerB),
@@ -504,6 +510,9 @@ describe.skipIf(!managementUrl)("RBAC das rotas de catálogo", () => {
     const anonymous = await (
       await listOffers(request("GET", "/api/offers?activeOnly=false"))
     ).json();
+    expect(anonymous.suppliers).toContainEqual(
+      expect.objectContaining({ id: supplierB.organizationId }),
+    );
     expect(
       anonymous.offers.every((o: { isActive: boolean }) => o.isActive),
     ).toBe(true);
