@@ -217,21 +217,24 @@ export async function checkout(
         freightCents: award.freightUnknown ? null : award.freightCents,
         freightUnknown: award.freightUnknown,
         observedAt: now,
-        lines: awardedLines.map((line) => {
+        lines: awardedLines.flatMap((line) => {
           const item = items.find((row) => row.id === line.rfqItemId)!;
           const quoteLine = offer.lines.find(
             (row) => row.id === line.quoteItemId,
           )!;
-          return {
-            purchaseOrderItemId: line.orderItemId,
-            quoteItemId: quoteLine.id,
-            productId: item.productId,
-            baseUnit: item.unit,
-            packUnit: quoteLine.packUnit,
-            packQuantity: Number(quoteLine.packQuantity),
-            quantity: line.packs,
-            unitPriceCents: line.packPriceCents,
-          };
+          if (quoteLine.availability !== "AVAILABLE") return [];
+          return [
+            {
+              purchaseOrderItemId: line.orderItemId,
+              quoteItemId: quoteLine.id,
+              productId: item.productId,
+              baseUnit: item.unit,
+              packUnit: quoteLine.packUnit,
+              packQuantity: Number(quoteLine.packQuantity),
+              quantity: line.packs,
+              unitPriceCents: line.packPriceCents,
+            },
+          ];
         }),
       });
       await recordAuditEvent(tx, {

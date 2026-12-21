@@ -261,7 +261,7 @@ export async function submitQuote(
       validUntil: input.validUntil,
       observedAt: now,
       lines: input.items
-        .filter((item) => item.availability !== "UNAVAILABLE")
+        .filter((item) => item.availability === "AVAILABLE")
         .map((item) => {
           const rfqItem = rfqItemById.get(item.rfqItemId)!;
           const priced = priceLine(rfqItem, {
