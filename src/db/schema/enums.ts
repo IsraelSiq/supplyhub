@@ -209,3 +209,14 @@ export const purchaseRequisitionEventType = pgEnum(
     "CONVERTED_TO_RFQ",
   ],
 );
+
+export const priceSnapshotSource = pgEnum("price_snapshot_source", [
+  "PUBLIC_OFFER",
+  "OWN_QUOTE",
+  "PURCHASED_ORDER",
+]);
+
+export const priceSnapshotVisibility = pgEnum("price_snapshot_visibility", [
+  "PUBLIC",
+  "TENANT_PRIVATE",
+]);

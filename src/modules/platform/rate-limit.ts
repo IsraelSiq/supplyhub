@@ -142,6 +142,11 @@ export const RATE_LIMIT_POLICIES = {
     windowSeconds: 60,
     scope: "session",
   },
+  "GET /api/products/[id]/price-history": {
+    limit: 60,
+    windowSeconds: 60,
+    scope: "session",
+  },
   "PATCH /api/admin/supplier-profiles/[organizationId]": {
     limit: 20,
     windowSeconds: 60,
