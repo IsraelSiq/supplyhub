@@ -30,6 +30,7 @@ export const CSV_TEMPLATE = [
 export type CsvParsedOfferRow = {
   rowNumber: number;
   sku: string | null;
+  productId: string | null;
   productName: string;
   brand: string | null;
   segmentSlug: string | null;
@@ -46,6 +47,7 @@ export type CsvParsedOfferRow = {
   tiers: PriceTier[];
   tiersProvided: boolean;
   restricted: boolean;
+  isActive: boolean | null;
   packLabel: string;
   normalizedUnitPriceCents: number | null;
 };
@@ -80,6 +82,8 @@ const BASE_UNIT_SET = new Set<string>(BASE_UNITS);
 const HEADER_ALIASES: Record<string, string> = {
   sku: "sku",
   codigo: "sku",
+  product_id: "product_id",
+  canonical_product_id: "product_id",
   product_name: "product_name",
   nome: "product_name",
   produto: "product_name",
@@ -118,6 +122,10 @@ const HEADER_ALIASES: Record<string, string> = {
   faixas_preco: "tiers",
   restricted: "restricted",
   venda_restrita: "restricted",
+  is_active: "is_active",
+  active: "is_active",
+  ativa: "is_active",
+  ativo: "is_active",
 };
 
 function normalizeHeaderKey(raw: string): string {
@@ -315,6 +323,7 @@ function parseBooleanFlag(raw: string): boolean {
 
 type CsvOfferLookup = Pick<
   CsvParsedOfferRow,
+  | "productId"
   | "productName"
   | "brand"
   | "segmentSlug"
@@ -363,6 +372,8 @@ export function validateCatalogCsv(csvText: string): {
     }
 
     const sku = record.sku?.trim() || null;
+    const productIdRaw = record.product_id?.trim() || "";
+    const productId = productIdRaw || null;
     const productName = record.product_name?.trim() || "";
     const brand = record.brand?.trim() || null;
     const segmentSlug = record.segment_slug?.trim().toLowerCase() || null;
@@ -374,6 +385,14 @@ export function validateCatalogCsv(csvText: string): {
 
     if (sku && sku.length > 64) {
       errors.push("sku deve ter no máximo 64 caracteres.");
+    }
+    if (
+      productId &&
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        productId,
+      )
+    ) {
+      errors.push("product_id deve ser um UUID válido.");
     }
     if (productName.length > 240) {
       errors.push("product_name deve ter no máximo 240 caracteres.");
@@ -470,9 +489,26 @@ export function validateCatalogCsv(csvText: string): {
       );
     }
 
+    const isActiveRaw = record.is_active?.trim().toLowerCase() || "";
+    let isActive: boolean | null = null;
+    if (isActiveRaw) {
+      if (["true", "1", "sim", "s", "yes", "y"].includes(isActiveRaw)) {
+        isActive = true;
+      } else if (
+        ["false", "0", "nao", "não", "n", "no"].includes(isActiveRaw)
+      ) {
+        isActive = false;
+      } else {
+        errors.push(
+          `is_active inválido ("${record.is_active}"). Use true ou false.`,
+        );
+      }
+    }
+
     const restricted = parseBooleanFlag(record.restricted || "");
     const safePackQty = packQuantity && packQuantity > 0 ? packQuantity : 1;
     const lookup: CsvOfferLookup = {
+      productId,
       productName,
       brand,
       segmentSlug,
@@ -525,6 +561,7 @@ export function validateCatalogCsv(csvText: string): {
       tiers: priceMode === "ON_QUOTE" ? [] : tiers,
       tiersProvided: tiersIndex >= 0 && tiersIndex < cells.length,
       restricted,
+      isActive,
       packLabel,
       normalizedUnitPriceCents,
     };
@@ -615,6 +652,7 @@ export async function importOffersFromCsv(
     gtinEan: string | null;
     baseUnit: BaseUnit;
   };
+  const productById = new Map<string, IndexedProduct>();
   const productByEan = new Map<string, IndexedProduct>();
   const productByCategoryAndName = new Map<string, IndexedProduct[]>();
   const normalizeName = (name: string) =>
@@ -629,6 +667,7 @@ export async function importOffersFromCsv(
     name: string,
     product: IndexedProduct,
   ) => {
+    productById.set(product.id, product);
     if (product.gtinEan) productByEan.set(product.gtinEan, product);
     const key = `${categoryId}::${normalizeName(name)}`;
     const list = productByCategoryAndName.get(key) ?? [];
@@ -654,7 +693,10 @@ export async function importOffersFromCsv(
 
   for (const item of parsedRows) {
     const lookup = item.data ?? item.lookup;
-    let matchedProduct: IndexedProduct | undefined = lookup.gtinEan
+    let matchedProduct: IndexedProduct | undefined = lookup.productId
+      ? productById.get(lookup.productId)
+      : undefined;
+    matchedProduct ??= lookup.gtinEan
       ? productByEan.get(lookup.gtinEan)
       : undefined;
 
@@ -815,7 +857,7 @@ export async function importOffersFromCsv(
             packUnit: row.packUnit,
             packQuantity: String(row.packQuantity),
             minOrderQuantity: row.minOrderQuantity,
-            isActive: true,
+            isActive: row.isActive ?? true,
           })
           .onConflictDoUpdate({
             target: [
@@ -829,6 +871,7 @@ export async function importOffersFromCsv(
               priceMode: row.priceMode,
               referencePriceCents: row.referencePriceCents,
               minOrderQuantity: row.minOrderQuantity,
+              ...(row.isActive !== null ? { isActive: row.isActive } : {}),
               updatedAt: sql`now()`,
             },
           })

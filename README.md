@@ -104,14 +104,16 @@ linha para manter as faixas atuais. Para removê-las, inclua a célula vazia
 Em `/fornecedores/catalogo`, o botão **Exportar CSV** baixa somente as ofertas
 da empresa fornecedora autenticada, em UTF-8 com BOM e linhas CRLF. O arquivo
 usa vírgula como delimitador e é compatível com a importação. Colunas:
-`sku`, `product_name`, `brand`, `segment_slug`, `category_slug`, `gtin_ean`,
-`ncm`, `base_unit`, `pack_unit`, `pack_quantity`, `price_mode`,
+`sku`, `product_id`, `product_name`, `brand`, `segment_slug`, `category_slug`,
+`gtin_ean`, `ncm`, `base_unit`, `pack_unit`, `pack_quantity`, `price_mode`,
 `reference_price`, `min_order_quantity`, `tiers`, `restricted` e `is_active`.
-Preços são exportados em reais com ponto decimal (por exemplo, `52.90`) e
-faixas no formato `1-9:52.90|10+:45.00`; `reference_price` e `tiers` ficam
-vazios em ofertas `ON_QUOTE`. Textos que começam com `=`, `+`, `-`, `@`,
-tabulação ou retorno de carro recebem um apóstrofo inicial para que planilhas
-não os executem como fórmula.
+`product_id` permite reimportar a oferta no produto canônico correto mesmo
+quando há produtos homônimos; `is_active` preserva ofertas inativas na
+reimportação. Preços são exportados em reais com ponto decimal (por exemplo,
+`52.90`) e faixas no formato `1-9:52.90|10+:45.00`; `reference_price` e
+`tiers` ficam vazios em ofertas `ON_QUOTE`. Textos que começam com `=`, `+`,
+`-`, `@`, tabulação ou retorno de carro recebem um apóstrofo inicial para que
+planilhas não os executem como fórmula.
 
 O endpoint `GET /api/offers/export` aceita os filtros opcionais `productId`,
 `priceMode=PUBLIC_PRICE|ON_QUOTE` e `activeOnly=true`. Por padrão exporta

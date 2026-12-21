@@ -14,7 +14,7 @@ function offer(
     id: "offer-1",
     supplierOrganizationId: "supplier-1",
     supplierName: "VetSul",
-    productId: "product-1",
+    productId: "11111111-1111-4111-8111-111111111111",
     productName: 'Luva "Premium", tamanho G',
     productBrand: "SafeHand",
     productBaseUnit: "UN",
@@ -65,6 +65,7 @@ describe("exportSupplierCatalogCsv", () => {
     expect(rows[0].cells).toEqual(SUPPLIER_CATALOG_CSV_HEADER.split(","));
     expect(rows[1].cells).toEqual([
       "VS-LUVA-G",
+      "11111111-1111-4111-8111-111111111111",
       'Luva "Premium", tamanho G',
       "SafeHand",
       "saude-animal",
@@ -86,6 +87,7 @@ describe("exportSupplierCatalogCsv", () => {
     expect(validated.parsedRows[0].report.status).toBe("valid");
     expect(validated.parsedRows[0].data).toMatchObject({
       sku: "VS-LUVA-G",
+      productId: "11111111-1111-4111-8111-111111111111",
       productName: 'Luva "Premium", tamanho G',
       gtinEan: "07891234567001",
       ncm: "40151900",
@@ -95,6 +97,7 @@ describe("exportSupplierCatalogCsv", () => {
       referencePriceCents: 5290,
       minOrderQuantity: 2,
       restricted: true,
+      isActive: true,
     });
     expect(validated.parsedRows[0].data?.tiers).toEqual([
       { minQuantity: 1, maxQuantity: 9, unitPriceCents: 5290 },
@@ -111,9 +114,9 @@ describe("exportSupplierCatalogCsv", () => {
       }),
     ]);
     const { rows } = parseCsvMatrix(csv);
-    expect(rows[1].cells[10]).toBe("ON_QUOTE");
-    expect(rows[1].cells[11]).toBe("");
-    expect(rows[1].cells[13]).toBe("");
+    expect(rows[1].cells[11]).toBe("ON_QUOTE");
+    expect(rows[1].cells[12]).toBe("");
+    expect(rows[1].cells[14]).toBe("");
   });
 
   it("neutralizes spreadsheet formulas in text cells", () => {

@@ -102,6 +102,28 @@ describe("validateCatalogCsv", () => {
     expect(row2.data?.normalizedUnitPriceCents).toBeNull();
   });
 
+  it("validates optional product_id and is_active columns", () => {
+    const valid = validateCatalogCsv(
+      "product_id,product_name,price_mode,reference_price,is_active\n11111111-1111-4111-8111-111111111111,Produto,PUBLIC_PRICE,10.00,false",
+    );
+    expect(valid.parsedRows[0].report.status).toBe("valid");
+    expect(valid.parsedRows[0].data).toMatchObject({
+      productId: "11111111-1111-4111-8111-111111111111",
+      isActive: false,
+    });
+
+    const invalid = validateCatalogCsv(
+      "product_id,product_name,price_mode,reference_price,is_active\nnot-a-uuid,Produto,PUBLIC_PRICE,10.00,perhaps",
+    );
+    expect(invalid.parsedRows[0].report.status).toBe("error");
+    expect(invalid.parsedRows[0].report.errors).toEqual(
+      expect.arrayContaining([
+        "product_id deve ser um UUID válido.",
+        'is_active inválido ("perhaps"). Use true ou false.',
+      ]),
+    );
+  });
+
   it("produces line-by-line errors for malformed rows without failing valid rows", () => {
     const csv = [
       "sku,product_name,category_slug,gtin_ean,base_unit,pack_unit,pack_quantity,price_mode,reference_price",

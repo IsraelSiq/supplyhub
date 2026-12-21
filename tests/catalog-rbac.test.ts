@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   DELETE as deleteCategory,
@@ -585,7 +585,7 @@ describe.skipIf(!managementUrl)("RBAC das rotas de catálogo", () => {
     expect(exportedSkus).not.toContain("B-ONLY");
 
     const rowA = rows.find((row) => row.cells[0] === "A-EXPORT")!.cells;
-    expect(rowA.slice(7, 14)).toEqual([
+    expect(rowA.slice(8, 15)).toEqual([
       "UN",
       "FD",
       "7",
@@ -602,6 +602,91 @@ describe.skipIf(!managementUrl)("RBAC das rotas de catálogo", () => {
     const activeOnlyCsv = await activeOnlyResponse.text();
     expect(activeOnlyCsv).toContain("A-EXPORT");
     expect(activeOnlyCsv).not.toContain("A-INACTIVE");
+  });
+
+  it("reimporta product_id e is_active sem trocar produto nem publicar oferta", async () => {
+    const db = getDb();
+    const [duplicateA, duplicateB] = await db
+      .insert(canonicalProducts)
+      .values([
+        {
+          categoryId,
+          name: "Produto duplicado para exportação",
+          brand: "Mesma marca",
+          baseUnit: "UN",
+        },
+        {
+          categoryId,
+          name: "Produto duplicado para exportação",
+          brand: "Mesma marca",
+          baseUnit: "UN",
+        },
+      ])
+      .returning({ id: canonicalProducts.id });
+
+    const csvFor = (includeActive: boolean, price: string) =>
+      [
+        `product_id,sku,product_name,brand,category_slug,base_unit,pack_unit,pack_quantity,price_mode,reference_price${includeActive ? ",is_active" : ""}`,
+        `${duplicateB.id},SKU-DUP-ROUNDTRIP,Produto duplicado para exportação,Mesma marca,papel,UN,BX,10,PUBLIC_PRICE,${price}${includeActive ? ",false" : ""}`,
+      ].join("\n");
+
+    as(supplierA.token);
+    const response = await importOffers(
+      request("POST", "/api/offers/import", {
+        csv: csvFor(true, "10.00"),
+        dryRun: false,
+      }),
+    );
+    expect(response.status, await response.clone().text()).toBe(200);
+
+    const importedOffers = await db
+      .select({
+        productId: supplierOffers.productId,
+        isActive: supplierOffers.isActive,
+        referencePriceCents: supplierOffers.referencePriceCents,
+      })
+      .from(supplierOffers)
+      .where(
+        and(
+          eq(supplierOffers.sku, "SKU-DUP-ROUNDTRIP"),
+          eq(supplierOffers.supplierOrganizationId, supplierA.organizationId),
+        ),
+      );
+    expect(importedOffers).toEqual([
+      {
+        productId: duplicateB.id,
+        isActive: false,
+        referencePriceCents: 1000,
+      },
+    ]);
+    expect(importedOffers[0].productId).not.toBe(duplicateA.id);
+
+    const updateWithoutActive = await importOffers(
+      request("POST", "/api/offers/import", {
+        csv: csvFor(false, "11.00"),
+        dryRun: false,
+      }),
+    );
+    expect(
+      updateWithoutActive.status,
+      await updateWithoutActive.clone().text(),
+    ).toBe(200);
+    const [updatedOffer] = await db
+      .select({
+        isActive: supplierOffers.isActive,
+        referencePriceCents: supplierOffers.referencePriceCents,
+      })
+      .from(supplierOffers)
+      .where(
+        and(
+          eq(supplierOffers.sku, "SKU-DUP-ROUNDTRIP"),
+          eq(supplierOffers.supplierOrganizationId, supplierA.organizationId),
+        ),
+      );
+    expect(updatedOffer).toEqual({
+      isActive: false,
+      referencePriceCents: 1100,
+    });
   });
 
   it("importa CSV apenas para a empresa da sessão", async () => {

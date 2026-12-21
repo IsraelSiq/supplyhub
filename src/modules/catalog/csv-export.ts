@@ -3,6 +3,7 @@ import type { SupplierOfferRecord } from "./offers";
 
 export const SUPPLIER_CATALOG_CSV_HEADER = [
   "sku",
+  "product_id",
   "product_name",
   "brand",
   "segment_slug",
@@ -50,6 +51,7 @@ function formatTiers(offer: SupplierOfferRecord): string {
 export function supplierOfferToCsvRow(offer: SupplierOfferRecord): string {
   return [
     offer.sku,
+    offer.productId,
     offer.productName,
     offer.productBrand,
     offer.segmentSlug,
