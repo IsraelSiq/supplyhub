@@ -224,6 +224,7 @@ function readZipEntryText(
   buf: Buffer,
   entries: Map<string, ZipEntryInfo>,
   name: string,
+  budget: { remaining: number },
 ): string | null {
   const entry = entries.get(name);
   if (!entry) return null;
@@ -243,16 +244,23 @@ function readZipEntryText(
   const compressed = buf.subarray(dataStart, dataEnd);
   let raw: Buffer;
   if (entry.compressionMethod === 0) {
+    if (compressed.length > budget.remaining) {
+      throw new XlsxError(
+        "XLSX_ZIP_BOMB",
+        "Conteúdo descompactado da planilha excede o limite de segurança.",
+        422,
+      );
+    }
     raw = compressed;
   } else if (entry.compressionMethod === 8) {
     try {
       raw = inflateRawSync(compressed, {
-        maxOutputLength: XLSX_MAX_UNCOMPRESSED_BYTES,
+        maxOutputLength: Math.max(0, budget.remaining),
       });
     } catch {
       throw new XlsxError(
-        "MALFORMED_XLSX",
-        "Não foi possível descompactar a planilha XLSX.",
+        "XLSX_ZIP_BOMB",
+        "Não foi possível descompactar a planilha XLSX dentro do limite de segurança.",
         422,
       );
     }
@@ -263,6 +271,29 @@ function readZipEntryText(
       415,
     );
   }
+
+  if (
+    raw.length > budget.remaining ||
+    (entry.uncompressedSize > 0 && raw.length !== entry.uncompressedSize)
+  ) {
+    throw new XlsxError(
+      "XLSX_ZIP_BOMB",
+      "Tamanho real da entrada XLSX diverge ou excede o limite de segurança.",
+      422,
+    );
+  }
+  if (
+    raw.length > 4096 &&
+    compressed.length > 0 &&
+    raw.length / compressed.length > XLSX_MAX_COMPRESSION_RATIO
+  ) {
+    throw new XlsxError(
+      "XLSX_ZIP_BOMB",
+      "Taxa de compressão real do arquivo XLSX excede o limite de segurança.",
+      422,
+    );
+  }
+  budget.remaining -= raw.length;
 
   const text = raw.toString("utf8");
   if (/<!DOCTYPE\b|<!ENTITY\b/i.test(text)) {
@@ -614,7 +645,9 @@ export function parseXlsxWorkbook(
     );
   }
 
-  const workbookXml = readZipEntryText(buf, entries, "xl/workbook.xml");
+  const budget = { remaining: XLSX_MAX_UNCOMPRESSED_BYTES };
+
+  const workbookXml = readZipEntryText(buf, entries, "xl/workbook.xml", budget);
   if (!workbookXml) {
     throw new XlsxError(
       "MALFORMED_XLSX",
@@ -623,7 +656,12 @@ export function parseXlsxWorkbook(
     );
   }
 
-  const relsXml = readZipEntryText(buf, entries, "xl/_rels/workbook.xml.rels");
+  const relsXml = readZipEntryText(
+    buf,
+    entries,
+    "xl/_rels/workbook.xml.rels",
+    budget,
+  );
   const sheets = parseWorkbookSheets(workbookXml, relsXml);
   const sheetNames = sheets.map((s) => s.name);
 
@@ -639,7 +677,7 @@ export function parseXlsxWorkbook(
     );
   }
 
-  const sheetXml = readZipEntryText(buf, entries, selected.target);
+  const sheetXml = readZipEntryText(buf, entries, selected.target, budget);
   if (!sheetXml) {
     throw new XlsxError(
       "MALFORMED_XLSX",
@@ -652,6 +690,7 @@ export function parseXlsxWorkbook(
     buf,
     entries,
     "xl/sharedStrings.xml",
+    budget,
   );
   const sharedStrings = parseSharedStrings(sharedStringsXml);
 
