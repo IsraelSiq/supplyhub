@@ -251,7 +251,13 @@ export function MediaModerationClient({
                         />
                       ) : item.mediaKind === "DOCUMENT" && item.contentUrl ? (
                         <a
-                          href={`${item.contentUrl}?download=1`}
+                          href={
+                            item.sourceType === "UPLOAD"
+                              ? `${item.contentUrl}?download=1`
+                              : item.contentUrl
+                          }
+                          target="_blank"
+                          rel="noopener noreferrer"
                           className={buttonVariants({
                             variant: "ghost",
                             size: "sm",
