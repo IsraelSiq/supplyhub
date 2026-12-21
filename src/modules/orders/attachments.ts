@@ -60,12 +60,13 @@ export const scanOrderAttachment: Scanner = (bytes) => {
   });
 };
 
-async function requireOrderAccess(
+export async function requireOrderAccess(
   tx: Transaction,
   identity: TenantIdentity,
   side: OrderSide,
   orderId: string,
   write: boolean,
+  lock?: "share",
 ) {
   const actor = await workflowActor(tx, identity, side, write);
   const query = tx
@@ -82,7 +83,11 @@ async function requireOrderAccess(
         ),
       ),
     );
-  const [order] = write ? await query.for("update") : await query;
+  const [order] = write
+    ? await query.for("update")
+    : lock
+      ? await query.for(lock)
+      : await query;
   if (!order) notFound();
   return { actor, order };
 }

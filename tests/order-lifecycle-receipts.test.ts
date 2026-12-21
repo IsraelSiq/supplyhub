@@ -12,6 +12,12 @@ import {
 import { PATCH as resolveDivergenceRoute } from "@/app/api/orders/[id]/divergences/[divergenceId]/route";
 import { POST as reportDivergenceRoute } from "@/app/api/orders/[id]/divergences/route";
 import { GET as listEventsRoute } from "@/app/api/orders/[id]/events/route";
+import { GET as downloadNfeRoute } from "@/app/api/orders/[id]/reconciliation/documents/[documentId]/route";
+import {
+  GET as getFiscalRoute,
+  PATCH as decideFiscalRoute,
+  POST as importFiscalRoute,
+} from "@/app/api/orders/[id]/reconciliation/route";
 import {
   GET as listReceiptsRoute,
   POST as recordReceiptRoute,
@@ -19,10 +25,13 @@ import {
 import { PATCH as patchOrderRoute } from "@/app/api/orders/[id]/route";
 import { getDb } from "@/db";
 import {
+  auditLogs,
   organizations,
   outboxEvents,
   privateStorageObjects,
   purchaseOrderEvents,
+  purchaseOrderFiscalDecisions,
+  purchaseOrderFiscalDocuments,
   purchaseOrderItems,
   purchaseOrderReceipts,
   purchaseOrders,
@@ -30,6 +39,7 @@ import {
   rfqInvites,
   rfqs,
 } from "@/db/schema";
+import { withTenant } from "@/modules/auth-orgs/tenant";
 import { resetRateLimitsForTests } from "@/modules/platform/rate-limit-store";
 import {
   addMember,
@@ -465,6 +475,402 @@ describe.skipIf(!managementUrl)(
       );
       expect(listed.status).toBe(200);
       expect((await listed.json()).attachments).toHaveLength(1);
+    });
+
+    it("reconciles XML and attached invoices against immutable order and effective receipts, with audited decisions and tenant isolation", async () => {
+      await resetRateLimitsForTests();
+      const { orderId, orderItemId } = await seedOrder(
+        buyer.organizationId,
+        buyer.userId,
+        supplier.organizationId,
+      );
+      const foreign = await seedOrder(
+        outsider.organizationId,
+        outsider.userId,
+        supplier.organizationId,
+      );
+      const ctx = { params: Promise.resolve({ id: orderId }) };
+      const url = `/api/orders/${orderId}/reconciliation`;
+      const storagePath = `/api/orders/${orderId}/attachments?side=supplier&kind=INVOICE`;
+      const xml = `<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe${"1".repeat(44)}">
+        <det nItem="1"><prod><xProd>Luva nitrílica caixa c/ 100</xProd><uCom>CX</uCom>
+        <qCom>4.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>40.00</vProd></prod></det>
+        <total><ICMSTot><vNF>40.00</vNF></ICMSTot></total></infNFe></NFe>`;
+      function raw(path: string, content: string, name = "nota.xml") {
+        return new Request(`http://localhost:3000${path}`, {
+          method: "POST",
+          headers: {
+            Origin: "http://localhost:3000",
+            "Content-Type": "application/xml",
+            "X-Attachment-Name": name,
+          },
+          body: content,
+        });
+      }
+      async function getReport() {
+        const response = await getFiscalRoute(request("GET", url), ctx);
+        expect(response.status).toBe(200);
+        return response.json();
+      }
+      async function receipt(
+        quantity: number,
+        idempotencyKey: string,
+        correction?: object,
+      ) {
+        const response = await recordReceiptRoute(
+          request("POST", `/api/orders/${orderId}/receipts`, {
+            location: "Doca 1",
+            idempotencyKey,
+            ...correction,
+            items: [
+              {
+                purchaseOrderItemId: orderItemId,
+                acceptedQuantity: quantity,
+                rejectedQuantity: 0,
+              },
+            ],
+          }),
+          ctx,
+        );
+        expect(response.status).toBe(201);
+        return response.json();
+      }
+      const decide = (
+        revision: string,
+        decision: string,
+        reason = "Conferência documental revisada.",
+      ) =>
+        decideFiscalRoute(
+          request("PATCH", url, { revision, decision, reason }),
+          ctx,
+        );
+
+      cookie.value = undefined;
+      expect((await getFiscalRoute(request("GET", url), ctx)).status).toBe(401);
+      cookie.value = outsider.token;
+      expect((await getFiscalRoute(request("GET", url), ctx)).status).toBe(404);
+      expect((await importFiscalRoute(raw(url, xml), ctx)).status).toBe(404);
+      cookie.value = buyerViewer.token;
+      expect((await importFiscalRoute(raw(url, xml), ctx)).status).toBe(403);
+
+      cookie.value = supplier.token;
+      for (const status of ["CONFIRMED", "INVOICED", "SHIPPED"] as const) {
+        expect(
+          (
+            await patchOrderRoute(
+              request("PATCH", `/api/orders/${orderId}`, {
+                status,
+                side: "supplier",
+              }),
+              ctx,
+            )
+          ).status,
+        ).toBe(200);
+      }
+      const supplierUrl = `${url}?side=supplier`;
+      expect((await uploadAttachment(raw(storagePath, xml), ctx)).status).toBe(
+        415,
+      );
+      expect(
+        (await importFiscalRoute(raw(supplierUrl, xml, "nota.pdf"), ctx))
+          .status,
+      ).toBe(415);
+      expect(
+        (await importFiscalRoute(raw(supplierUrl, "<NFe>"), ctx)).status,
+      ).toBe(422);
+      expect(
+        (await importFiscalRoute(raw(supplierUrl, "<!DOCTYPE NFe>" + xml), ctx))
+          .status,
+      ).toBe(422);
+      expect(
+        (
+          await importFiscalRoute(
+            raw(supplierUrl, " ".repeat(1024 * 1024 + 1)),
+            ctx,
+          )
+        ).status,
+      ).toBe(413);
+      expect((await importFiscalRoute(raw(supplierUrl, xml), ctx)).status).toBe(
+        201,
+      );
+      expect((await importFiscalRoute(raw(supplierUrl, xml), ctx)).status).toBe(
+        409,
+      );
+      expect(
+        (
+          await decideFiscalRoute(
+            request("PATCH", supplierUrl, {
+              revision: "0".repeat(64),
+              decision: "DIVERGENT",
+              reason: "Tentativa do fornecedor.",
+            }),
+            ctx,
+          )
+        ).status,
+      ).toBe(403);
+
+      const form = new FormData();
+      form.append("file", pdfFile());
+      form.append("side", "supplier");
+      form.append("kind", "INVOICE");
+      const pdf = await uploadAttachment(
+        new Request(`http://localhost:3000${storagePath}`, {
+          method: "POST",
+          headers: { Origin: "http://localhost:3000" },
+          body: form,
+        }),
+        ctx,
+      );
+      expect(pdf.status).toBe(201);
+      const { id: attachmentId } = await pdf.json();
+      const link = () =>
+        importFiscalRoute(
+          request("POST", supplierUrl, {
+            attachmentId,
+            fields: {
+              reference: "NF-2",
+              total: "60.00",
+              items: [
+                {
+                  line: "1",
+                  description: "Luva nitrílica caixa c/ 100",
+                  unit: "CX",
+                  quantity: "6",
+                  unitPrice: "10",
+                  total: "60",
+                },
+              ],
+            },
+          }),
+          ctx,
+        );
+      expect((await link()).status).toBe(404);
+
+      cookie.value = buyer.token;
+      const before = await getReport();
+      expect(before.canResolve).toBe(true);
+      const xmlId = before.documents[0].id;
+      const xmlPath = `${url}/documents/${xmlId}`;
+      const xmlCtx = {
+        params: Promise.resolve({ id: orderId, documentId: xmlId }),
+      };
+      const download = await downloadNfeRoute(request("GET", xmlPath), xmlCtx);
+      expect(download.status).toBe(200);
+      expect(download.headers.get("Content-Disposition")).toContain(
+        "attachment",
+      );
+      expect(download.headers.get("Content-Security-Policy")).toContain(
+        "sandbox",
+      );
+      expect(await download.text()).toBe(xml);
+      expect((await decide(before.revision, "DIVERGENT")).status).toBe(409);
+
+      cookie.value = outsider.token;
+      expect(
+        (await downloadNfeRoute(request("GET", xmlPath), xmlCtx)).status,
+      ).toBe(404);
+      cookie.value = supplier.token;
+      expect(
+        (
+          await downloadNfeRoute(
+            request(
+              "GET",
+              `/api/orders/${foreign.orderId}/reconciliation/documents/${xmlId}?side=supplier`,
+            ),
+            {
+              params: Promise.resolve({
+                id: foreign.orderId,
+                documentId: xmlId,
+              }),
+            },
+          )
+        ).status,
+      ).toBe(404);
+      await getDb()
+        .update(privateStorageObjects)
+        .set({ scanStatus: "CLEAN" })
+        .where(eq(privateStorageObjects.id, attachmentId));
+      expect((await link()).status).toBe(201);
+      expect((await link()).status).toBe(409);
+
+      cookie.value = buyerAgent.token;
+      const first = await receipt(6, "fiscal-partial");
+      const partial = await getReport();
+      expect(partial.comparison).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            field: "quantity",
+            order: "10",
+            receipt: "6",
+            fiscal: "10",
+            different: true,
+          }),
+          expect.objectContaining({
+            field: "total",
+            order: "100",
+            receipt: "60",
+            fiscal: "100",
+            different: true,
+          }),
+        ]),
+      );
+      cookie.value = buyerViewer.token;
+      expect((await getReport()).canDecide).toBe(false);
+      expect((await decide(partial.revision, "DIVERGENT")).status).toBe(403);
+      cookie.value = buyerAgent.token;
+      expect((await decide(partial.revision, "DIVERGENT", " ")).status).toBe(
+        400,
+      );
+      expect((await decide(partial.revision, "DIVERGENT")).status).toBe(201);
+      expect((await decide(partial.revision, "RESOLVED")).status).toBe(403);
+
+      cookie.value = buyer.token;
+      await receipt(4, "fiscal-corrected", {
+        correctsReceiptId: first.receipt.id,
+        correctionReason: "Conferência da contagem na doca.",
+      });
+      await receipt(6, "fiscal-final");
+      const full = await getReport();
+      expect(full.receiptIds).toHaveLength(2);
+      expect(full.receiptIds).not.toContain(first.receipt.id);
+      expect(
+        full.comparison.every((row: { different: boolean }) => !row.different),
+      ).toBe(true);
+      expect((await decide(partial.revision, "RESOLVED")).status).toBe(409);
+      expect((await decide(full.revision, "RESOLVED")).status).toBe(201);
+      const ordered = await getDb()
+        .select()
+        .from(purchaseOrderItems)
+        .where(eq(purchaseOrderItems.id, orderItemId));
+      expect(ordered[0]).toMatchObject({
+        quantity: "10.000",
+        unitPriceCents: 1000,
+        totalCents: 10000,
+      });
+
+      const decisions = await getDb()
+        .select()
+        .from(purchaseOrderFiscalDecisions)
+        .where(eq(purchaseOrderFiscalDecisions.purchaseOrderId, orderId));
+      expect(decisions).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            decision: "DIVERGENT",
+            actorUserId: buyerAgent.userId,
+            comparison: partial.comparison,
+          }),
+          expect.objectContaining({
+            decision: "RESOLVED",
+            actorUserId: buyer.userId,
+            comparison: full.comparison,
+            reason: "Conferência documental revisada.",
+          }),
+        ]),
+      );
+      const audit = await getDb()
+        .select()
+        .from(auditLogs)
+        .where(eq(auditLogs.action, "order.fiscal.reconciliation.decide"));
+      expect(audit).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            actorUserId: buyer.userId,
+            metadata: expect.objectContaining({
+              decision: "RESOLVED",
+              reason: "Conferência documental revisada.",
+            }),
+          }),
+        ]),
+      );
+      for (const profile of [
+        supplier,
+        { ...buyerViewer, organizationId: buyer.organizationId },
+        outsider,
+      ]) {
+        await withTenant(profile, "company:read", async (tx) => {
+          const count =
+            profile.organizationId === outsider.organizationId ? 0 : 2;
+          expect(
+            await tx.select().from(purchaseOrderFiscalDocuments),
+          ).toHaveLength(count);
+          expect(
+            await tx.select().from(purchaseOrderFiscalDecisions),
+          ).toHaveLength(count);
+          expect(
+            await tx
+              .select({ id: privateStorageObjects.id })
+              .from(privateStorageObjects)
+              .where(
+                eq(privateStorageObjects.entityType, "purchase_order_fiscal"),
+              ),
+          ).toHaveLength(0);
+        });
+      }
+      await expect(
+        withTenant(buyer, "company:read", (tx) =>
+          tx
+            .update(purchaseOrderFiscalDecisions)
+            .set({ reason: "alteração direta" }),
+        ),
+      ).rejects.toThrow(/failed query/i);
+
+      const foreignContext = {
+        params: Promise.resolve({ id: foreign.orderId }),
+      };
+      const foreignUrl = `/api/orders/${foreign.orderId}/reconciliation`;
+      cookie.value = supplier.token;
+      for (const status of ["CONFIRMED", "INVOICED", "SHIPPED"] as const) {
+        const transition = await patchOrderRoute(
+          request("PATCH", `/api/orders/${foreign.orderId}`, {
+            status,
+            side: "supplier",
+          }),
+          foreignContext,
+        );
+        expect(transition.status).toBe(200);
+      }
+      const matchingXml = xml
+        .replace("4.0000", "10.0000")
+        .replaceAll("40.00", "100.00");
+      expect(
+        (
+          await importFiscalRoute(
+            raw(`${foreignUrl}?side=supplier`, matchingXml),
+            foreignContext,
+          )
+        ).status,
+      ).toBe(201);
+      cookie.value = outsider.token;
+      expect(
+        (
+          await recordReceiptRoute(
+            request("POST", `/api/orders/${foreign.orderId}/receipts`, {
+              location: "Doca 2",
+              idempotencyKey: "fiscal-matching",
+              items: [
+                {
+                  purchaseOrderItemId: foreign.orderItemId,
+                  acceptedQuantity: 10,
+                  rejectedQuantity: 0,
+                },
+              ],
+            }),
+            foreignContext,
+          )
+        ).status,
+      ).toBe(201);
+      const report = await (
+        await getFiscalRoute(request("GET", foreignUrl), foreignContext)
+      ).json();
+      const confirmation = await decideFiscalRoute(
+        request("PATCH", foreignUrl, {
+          revision: report.revision,
+          decision: "CONFIRMED",
+          reason: "Documento e recebimento correspondem ao pedido.",
+        }),
+        foreignContext,
+      );
+      expect(confirmation.status).toBe(201);
     });
 
     it("handles partial receipts, idempotency, excess justification, damage divergences, authorized corrections and snapshot immutability", async () => {

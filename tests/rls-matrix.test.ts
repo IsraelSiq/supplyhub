@@ -45,6 +45,8 @@ const publicMatrix = {
   purchase_order_receipts: {},
   purchase_order_receipt_items: {},
   purchase_order_divergences: {},
+  purchase_order_fiscal_documents: {},
+  purchase_order_fiscal_decisions: {},
 } satisfies Record<string, { update?: string; delete?: boolean }>;
 
 const catalogs = [
@@ -199,6 +201,13 @@ describe.skipIf(!managementUrl)("PostgreSQL isolation matrix", () => {
           VALUES (${ids.purchase_order_receipt_items}, ${ids.purchase_order_receipts}, ${ids.purchase_order_items}, 1, 0)`);
         await tx.execute(sql`INSERT INTO purchase_order_divergences (id, purchase_order_id, receipt_id, purchase_order_item_id, reported_by_organization_id, reported_by_user_id, reason, quantity, description)
           VALUES (${ids.purchase_order_divergences}, ${ids.purchase_orders}, ${ids.purchase_order_receipts}, ${ids.purchase_order_items}, ${org}, ${user}, 'DAMAGED', 1, 'Avaria')`);
+        const fiscalObjectId = randomUUID();
+        await tx.execute(sql`INSERT INTO private_storage_objects (id, organization_id, object_key, entity_type, entity_id, mime, size_bytes, sha256, retain_until, scan_status)
+          VALUES (${fiscalObjectId}, ${org}, ${randomUUID()}, 'purchase_order_fiscal', ${ids.purchase_orders}, 'application/xml', 1, repeat('b', 64), now(), 'CLEAN')`);
+        await tx.execute(sql`INSERT INTO purchase_order_fiscal_documents (id, purchase_order_id, object_id, reference, source, uploaded_by_organization_id, uploaded_by_user_id, fields)
+          VALUES (${ids.purchase_order_fiscal_documents}, ${ids.purchase_orders}, ${fiscalObjectId}, 'NF-1', 'NFE_XML', ${org}, ${user}, '{}')`);
+        await tx.execute(sql`INSERT INTO purchase_order_fiscal_decisions (id, purchase_order_id, actor_organization_id, actor_user_id, revision, decision, reason, comparison, document_ids, receipt_ids)
+          VALUES (${ids.purchase_order_fiscal_decisions}, ${ids.purchase_orders}, ${org}, ${user}, repeat('c', 64), 'DIVERGENT', 'Diferença de quantidade', '[]', '[]', '[]')`);
       });
     }
   });

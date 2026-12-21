@@ -48,7 +48,10 @@ export async function withAttachmentAudit<T>(
   }
 }
 
-export async function readAttachmentFile(request: Request) {
+export async function readAttachmentFile(
+  request: Request,
+  maxBytes = defaultMaxBytes,
+) {
   let filename: string;
   try {
     filename = decodeURIComponent(
@@ -60,7 +63,7 @@ export async function readAttachmentFile(request: Request) {
   const reader = request.body?.getReader();
   if (!filename || filename.length > 255 || !reader)
     throw new AuthError(400, "Envie um arquivo.");
-  if (Number(request.headers.get("content-length")) > defaultMaxBytes) {
+  if (Number(request.headers.get("content-length")) > maxBytes) {
     await reader.cancel();
     throw new AuthError(413, "Arquivo muito grande.");
   }
@@ -70,7 +73,7 @@ export async function readAttachmentFile(request: Request) {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > defaultMaxBytes) {
+    if (size > maxBytes) {
       await reader.cancel();
       throw new AuthError(413, "Arquivo muito grande.");
     }

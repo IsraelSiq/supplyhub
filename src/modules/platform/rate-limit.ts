@@ -117,6 +117,21 @@ export const RATE_LIMIT_POLICIES = {
     windowSeconds: 60,
     scope: "session",
   },
+  "PATCH /api/orders/[id]/reconciliation": {
+    limit: 20,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "POST /api/orders/[id]/reconciliation": {
+    limit: 10,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "GET /api/orders/[id]/reconciliation/documents/[documentId]": {
+    limit: 30,
+    windowSeconds: 60,
+    scope: "session",
+  },
   "POST /api/orders/[id]/requote": {
     limit: 10,
     windowSeconds: 60,

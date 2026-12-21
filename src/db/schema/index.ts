@@ -6,6 +6,7 @@ export * from "./rfq";
 export * from "./requisitions";
 export * from "./quotes";
 export * from "./orders";
+export * from "./order-fiscal";
 export * from "./platform";
 export * from "./storage";
 export * from "./rfq-negotiation";

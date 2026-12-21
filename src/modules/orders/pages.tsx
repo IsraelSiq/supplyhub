@@ -8,6 +8,8 @@ import { pageError } from "@/modules/rfq/page";
 import { OrderActions } from "./actions";
 import { listOrderAttachments } from "./attachments";
 import { OrderDetailPanel } from "./detail-panel";
+import { readFiscalReconciliation } from "./fiscal";
+import { FiscalReconciliationPanel } from "./fiscal-panel";
 import { orderStatus } from "./labels";
 import { readOrderReceipts } from "./receipts";
 import { listOrderEvents, readOrders } from "./service";
@@ -49,6 +51,7 @@ export async function OrdersPage({ side, id }: { side: Side; id?: string }) {
           listOrderEvents(identity, side, orderId),
           listOrderAttachments(identity, side, orderId),
           readOrderReceipts(identity, side, orderId),
+          readFiscalReconciliation({ identity, side, orderId }),
         ])
       : null;
     const root = side === "buyer" ? "/pedidos" : "/fornecedores/pedidos";
@@ -218,34 +221,55 @@ export async function OrdersPage({ side, id }: { side: Side; id?: string }) {
                 detail={!!id}
               />
               {detailData && (
-                <OrderDetailPanel
-                  orderId={order.id}
-                  side={side}
-                  status={order.status}
-                  canResolveDivergence={detailData[2].canResolveDivergence}
-                  events={detailData[0].map((ev) => ({
-                    ...ev,
-                    createdAt: ev.createdAt.toISOString(),
-                  }))}
-                  attachments={detailData[1].map((att) => ({
-                    id: att.id,
-                    kind: att.kind,
-                    label: att.label,
-                    mime: att.mime,
-                    sizeBytes: att.sizeBytes,
-                    scanStatus: att.scanStatus,
-                    createdAt: att.createdAt.toISOString(),
-                  }))}
-                  itemsSummary={detailData[2].itemsSummary}
-                  receipts={detailData[2].receipts.map((receipt) => ({
-                    ...receipt,
-                    receivedAt: receipt.receivedAt.toISOString(),
-                  }))}
-                  divergences={detailData[2].divergences.map((div) => ({
-                    ...div,
-                    createdAt: div.createdAt.toISOString(),
-                  }))}
-                />
+                <>
+                  <OrderDetailPanel
+                    orderId={order.id}
+                    side={side}
+                    status={order.status}
+                    canResolveDivergence={detailData[2].canResolveDivergence}
+                    events={detailData[0].map((ev) => ({
+                      ...ev,
+                      createdAt: ev.createdAt.toISOString(),
+                    }))}
+                    attachments={detailData[1].map((att) => ({
+                      id: att.id,
+                      kind: att.kind,
+                      label: att.label,
+                      mime: att.mime,
+                      sizeBytes: att.sizeBytes,
+                      scanStatus: att.scanStatus,
+                      createdAt: att.createdAt.toISOString(),
+                    }))}
+                    itemsSummary={detailData[2].itemsSummary}
+                    receipts={detailData[2].receipts.map((receipt) => ({
+                      ...receipt,
+                      receivedAt: receipt.receivedAt.toISOString(),
+                    }))}
+                    divergences={detailData[2].divergences.map((div) => ({
+                      ...div,
+                      createdAt: div.createdAt.toISOString(),
+                    }))}
+                  />
+                  <FiscalReconciliationPanel
+                    orderId={order.id}
+                    side={side}
+                    report={{
+                      ...detailData[3],
+                      decisions: detailData[3].decisions.map((decision) => ({
+                        ...decision,
+                        createdAt: decision.createdAt.toISOString(),
+                      })),
+                    }}
+                    attachments={detailData[1]
+                      .filter(
+                        (attachment) =>
+                          attachment.kind === "INVOICE" &&
+                          attachment.scanStatus === "CLEAN" &&
+                          attachment.retainUntil > new Date(),
+                      )
+                      .map(({ id, label }) => ({ id, label }))}
+                  />
+                </>
               )}
             </article>
           );
