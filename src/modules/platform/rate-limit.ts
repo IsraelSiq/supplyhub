@@ -142,12 +142,27 @@ export const RATE_LIMIT_POLICIES = {
     windowSeconds: 60,
     scope: "session",
   },
+  "PATCH /api/admin/supplier-profiles/[organizationId]": {
+    limit: 20,
+    windowSeconds: 60,
+    scope: "session",
+  },
   "GET /api/organizations/me": {
     limit: 60,
     windowSeconds: 60,
     scope: "session",
   },
   "PUT /api/organizations/me": {
+    limit: 20,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "GET /api/supplier-profile/me": {
+    limit: 60,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "PUT /api/supplier-profile/me": {
     limit: 20,
     windowSeconds: 60,
     scope: "session",

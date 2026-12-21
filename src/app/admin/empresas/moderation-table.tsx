@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -86,6 +87,52 @@ export function ModerationTable({
     }
   }
 
+  async function moderateProfile(
+    row: ModerationRow,
+    status: "APPROVED" | "REJECTED",
+  ) {
+    let reason: string | undefined;
+    if (status === "REJECTED") {
+      const answer = window.prompt(
+        `Motivo da recusa da vitrine de ${row.tradeName || row.legalName}:`,
+      );
+      if (answer === null) return;
+      reason = answer.trim() || undefined;
+    }
+    setPendingId(row.id);
+    setFeedback(null);
+    try {
+      const response = await fetch(`/api/admin/supplier-profiles/${row.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status,
+          expectedUpdatedAt: row.publicProfileUpdatedAt,
+          ...(reason && { reason }),
+        }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        setFeedback({
+          type: "error",
+          message: data?.error ?? "Não foi possível moderar a vitrine.",
+        });
+        return;
+      }
+      setFeedback({
+        type: "success",
+        message: `Vitrine de ${row.tradeName || row.legalName}: ${
+          status === "APPROVED" ? "aprovada" : "recusada"
+        }.`,
+      });
+      router.refresh();
+    } catch {
+      setFeedback({ type: "error", message: "Falha de rede ao moderar." });
+    } finally {
+      setPendingId(null);
+    }
+  }
+
   if (rows.length === 0) {
     return (
       <p className="rounded-xl border p-6 text-sm text-muted-foreground">
@@ -128,6 +175,7 @@ export function ModerationTable({
               <th className="px-3 py-2">Perfil</th>
               <th className="px-3 py-2">Status</th>
               <th className="px-3 py-2">Verificação</th>
+              <th className="px-3 py-2">Vitrine pública</th>
               <th className="px-3 py-2">Atividade</th>
               <th className="px-3 py-2 text-right">Ações</th>
             </tr>
@@ -179,6 +227,61 @@ export function ModerationTable({
                         ? "Nenhum documento enviado"
                         : `${docs.APPROVED} aprovados · ${docs.PENDING} em análise · ${docs.REJECTED + docs.EXPIRED} recusados/vencidos`}
                     </p>
+                  </td>
+                  <td className="px-3 py-2">
+                    {row.publicProfileReviewStatus ? (
+                      <div className="space-y-2">
+                        <Badge
+                          variant={
+                            row.publicProfileReviewStatus === "APPROVED"
+                              ? "secondary"
+                              : row.publicProfileReviewStatus === "REJECTED"
+                                ? "destructive"
+                                : "outline"
+                          }
+                        >
+                          {row.publicProfileReviewStatus === "APPROVED"
+                            ? "Aprovada"
+                            : row.publicProfileReviewStatus === "REJECTED"
+                              ? "Recusada"
+                              : "Em análise"}
+                        </Badge>
+                        {row.publicProfileSlug && (
+                          <Link
+                            href={`/vitrine/${row.publicProfileSlug}?preview=1`}
+                            target="_blank"
+                            rel="noreferrer noopener"
+                            className="block text-xs font-medium text-primary hover:underline"
+                          >
+                            Revisar conteúdo
+                          </Link>
+                        )}
+                        <div className="flex gap-1">
+                          {row.publicProfileReviewStatus !== "APPROVED" && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={busy}
+                              onClick={() => moderateProfile(row, "APPROVED")}
+                            >
+                              Aprovar
+                            </Button>
+                          )}
+                          {row.publicProfileReviewStatus !== "REJECTED" && (
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              disabled={busy}
+                              onClick={() => moderateProfile(row, "REJECTED")}
+                            >
+                              Recusar
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <span className="text-muted-foreground">Sem vitrine</span>
+                    )}
                   </td>
                   <td className="px-3 py-2 text-muted-foreground">
                     {row.members} {row.members === 1 ? "usuário" : "usuários"}

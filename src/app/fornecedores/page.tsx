@@ -20,6 +20,12 @@ export default function FornecedoresPage() {
         >
           Meu catálogo
         </Link>
+        <Link
+          href="/fornecedores/vitrine"
+          className={buttonVariants({ variant: "outline" })}
+        >
+          Vitrine pública
+        </Link>
         <Link href="/fornecedores/cotacoes" className={buttonVariants()}>
           Cotações recebidas
         </Link>

@@ -18,6 +18,7 @@ describe("database schema", () => {
       "memberships",
       "organization_documents",
       "supplier_coverage_areas",
+      "supplier_public_profiles",
       "segments",
       "categories",
       "canonical_products",

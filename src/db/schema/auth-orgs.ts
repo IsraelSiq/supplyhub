@@ -17,6 +17,7 @@ import {
   membershipRole,
   organizationStatus,
   platformRole,
+  supplierPublicProfileReviewStatus,
 } from "./enums";
 
 export const organizations = pgTable(
@@ -75,6 +76,50 @@ export const memberships = pgTable(
   (t) => [
     uniqueIndex("memberships_org_user_uq").on(t.organizationId, t.userId),
     index("memberships_user_idx").on(t.userId),
+  ],
+).enableRLS();
+
+export const supplierPublicProfiles = pgTable(
+  "supplier_public_profiles",
+  {
+    id: id(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    slug: varchar("slug", { length: 120 }).notNull(),
+    displayName: varchar("display_name", { length: 200 }).notNull(),
+    headline: varchar("headline", { length: 160 }),
+    description: text("description"),
+    website: text("website"),
+    contactEmail: text("contact_email"),
+    contactPhone: varchar("contact_phone", { length: 20 }),
+    contactWhatsapp: varchar("contact_whatsapp", { length: 20 }),
+    showContactEmail: boolean("show_contact_email").notNull().default(false),
+    showContactPhone: boolean("show_contact_phone").notNull().default(false),
+    showContactWhatsapp: boolean("show_contact_whatsapp")
+      .notNull()
+      .default(false),
+    showCoverage: boolean("show_coverage").notNull().default(true),
+    showOffers: boolean("show_offers").notNull().default(true),
+    published: boolean("published").notNull().default(false),
+    indexingAllowed: boolean("indexing_allowed").notNull().default(false),
+    reviewStatus: supplierPublicProfileReviewStatus("review_status")
+      .notNull()
+      .default("PENDING"),
+    reviewNote: text("review_note"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    reviewedByUserId: uuid("reviewed_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("supplier_public_profiles_org_uq").on(t.organizationId),
+    uniqueIndex("supplier_public_profiles_slug_uq").on(t.slug),
+    index("supplier_public_profiles_review_idx").on(
+      t.reviewStatus,
+      t.published,
+    ),
   ],
 ).enableRLS();
 

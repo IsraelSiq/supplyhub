@@ -81,6 +81,9 @@ describe("SiteHeaderView", () => {
       "href",
       "/fornecedores/catalogo",
     );
+    expect(
+      screen.getByRole("link", { name: "Vitrine pública" }),
+    ).toHaveAttribute("href", "/fornecedores/vitrine");
     const menu = screen.getByRole("navigation", { name: "Menu da empresa" });
     expect(
       within(menu).queryByRole("link", { name: "Minhas cotações" }),

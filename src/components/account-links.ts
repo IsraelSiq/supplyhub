@@ -50,6 +50,7 @@ export function accountLinkSections(
       title: "Fornecedor",
       links: [
         { href: "/fornecedores/catalogo", label: "Meu catálogo" },
+        { href: "/fornecedores/vitrine", label: "Vitrine pública" },
         { href: "/fornecedores", label: "Painel do fornecedor" },
       ],
     });
