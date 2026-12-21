@@ -10,3 +10,4 @@ export * from "./platform";
 export * from "./storage";
 export * from "./rfq-negotiation";
 export * from "./price-history";
+export * from "./ai-governance";

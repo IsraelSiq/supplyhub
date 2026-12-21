@@ -127,6 +127,13 @@
       "when": 1797879053622,
       "tag": "0016_order_lifecycle_receipts",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797879548682,
+      "tag": "0019_ai_governance",
+      "breakpoints": true
     }
   ]
 }
