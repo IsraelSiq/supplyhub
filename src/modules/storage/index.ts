@@ -60,12 +60,13 @@ function configuredDriver(): StorageDriver {
   return driver;
 }
 
-export async function deleteStoredObjectKeys(
-  keys: readonly string[],
-): Promise<void> {
-  if (keys.length === 0) return;
-  const storageDriver = configuredDriver();
-  await Promise.allSettled(keys.map((key) => storageDriver.delete(key)));
+export async function deleteStoredObjectKey(key: string): Promise<boolean> {
+  try {
+    await configuredDriver().delete(key);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function createPrivateStorage(

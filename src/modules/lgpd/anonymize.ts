@@ -21,13 +21,18 @@ import {
 } from "@/modules/auth-orgs/session";
 import { computeFiscalRetainUntil, getLgpdFiscalRetentionDays } from "./policy";
 
+export type InvalidatedStorageObject = {
+  id: string;
+  key: string;
+};
+
 export type UserAnonymizationResult = {
   scope: "USER";
   userId: string;
   anonymizedAt: Date;
   preservedOrderCount: number;
   fiscalRetainUntil: Date | null;
-  invalidatedObjectKeys: string[];
+  invalidatedObjects: InvalidatedStorageObject[];
   resolutionNote: string;
 };
 
@@ -38,14 +43,14 @@ export type OrganizationAnonymizationResult = {
   preservedOrderCount: number;
   fiscalRetainUntil: Date | null;
   fiscalIdentityPreserved: boolean;
-  invalidatedObjectKeys: string[];
+  invalidatedObjects: InvalidatedStorageObject[];
   resolutionNote: string;
 };
 
 async function invalidatePriorExportsInTx(
   tx: Transaction,
   options: { organizationId: string; userId?: string; now: Date },
-): Promise<string[]> {
+): Promise<InvalidatedStorageObject[]> {
   const scopeFilter = options.userId
     ? or(
         eq(lgpdRequests.scope, "ORGANIZATION"),
@@ -87,17 +92,21 @@ async function invalidatePriorExportsInTx(
       ),
     );
 
-  const deletedObjects = await tx
-    .delete(privateStorageObjects)
+  // Immediately expire metadata inside the transaction so download is blocked
+  // even if physical deletion fails; callers remove metadata only after driver deletion succeeds.
+  return tx
+    .update(privateStorageObjects)
+    .set({ retainUntil: options.now })
     .where(
       and(
         eq(privateStorageObjects.organizationId, options.organizationId),
         inArray(privateStorageObjects.id, objectIds),
       ),
     )
-    .returning({ key: privateStorageObjects.key });
-
-  return deletedObjects.map((o) => o.key);
+    .returning({
+      id: privateStorageObjects.id,
+      key: privateStorageObjects.key,
+    });
 }
 
 function findFiscalRetention(
@@ -229,7 +238,7 @@ export async function anonymizeUserInTx(
       ),
     );
   await revokeUserSessions(tx, user.id, "LGPD_ANONYMIZED");
-  const invalidatedObjectKeys = await invalidatePriorExportsInTx(tx, {
+  const invalidatedObjects = await invalidatePriorExportsInTx(tx, {
     organizationId,
     userId: user.id,
     now,
@@ -246,7 +255,7 @@ export async function anonymizeUserInTx(
     anonymizedAt: now,
     preservedOrderCount: fiscal.preservedOrderCount,
     fiscalRetainUntil: fiscal.fiscalRetainUntil,
-    invalidatedObjectKeys,
+    invalidatedObjects,
     resolutionNote,
   };
 }
@@ -321,7 +330,7 @@ export async function anonymizeOrganizationInTx(
     .where(eq(supplierCoverageAreas.organizationId, org.id));
 
   await revokeOrganizationSessions(tx, org.id, "LGPD_ANONYMIZED");
-  const invalidatedObjectKeys = await invalidatePriorExportsInTx(tx, {
+  const invalidatedObjects = await invalidatePriorExportsInTx(tx, {
     organizationId: org.id,
     now,
   });
@@ -338,7 +347,7 @@ export async function anonymizeOrganizationInTx(
     preservedOrderCount: fiscal.preservedOrderCount,
     fiscalRetainUntil: fiscal.fiscalRetainUntil,
     fiscalIdentityPreserved: fiscal.hasActiveFiscalRetention,
-    invalidatedObjectKeys,
+    invalidatedObjects,
     resolutionNote,
   };
 }
