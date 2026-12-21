@@ -65,9 +65,38 @@ describe("parseTiersString", () => {
       errors: [expect.stringContaining("excede o máximo")],
     });
   });
+
+  it("accepts the maximum PostgreSQL integer quantity and rejects larger tier quantities", () => {
+    expect(parseTiersString("1-2147483647:10.00")).toEqual({
+      tiers: [
+        { minQuantity: 1, maxQuantity: 2147483647, unitPriceCents: 1000 },
+      ],
+      errors: [],
+    });
+    expect(parseTiersString("2147483648+:10.00")).toEqual({
+      tiers: [],
+      errors: [expect.stringContaining("excede o máximo")],
+    });
+    expect(parseTiersString("1-2147483648:10.00")).toEqual({
+      tiers: [],
+      errors: [expect.stringContaining("excede o máximo")],
+    });
+  });
 });
 
 describe("validateCatalogCsv", () => {
+  it("checks the integer limit for min_order_quantity", () => {
+    const { parsedRows } = validateCatalogCsv(
+      "product_name,price_mode,min_order_quantity\nQtd máxima,ON_QUOTE,2147483647\nQtd excessiva,ON_QUOTE,2147483648",
+    );
+
+    expect(parsedRows[0].data?.minOrderQuantity).toBe(2147483647);
+    expect(parsedRows[1].data).toBeNull();
+    expect(parsedRows[1].report.errors).toContainEqual(
+      expect.stringContaining("min_order_quantity excede o máximo"),
+    );
+  });
+
   it.each([
     ["reference_price", "21474836.47", "21474836.48"],
     ["reference_price_cents", "2147483647", "2147483648"],

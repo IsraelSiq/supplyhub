@@ -253,7 +253,10 @@ export type CatalogSearchResult = {
 
 export function productTextSearch(q: string) {
   const qDigits = q.replace(/\D/g, "");
-  const tsvExpr = sql`to_tsvector('portuguese', immutable_unaccent(coalesce(${canonicalProducts.name}, '') || ' ' || coalesce(${canonicalProducts.brand}, '') || ' ' || coalesce(${canonicalProducts.description}, '') || ' ' || coalesce(${categories.name}, '')))`;
+  // Keep productTsvExpr identical to canonical_products_search_tsv_idx (migration 0002)
+  // so PostgreSQL can use the GIN index, matching category name in parallel via OR.
+  const productTsvExpr = sql`to_tsvector('portuguese', immutable_unaccent(coalesce(${canonicalProducts.name}, '') || ' ' || coalesce(${canonicalProducts.brand}, '') || ' ' || coalesce(${canonicalProducts.description}, '')))`;
+  const categoryTsvExpr = sql`to_tsvector('portuguese', immutable_unaccent(coalesce(${categories.name}, '')))`;
   const tsqExpr = sql`plainto_tsquery('portuguese', immutable_unaccent(${q}))`;
   const nameNorm = sql`immutable_unaccent(lower(${canonicalProducts.name}))`;
   const brandNorm = sql`immutable_unaccent(lower(coalesce(${canonicalProducts.brand}, '')))`;
@@ -282,7 +285,8 @@ export function productTextSearch(q: string) {
 
   const match = sql`
     (
-      ${tsvExpr} @@ ${tsqExpr}
+      ${productTsvExpr} @@ ${tsqExpr}
+      OR ${categoryTsvExpr} @@ ${tsqExpr}
       OR ${nameNorm} LIKE '%' || ${qLike} || '%'
       OR ${brandNorm} LIKE '%' || ${qLike} || '%'
       OR word_similarity(${qNorm}, ${nameNorm}) >= 0.35
@@ -295,11 +299,11 @@ export function productTextSearch(q: string) {
 
   const relevance = sql<number>`(
     CASE WHEN ${exactEanMatchSql} THEN 20 WHEN ${eanPrefixMatchSql} THEN 10 ELSE 0 END
-    + (ts_rank(${tsvExpr}, ${tsqExpr}) * 3)
+    + (GREATEST(ts_rank(${productTsvExpr}, ${tsqExpr}), ts_rank(${categoryTsvExpr}, ${tsqExpr})) * 3)
     + (GREATEST(word_similarity(${qNorm}, ${nameNorm}), similarity(${qNorm}, ${nameNorm})) * 2)
     + CASE WHEN ${aliasMatchSql} THEN 1.5 ELSE 0 END
   )::double precision`;
-  return { match, relevance };
+  return { match, relevance, productTsvExpr, categoryTsvExpr, tsqExpr };
 }
 
 export async function searchCatalog(

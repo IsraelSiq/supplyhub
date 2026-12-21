@@ -11,6 +11,7 @@ import {
 } from "@/db/schema/catalog";
 import { CatalogError } from "./errors";
 import { validatePriceTiers, type PriceTier } from "./price-tiers";
+import { MAX_PG_INT32 } from "./schemas";
 import { restoreNeutralizedSpreadsheetFormula } from "./spreadsheet-safety";
 import {
   BASE_UNITS,
@@ -19,7 +20,7 @@ import {
   type BaseUnit,
 } from "./units";
 
-const MAX_PRICE_CENTS = 2_147_483_647;
+const MAX_PRICE_CENTS = MAX_PG_INT32;
 const PRICE_LIMIT = "R$ 21.474.836,47";
 
 export const CSV_TEMPLATE = [
@@ -300,6 +301,17 @@ export function parseTiersString(raw: string): {
       continue;
     }
     if (
+      (Number.isInteger(minQuantity) && minQuantity > MAX_PG_INT32) ||
+      (maxQuantity !== null &&
+        Number.isInteger(maxQuantity) &&
+        maxQuantity > MAX_PG_INT32)
+    ) {
+      errors.push(
+        `Quantidade da faixa "${seg}" excede o máximo de ${MAX_PG_INT32}.`,
+      );
+      continue;
+    }
+    if (
       !Number.isInteger(minQuantity) ||
       minQuantity < 1 ||
       (maxQuantity !== null &&
@@ -436,6 +448,8 @@ export function validateCatalogCsv(csvText: string): {
     const minOrderQuantity = Number(minOrderRaw);
     if (!Number.isInteger(minOrderQuantity) || minOrderQuantity < 1) {
       errors.push("min_order_quantity deve ser um inteiro >= 1.");
+    } else if (minOrderQuantity > MAX_PG_INT32) {
+      errors.push(`min_order_quantity excede o máximo de ${MAX_PG_INT32}.`);
     }
 
     let referencePriceCents: number | null = null;
