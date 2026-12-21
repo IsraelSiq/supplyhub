@@ -18,6 +18,7 @@ import { createProduct } from "./products";
 import {
   offerMatchesPriceFilter,
   parsePriceReaisToCents,
+  productTextSearch,
   searchCatalog,
 } from "./search";
 
@@ -804,6 +805,50 @@ describe.skipIf(!hasDb)(
 
       const combinedIds = [...page1.items, ...page2.items].map((i) => i.id);
       expect(combinedIds).toEqual(expectedIds);
+    });
+
+    it("uses the 0002 GIN index for product full-text search while matching category names via OR", async () => {
+      const db = getDb();
+      const { productTsvExpr, tsqExpr } = productTextSearch("seringa");
+      const planLines = await db.transaction(async (tx) => {
+        await tx.execute(sql`SET LOCAL enable_seqscan = off`);
+        const explainRows = await tx.execute<{ "QUERY PLAN": string }>(
+          sql`EXPLAIN SELECT id FROM ${canonicalProducts} WHERE ${productTsvExpr} @@ ${tsqExpr}`,
+        );
+        return explainRows.map((row) => row["QUERY PLAN"]).join("\n");
+      });
+      expect(planLines).toContain("canonical_products_search_tsv_idx");
+
+      const categoryOnlyName = `Categoria Exclusiva Ortopedia ${Date.now().toString(36)}`;
+      const uniqueCat = await createCategory(db, {
+        segmentId: vetSegmentId,
+        slug: `cat-ortopedia-${Date.now().toString(36)}`,
+        name: categoryOnlyName,
+        restrictionLevel: "NONE",
+        requiredBuyerDocTypes: [],
+        attributeSchema: {},
+      });
+      const product = await createProduct(db, {
+        categoryId: uniqueCat.id,
+        name: "Tala Moldável 15cm",
+        baseUnit: "UN",
+        attributes: {},
+        restricted: false,
+        requiredBuyerDocTypes: [],
+        aliases: [],
+      });
+
+      const result = await searchCatalog(db, {
+        q: "Ortopedia",
+        categoryId: uniqueCat.id,
+      });
+      expect(result.items.map((item) => item.id)).toContain(product.id);
+
+      const combined = await searchCatalog(db, {
+        q: "Tala Ortopedia",
+        categoryId: uniqueCat.id,
+      });
+      expect(combined.items.map((item) => item.id)).toContain(product.id);
     });
   },
 );

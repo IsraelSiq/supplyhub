@@ -28,6 +28,7 @@ import type { CategoryRecord } from "@/modules/catalog/categories";
 import type { CsvImportReport } from "@/modules/catalog/csv-import";
 import type { SupplierOfferRecord } from "@/modules/catalog/offers";
 import type { CanonicalProductRecord } from "@/modules/catalog/products";
+import { MAX_PG_INT32 } from "@/modules/catalog/schemas";
 import {
   BASE_UNITS,
   formatPackLabel,
@@ -286,6 +287,23 @@ export function SupplierCatalogClient({
         }
       }
 
+      const trimmedMinOrderQuantity = minOrderQuantity.trim();
+      const parsedMinOrderQuantity = trimmedMinOrderQuantity
+        ? Number(trimmedMinOrderQuantity)
+        : 1;
+      if (
+        !Number.isInteger(parsedMinOrderQuantity) ||
+        parsedMinOrderQuantity < 1 ||
+        parsedMinOrderQuantity > MAX_PG_INT32
+      ) {
+        setOfferFeedback({
+          type: "error",
+          message: `Pedido mínimo deve ser um inteiro entre 1 e ${MAX_PG_INT32}.`,
+        });
+        setOfferSaving(false);
+        return;
+      }
+
       const payload = {
         supplierOrganizationId: supplierId,
         productId: offerProductId,
@@ -294,7 +312,7 @@ export function SupplierCatalogClient({
         referencePriceCents: parsedReferencePriceCents,
         packUnit: packUnit.trim().toUpperCase() || "UN",
         packQuantity: Number(packQuantity.replace(",", ".")),
-        minOrderQuantity: Number(minOrderQuantity) || 1,
+        minOrderQuantity: parsedMinOrderQuantity,
         tiers: parsedTiers,
       };
 
@@ -744,6 +762,8 @@ export function SupplierCatalogClient({
                       <Input
                         type="number"
                         min={1}
+                        max={MAX_PG_INT32}
+                        step={1}
                         value={minOrderQuantity}
                         onChange={(e) => setMinOrderQuantity(e.target.value)}
                       />

@@ -45,7 +45,7 @@ export const ROUTE_AUTHORIZATION = {
   "PATCH /api/products/[id]": "platform-admin",
   "DELETE /api/products/[id]": "platform-admin",
   "GET /api/products": "public",
-  "POST /api/products": "platform-admin",
+  "POST /api/products": "supplier-or-admin",
   "GET /api/quotes/[inviteId]": "supplier",
   "POST /api/quotes/[inviteId]": "supplier",
   "GET /api/quotes": "supplier",

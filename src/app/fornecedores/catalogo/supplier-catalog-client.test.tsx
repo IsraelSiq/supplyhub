@@ -143,3 +143,36 @@ it("links the supplier CSV export endpoint", () => {
     "/api/offers/export?supplierOrganizationId=supplier-1",
   );
 });
+
+it("caps minOrderQuantity at MAX_PG_INT32 and blocks overflow before submitting", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  renderCatalog();
+
+  const minOrderInput = screen.getByRole("spinbutton") as HTMLInputElement;
+  expect(minOrderInput).toHaveAttribute("max", "2147483647");
+
+  fireEvent.change(minOrderInput, { target: { value: "2147483648" } });
+  fireEvent.submit(minOrderInput.closest("form")!);
+
+  expect(
+    await screen.findByText(
+      "Pedido mínimo deve ser um inteiro entre 1 e 2147483647.",
+    ),
+  ).toBeVisible();
+  expect(fetchMock).not.toHaveBeenCalled();
+
+  fetchMock.mockResolvedValue(Response.json({ offers: [offer] }));
+  fireEvent.change(minOrderInput, { target: { value: "" } });
+  fireEvent.submit(minOrderInput.closest("form")!);
+
+  await waitFor(() =>
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/offers",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.stringContaining('"minOrderQuantity":1'),
+      }),
+    ),
+  );
+});

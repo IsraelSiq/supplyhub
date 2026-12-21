@@ -113,6 +113,17 @@ export function toCatalogErrorResponse(error: unknown): NextResponse {
       { status: 400 },
     );
   }
+  if (pgCode === "22003") {
+    return NextResponse.json(
+      {
+        error: {
+          code: "NUMERIC_OUT_OF_RANGE",
+          message: "Valor numérico fora do limite permitido.",
+        },
+      },
+      { status: 400 },
+    );
+  }
 
   console.error("[catalog-api]", error);
   return NextResponse.json(

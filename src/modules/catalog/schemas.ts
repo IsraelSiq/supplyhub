@@ -4,6 +4,7 @@ import { DOCUMENT_TYPES } from "@/modules/compliance/restriction";
 
 export const RESTRICTION_LEVELS = ["NONE", "RESTRICTED"] as const;
 export const PRICE_MODES = ["PUBLIC_PRICE", "ON_QUOTE"] as const;
+export const MAX_PG_INT32 = 2_147_483_647;
 
 export const attributeFieldSchema = z
   .object({
@@ -154,12 +155,23 @@ export const updateProductSchema = z.object({
 
 export const priceTierInputSchema = z
   .object({
-    minQuantity: z.number().int().min(1, "Quantidade mínima deve ser >= 1"),
-    maxQuantity: z.number().int().min(1).nullable().default(null),
+    minQuantity: z
+      .number()
+      .int()
+      .min(1, "Quantidade mínima deve ser >= 1")
+      .max(MAX_PG_INT32, `Quantidade mínima deve ser <= ${MAX_PG_INT32}`),
+    maxQuantity: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_PG_INT32, `Quantidade máxima deve ser <= ${MAX_PG_INT32}`)
+      .nullable()
+      .default(null),
     unitPriceCents: z
       .number()
       .int()
-      .min(0, "Preço em centavos não pode ser negativo"),
+      .min(0, "Preço em centavos não pode ser negativo")
+      .max(MAX_PG_INT32, `Preço em centavos deve ser <= ${MAX_PG_INT32}`),
   })
   .superRefine((tier, ctx) => {
     if (tier.maxQuantity !== null && tier.maxQuantity < tier.minQuantity) {
@@ -179,13 +191,24 @@ export const createOfferSchema = z
     productId: z.string().uuid("productId deve ser um UUID válido"),
     sku: z.string().trim().max(64).nullable().optional(),
     priceMode: z.enum(PRICE_MODES).default("ON_QUOTE"),
-    referencePriceCents: z.number().int().min(0).nullable().optional(),
+    referencePriceCents: z
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_PG_INT32, `Preço em centavos deve ser <= ${MAX_PG_INT32}`)
+      .nullable()
+      .optional(),
     packUnit: z.string().trim().min(1).max(32).default("UN"),
     packQuantity: z
       .number()
       .min(0.001, "packQuantity deve ser maior ou igual a 0,001")
       .default(1),
-    minOrderQuantity: z.number().int().min(1).default(1),
+    minOrderQuantity: z
+      .number()
+      .int()
+      .min(1, "Quantidade mínima deve ser >= 1")
+      .max(MAX_PG_INT32, `Quantidade mínima deve ser <= ${MAX_PG_INT32}`)
+      .default(1),
     isActive: z.boolean().optional().default(true),
     tiers: z.array(priceTierInputSchema).optional().default([]),
   })
@@ -208,13 +231,24 @@ export const createOfferSchema = z
 export const updateOfferSchema = z.object({
   sku: z.string().trim().max(64).nullable().optional(),
   priceMode: z.enum(PRICE_MODES).optional(),
-  referencePriceCents: z.number().int().min(0).nullable().optional(),
+  referencePriceCents: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_PG_INT32, `Preço em centavos deve ser <= ${MAX_PG_INT32}`)
+    .nullable()
+    .optional(),
   packUnit: z.string().trim().min(1).max(32).optional(),
   packQuantity: z
     .number()
     .min(0.001, "packQuantity deve ser maior ou igual a 0,001")
     .optional(),
-  minOrderQuantity: z.number().int().min(1).optional(),
+  minOrderQuantity: z
+    .number()
+    .int()
+    .min(1, "Quantidade mínima deve ser >= 1")
+    .max(MAX_PG_INT32, `Quantidade mínima deve ser <= ${MAX_PG_INT32}`)
+    .optional(),
   isActive: z.boolean().optional(),
   tiers: z.array(priceTierInputSchema).optional(),
 });
