@@ -6,3 +6,4 @@ export * from "./rfq";
 export * from "./quotes";
 export * from "./orders";
 export * from "./platform";
+export * from "./storage";
