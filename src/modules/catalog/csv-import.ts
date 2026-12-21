@@ -450,8 +450,8 @@ export function validateCatalogMatrix(
       errors.push("brand deve ter no máximo 120 caracteres.");
     }
 
-    if (!productName && !gtinEan) {
-      errors.push("Informe product_name ou gtin_ean.");
+    if (!productId && !productName && !gtinEan) {
+      errors.push("Informe product_id, product_name ou gtin_ean.");
     }
     if (gtinEan && (gtinEan.length < 8 || gtinEan.length > 14)) {
       errors.push("gtin_ean deve ter entre 8 e 14 dígitos.");

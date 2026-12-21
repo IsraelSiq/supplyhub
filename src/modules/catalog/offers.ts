@@ -279,6 +279,12 @@ async function hydrateOffers(
   });
 }
 
+const publicOfferConditions = [
+  eq(supplierOffers.isActive, true),
+  eq(organizations.isSupplier, true),
+  eq(organizations.status, "ACTIVE"),
+];
+
 export async function listOffers(
   db: Database | Transaction,
   filters?: {
@@ -286,6 +292,7 @@ export async function listOffers(
     productId?: string;
     priceMode?: "PUBLIC_PRICE" | "ON_QUOTE";
     activeOnly?: boolean;
+    publicOnly?: boolean;
   },
 ): Promise<SupplierOfferRecord[]> {
   const conditions = [];
@@ -300,7 +307,9 @@ export async function listOffers(
   if (filters?.priceMode) {
     conditions.push(eq(supplierOffers.priceMode, filters.priceMode));
   }
-  if (filters?.activeOnly) {
+  if (filters?.publicOnly) {
+    conditions.push(...publicOfferConditions);
+  } else if (filters?.activeOnly) {
     conditions.push(eq(supplierOffers.isActive, true));
   }
 
@@ -326,7 +335,7 @@ export async function listOffers(
 export async function getOfferById(
   db: Database | Transaction,
   id: string,
-  activeOnly = false,
+  options?: { publicOnly?: boolean },
 ): Promise<SupplierOfferRecord> {
   const rows = await db
     .select(offerSelect)
@@ -344,7 +353,7 @@ export async function getOfferById(
     .where(
       and(
         eq(supplierOffers.id, id),
-        activeOnly ? eq(supplierOffers.isActive, true) : undefined,
+        options?.publicOnly ? and(...publicOfferConditions) : undefined,
       ),
     )
     .limit(1);

@@ -19,6 +19,10 @@ export class XlsxError extends Error {
     public readonly code: string,
     message: string,
     public readonly status: 400 | 413 | 415 | 422 = 422,
+    public readonly sheetSelection?: {
+      sheetNames: string[];
+      selectedSheet: string;
+    },
   ) {
     super(message);
     this.name = "XlsxError";
@@ -705,6 +709,7 @@ export function parseXlsxWorkbook(
       "EMPTY_SHEET",
       "A aba selecionada está vazia ou não possui linhas de dados após o cabeçalho.",
       422,
+      { sheetNames, selectedSheet: selected.name },
     );
   }
 

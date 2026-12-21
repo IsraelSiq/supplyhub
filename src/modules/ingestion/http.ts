@@ -18,7 +18,7 @@ export function toIngestionErrorResponse(error: unknown): NextResponse {
   }
   if (error instanceof XlsxError) {
     return NextResponse.json(
-      { error: error.message, code: error.code },
+      { error: error.message, code: error.code, ...error.sheetSelection },
       { status: error.status },
     );
   }

@@ -19,6 +19,7 @@ import {
   authCredentials,
   authLoginAttempts,
   lgpdRequests,
+  memberships,
   organizationAddresses,
   organizations,
   privateStorageObjects,
@@ -281,6 +282,46 @@ describe.skipIf(!managementUrl)("LGPD lifecycle with PostgreSQL", () => {
     });
     expect(tenantRows.map((r) => r.id)).not.toContain(userReq.id);
     expect(tenantRows.map((r) => r.id)).not.toContain(orgReq.id);
+  });
+
+  it("hides organization requests in the API list and RLS after a downgrade to VIEWER", async () => {
+    const owner = await registerCompany(6810, "BUYER");
+    cookie.token = owner.token;
+    async function createAccessRequest(scope: "USER" | "ORGANIZATION") {
+      const res = await createRequest(
+        request("POST", "/api/lgpd/requests", { type: "ACCESS", scope }),
+      );
+      expect(res.status, await res.clone().text()).toBe(201);
+      const body = (await res.json()) as { request: { id: string } };
+      return body.request.id;
+    }
+    const organizationRequest = await createAccessRequest("ORGANIZATION");
+    const userRequest = await createAccessRequest("USER");
+
+    await getDb()
+      .update(memberships)
+      .set({ role: "VIEWER" })
+      .where(eq(memberships.userId, owner.userId));
+
+    const res = await listRequests(request("GET", "/api/lgpd/requests"));
+    expect(res.status).toBe(200);
+    const { requests } = (await res.json()) as { requests: { id: string }[] };
+    expect(requests.map(({ id }) => id)).toEqual([userRequest]);
+    const detail = await getRequest(
+      request("GET", `/api/lgpd/requests/${organizationRequest}`),
+      params(organizationRequest),
+    );
+    expect(detail.status).toBe(404);
+
+    const tenantRows = await getDb().transaction(async (tx) => {
+      await tx.execute(sql`SET LOCAL ROLE supplyhub_tenant`);
+      await tx.execute(sql`
+        SELECT set_config('supplyhub.organization_id', ${owner.organizationId}, true),
+               set_config('supplyhub.user_id', ${owner.userId}, true)
+      `);
+      return tx.select({ id: lgpdRequests.id }).from(lgpdRequests);
+    });
+    expect(tenantRows).toEqual([{ id: userRequest }]);
   });
 
   it("anonymizes user PII, revokes sessions/credentials, audits without PII, and preserves immutable orders", async () => {

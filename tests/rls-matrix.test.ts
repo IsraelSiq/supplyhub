@@ -517,6 +517,59 @@ describe.skipIf(!managementUrl)("PostgreSQL isolation matrix", () => {
     );
   });
 
+  it("restricts ingestion job parent and mapping updates to the job tenant", async () => {
+    const { ADMIN: admin, SUPPLIER: supplier } = fixtures;
+    const jobId = randomUUID();
+    await getDb().execute(sql`INSERT INTO ingestion_jobs
+      (id, supplier_organization_id, source_type, source_filename, source_sha256, idempotency_key, correlation_id)
+      VALUES (${jobId}, ${admin.ids.organizations}, 'XLSX', 'child.xlsx', ${"0".repeat(64)}, 'child', 'child')`);
+
+    const updateParent = (parentId: string) => sql`
+      UPDATE ingestion_jobs SET parent_job_id = ${parentId} WHERE id = ${jobId} RETURNING id`;
+    const updateMapping = (mappingId: string) => sql`
+      UPDATE ingestion_jobs SET mapping_id = ${mappingId} WHERE id = ${jobId} RETURNING id`;
+
+    await expect(
+      inTenant(admin.identity, (tx) =>
+        tx.execute(updateParent(supplier.ids.ingestion_jobs)),
+      ),
+    ).rejects.toMatchObject(permissionDenied);
+    await expect(
+      inTenant(admin.identity, (tx) =>
+        tx.execute(updateMapping(supplier.ids.catalog_import_mappings)),
+      ),
+    ).rejects.toMatchObject(permissionDenied);
+    await inTenant(admin.identity, async (tx) => {
+      expect(await tx.execute(updateParent(admin.ids.ingestion_jobs))).toEqual([
+        { id: jobId },
+      ]);
+      expect(
+        await tx.execute(updateMapping(admin.ids.catalog_import_mappings)),
+      ).toEqual([{ id: jobId }]);
+    });
+  });
+
+  it("allows private price snapshots from tenant writers but not viewers", async () => {
+    const privateSnapshot = ({ ids }: Fixture) =>
+      sql`INSERT INTO product_price_snapshots
+        (product_id, owner_organization_id, supplier_organization_id, source, visibility, quote_id, unit_price_cents, normalized_unit_price_cents, base_unit, pack_unit, pack_quantity, quantity, retain_until)
+        VALUES (${productId}, ${ids.organizations}, ${ids.organizations}, 'OWN_QUOTE', 'TENANT_PRIVATE', ${ids.quotes}, 100, '100.0000', 'UN', 'UN', '1', '1', now() + interval '365 days')
+        RETURNING id`;
+
+    for (const actor of [fixtures.ADMIN, fixtures.BUYER, fixtures.SUPPLIER]) {
+      expect(
+        await inTenant(actor.identity, (tx) =>
+          tx.execute(privateSnapshot(actor)),
+        ),
+      ).toHaveLength(1);
+    }
+    await expect(
+      inTenant(fixtures.VIEWER.identity, (tx) =>
+        tx.execute(privateSnapshot(fixtures.VIEWER)),
+      ),
+    ).rejects.toMatchObject(permissionDenied);
+  });
+
   it("shows only an explicitly shared RFQ to an invited supplier and never exposes magic token hashes", async () => {
     const buyer = fixtures.BUYER;
     const supplier = fixtures.SUPPLIER;

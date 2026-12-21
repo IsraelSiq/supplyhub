@@ -44,7 +44,8 @@ export async function GET(request: Request) {
       listOffers(db, {
         supplierOrganizationId: requestedSupplierId,
         productId,
-        activeOnly: viewer?.isPlatformAdmin ? activeOnly : true,
+        activeOnly,
+        publicOnly: !viewer?.isPlatformAdmin,
       }),
       listSuppliers(db),
     ]);

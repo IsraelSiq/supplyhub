@@ -143,6 +143,107 @@ it("shows the API's specific offer validation message", async () => {
   expect(await screen.findByText(message)).toBeVisible();
 });
 
+it("lets the supplier switch sheets when the first XLSX preview reports an empty sheet", async () => {
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (url !== "/api/offers/import/xlsx/preview") {
+      return Promise.resolve(Response.json({ mappings: [], jobs: [] }));
+    }
+    const body = init?.body as FormData;
+    return Promise.resolve(
+      body.get("sheetName") === "Itens"
+        ? Response.json({
+            preview: {
+              sheetNames: ["Capa", "Itens"],
+              selectedSheet: "Itens",
+              headers: ["product_name"],
+              appliedColumnMap: { product_name: "product_name" },
+              mappingErrors: [],
+              summary: { totalRows: 1, validRows: 1 },
+              rows: [],
+            },
+          })
+        : Response.json(
+            {
+              error: "A aba selecionada está vazia.",
+              code: "EMPTY_SHEET",
+              sheetNames: ["Capa", "Itens"],
+              selectedSheet: "Capa",
+            },
+            { status: 422 },
+          ),
+    );
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  renderCatalog();
+  fireEvent.click(screen.getByRole("button", { name: "Importar CSV" }));
+  fireEvent.change(screen.getByLabelText("Selecionar arquivo .xlsx"), {
+    target: { files: [new File([], "catalogo.xlsx")] },
+  });
+
+  expect(
+    await screen.findByText("A aba selecionada está vazia."),
+  ).toBeVisible();
+  const sheets = screen.getByRole("combobox", {
+    name: "Selecionar aba da planilha",
+  });
+  expect(sheets).toHaveValue("Capa");
+  fireEvent.change(sheets, { target: { value: "Itens" } });
+  expect(
+    await screen.findByText("Mapeamento de colunas (1 colunas)"),
+  ).toBeVisible();
+  expect(sheets).toHaveValue("Itens");
+  expect(
+    screen.queryByText("A aba selecionada está vazia."),
+  ).not.toBeInTheDocument();
+});
+
+it("keeps four decimal places for sub-cent normalized prices in the CSV report", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string) =>
+      Promise.resolve(
+        Response.json(
+          url === "/api/offers/import"
+            ? {
+                report: {
+                  dryRun: true,
+                  totalRows: 2,
+                  validRows: 2,
+                  importedRows: 0,
+                  errorRows: 0,
+                  createdProducts: 0,
+                  upsertedOffers: 2,
+                  rows: [0.4, 1].map((cents, index) => ({
+                    rowNumber: index + 2,
+                    status: "valid",
+                    action: "upsert_offer",
+                    sku: null,
+                    productName: "Seringa",
+                    priceMode: "PUBLIC_PRICE",
+                    packLabel: null,
+                    normalizedUnitPriceCents: cents,
+                    errors: [],
+                  })),
+                },
+              }
+            : { mappings: [], jobs: [] },
+        ),
+      ),
+    ),
+  );
+  renderCatalog();
+  fireEvent.click(screen.getByRole("button", { name: "Importar CSV" }));
+  fireEvent.change(screen.getByRole("textbox"), {
+    target: { value: "product_name\nSeringa" },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Validar CSV (simulação)" }),
+  );
+
+  expect(await screen.findByText("R$ 0,0040")).toBeVisible();
+  expect(screen.getByText("R$ 0,01")).toBeVisible();
+});
+
 it("links the supplier CSV export endpoint", () => {
   renderCatalog();
   expect(screen.getByRole("link", { name: /exportar csv/i })).toHaveAttribute(

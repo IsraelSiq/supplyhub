@@ -277,6 +277,16 @@ describe.skipIf(!managementUrl)("supplier public showcase", () => {
     });
   });
 
+  it("restricts profile inserts to supplier organizations even for tenant owners", async () => {
+    await expect(
+      withTenant(buyer, "company:write", (tx) =>
+        tx.execute(sql`INSERT INTO supplier_public_profiles
+          (organization_id, slug, display_name)
+          VALUES (${buyer.organizationId}, 'buyer-profile', 'Buyer')`),
+      ),
+    ).rejects.toMatchObject({ cause: { code: "42501" } });
+  });
+
   it("forces tenant inserts back to pending even with spoofed moderation fields", async () => {
     await withTenant(secondSupplier, "company:write", async (tx) => {
       await tx.execute(sql`INSERT INTO supplier_public_profiles
