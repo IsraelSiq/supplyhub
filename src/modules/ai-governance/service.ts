@@ -227,9 +227,10 @@ export async function createAiSuggestion(
         "Apenas responsáveis autorizados (OWNER ou ADMIN) podem importar sugestões declaradas manualmente.",
       );
     }
-    const declaredProvider = input.provider.startsWith("client-declared:")
-      ? input.provider
-      : `client-declared:${input.provider}`;
+    const baseProvider = input.provider.startsWith("client-declared:")
+      ? input.provider.slice("client-declared:".length).trim()
+      : input.provider;
+    const declaredProvider = `client-declared:${baseProvider}`;
     providerResult = {
       status: "OK",
       provider: declaredProvider,

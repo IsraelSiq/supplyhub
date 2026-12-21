@@ -29,7 +29,23 @@ export const createAiSuggestionInput = z.discriminatedUnion("mode", [
     mode: z.literal("ingest"),
     ...baseCreateFields,
     origin: z.enum(aiSuggestionOrigin.enumValues).default("AI_GENERATED"),
-    provider: z.string().trim().min(1).max(64),
+    provider: z
+      .string()
+      .trim()
+      .min(1)
+      .max(80)
+      .refine(
+        (value) => {
+          const base = value.startsWith("client-declared:")
+            ? value.slice("client-declared:".length).trim()
+            : value;
+          return base.length >= 1 && base.length <= 64;
+        },
+        {
+          message:
+            "Identificador do provedor deve ter entre 1 e 64 caracteres (desconsiderando o prefixo client-declared:).",
+        },
+      ),
     modelName: z.string().trim().min(1).max(120),
     modelVersion: z.string().trim().min(1).max(80),
     confidenceScore: z.number().min(0).max(1),
