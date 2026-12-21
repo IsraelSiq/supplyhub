@@ -30,6 +30,7 @@ import {
   users,
 } from "@/db/schema";
 import { getSessionStatus } from "@/modules/auth-orgs/session";
+import { purgeExpiredLgpdExports } from "@/modules/lgpd";
 import {
   addMember,
   createTestDatabase,
@@ -291,16 +292,64 @@ describe.skipIf(!managementUrl)("LGPD lifecycle with PostgreSQL", () => {
     );
     await getDb()
       .insert(authLoginAttempts)
-      .values({
-        email: "titular6803@example.com",
-        attempts: 2,
-        resetsAt: new Date(Date.now() + 60_000),
-      });
+      .values([
+        {
+          email: "titular6803@example.com",
+          attempts: 2,
+          resetsAt: new Date(Date.now() + 60_000),
+        },
+        {
+          email: JSON.stringify(["titular6803@example.com", "203.0.113.10"]),
+          attempts: 3,
+          resetsAt: new Date(Date.now() + 60_000),
+        },
+      ]);
     const { order, item } = await seedPurchaseOrder(
       buyer.organizationId,
       supplier.organizationId,
       member.userId,
     );
+
+    // Organization export generated BEFORE member anonymization includes order items
+    cookie.token = buyer.token;
+    const preAnonOrgExportRes = await createRequest(
+      request("POST", "/api/lgpd/requests", {
+        type: "EXPORT",
+        scope: "ORGANIZATION",
+      }),
+    );
+    expect(preAnonOrgExportRes.status).toBe(201);
+    const { request: preAnonOrgExport } = await preAnonOrgExportRes.json();
+    const preAnonDownload = await downloadExport(
+      request("GET", `/api/lgpd/requests/${preAnonOrgExport.id}/export`),
+      params(preAnonOrgExport.id),
+    );
+    expect(preAnonDownload.status).toBe(200);
+    const preAnonJson = await preAnonDownload.json();
+    expect(preAnonJson.records.purchaseOrders[0].items).toEqual([
+      expect.objectContaining({
+        descriptionSnapshot: "Luva nitrílica caixa c/ 100",
+        packUnit: "CX",
+        unitPriceCents: 15000,
+        totalCents: 150000,
+      }),
+    ]);
+
+    // Sole active OWNER cannot self-anonymize with USER scope (would orphan org)
+    const soleOwnerReqRes = await createRequest(
+      request("POST", "/api/lgpd/requests", {
+        type: "ANONYMIZATION",
+        scope: "USER",
+      }),
+    );
+    const { request: soleOwnerReq } = await soleOwnerReqRes.json();
+    const soleOwnerAnonRes = await anonymizeRequest(
+      request("POST", `/api/lgpd/requests/${soleOwnerReq.id}/anonymize`, {
+        confirm: true,
+      }),
+      params(soleOwnerReq.id),
+    );
+    expect(soleOwnerAnonRes.status).toBe(409);
 
     cookie.token = member.token;
     const reqRes = await createRequest(
@@ -355,10 +404,25 @@ describe.skipIf(!managementUrl)("LGPD lifecycle with PostgreSQL", () => {
     const attempts = await getDb()
       .select()
       .from(authLoginAttempts)
-      .where(eq(authLoginAttempts.email, "titular6803@example.com"));
+      .where(
+        sql`lower(${authLoginAttempts.email}) like '%titular6803@example.com%'`,
+      );
     expect(attempts).toHaveLength(0);
 
     expect((await getSessionStatus(member.token)).status).toBe("revoked");
+
+    // Pre-existing organization export containing member PII is invalidated on anonymization
+    cookie.token = buyer.token;
+    const postAnonDownload = await downloadExport(
+      request("GET", `/api/lgpd/requests/${preAnonOrgExport.id}/export`),
+      params(preAnonOrgExport.id),
+    );
+    expect(postAnonDownload.status).toBe(404);
+    const remainingExportObjs = await getDb()
+      .select()
+      .from(privateStorageObjects)
+      .where(eq(privateStorageObjects.entityId, preAnonOrgExport.id));
+    expect(remainingExportObjs).toHaveLength(0);
 
     // Purchase order and items are 100% untouched
     const [preservedOrder] = await getDb()
@@ -407,6 +471,14 @@ describe.skipIf(!managementUrl)("LGPD lifecycle with PostgreSQL", () => {
       supplier.organizationId,
       buyerWithOrders.userId,
     );
+    await getDb().insert(organizationAddresses).values({
+      organizationId: buyerWithOrders.organizationId,
+      label: "Filial Fiscal",
+      cep: "01001000",
+      state: "SP",
+      city: "São Paulo",
+      addressLine: "Rua Fiscal, 200",
+    });
 
     const [beforeOrg] = await getDb()
       .select()
@@ -442,6 +514,16 @@ describe.skipIf(!managementUrl)("LGPD lifecycle with PostgreSQL", () => {
     expect(afterOrg1.addressLine).toBeNull();
     expect(afterOrg1.legalName).toBe(beforeOrg.legalName);
     expect(afterOrg1.cnpj).toBe(beforeOrg.cnpj);
+    const remainingWithOrdersAddresses = await getDb()
+      .select()
+      .from(organizationAddresses)
+      .where(
+        eq(
+          organizationAddresses.organizationId,
+          buyerWithOrders.organizationId,
+        ),
+      );
+    expect(remainingWithOrdersAddresses).toHaveLength(0);
 
     const [preservedOrder] = await getDb()
       .select()
@@ -480,6 +562,7 @@ describe.skipIf(!managementUrl)("LGPD lifecycle with PostgreSQL", () => {
       .from(organizations)
       .where(eq(organizations.id, buyerWithoutOrders.organizationId));
     expect(afterOrg2.legalName).toMatch(/^Organização anonimizada /);
+    expect(afterOrg2.cnpj).toMatch(/^ANON[0-9a-f]{10}$/);
     expect(afterOrg2.status).toBe("SUSPENDED");
 
     const remainingAddresses = await getDb()
@@ -537,5 +620,59 @@ describe.skipIf(!managementUrl)("LGPD lifecycle with PostgreSQL", () => {
     const { request: updated } = await patchRes.json();
     expect(updated.status).toBe("COMPLETED");
     expect(updated.completedAt).toBeTruthy();
+
+    // Admin cannot close ANONYMIZATION as COMPLETED via status-only PATCH
+    cookie.token = userOrg.token;
+    const anonOpenRes = await createRequest(
+      request("POST", "/api/lgpd/requests", {
+        type: "ANONYMIZATION",
+        scope: "USER",
+      }),
+    );
+    const { request: anonOpenReq } = await anonOpenRes.json();
+
+    // Also test expired export purge
+    const expRes = await createRequest(
+      request("POST", "/api/lgpd/requests", {
+        type: "EXPORT",
+        scope: "USER",
+      }),
+    );
+    const { request: expReq } = await expRes.json();
+    const past = new Date(Date.now() - 60_000);
+    await getDb()
+      .update(privateStorageObjects)
+      .set({ retainUntil: past })
+      .where(eq(privateStorageObjects.entityId, expReq.id));
+    const purgedCount = await purgeExpiredLgpdExports();
+    expect(purgedCount).toBeGreaterThanOrEqual(1);
+    const afterPurge = await getDb()
+      .select()
+      .from(privateStorageObjects)
+      .where(eq(privateStorageObjects.entityId, expReq.id));
+    expect(afterPurge).toHaveLength(0);
+
+    cookie.token = adminOrg.token;
+    const blockedPatch = await adminUpdateRequest(
+      request("PATCH", `/api/admin/lgpd/requests/${anonOpenReq.id}`, {
+        status: "COMPLETED",
+        resolutionNote: "Tentando concluir sem anonimizar.",
+      }),
+      params(anonOpenReq.id),
+    );
+    expect(blockedPatch.status).toBe(409);
+
+    // Admin queue prioritizes OPEN requests ahead of COMPLETED and supports ?status=OPEN
+    const openOnlyRes = await adminListRequests(
+      request("GET", "/api/admin/lgpd/requests?status=OPEN"),
+    );
+    expect(openOnlyRes.status).toBe(200);
+    const { requests: openOnly } = await openOnlyRes.json();
+    expect(openOnly.every((r: { status: string }) => r.status === "OPEN")).toBe(
+      true,
+    );
+    expect(openOnly.some((r: { id: string }) => r.id === anonOpenReq.id)).toBe(
+      true,
+    );
   });
 });

@@ -47,10 +47,16 @@ export async function getViewer(
         eq(memberships.userId, identity.userId),
       ),
     );
-  if (!row || row.anonymizedAt !== null || row.organizationStatus === "SUSPENDED")
+  if (
+    !row ||
+    row.anonymizedAt !== null ||
+    row.organizationStatus === "SUSPENDED"
+  ) {
     return null;
-  const { anonymizedAt: _, platformRole, legalName, tradeName, ...viewer } =
-    row;
+  }
+  const { platformRole, legalName, tradeName, ...rest } = row;
+  const { anonymizedAt: anonymized, ...viewer } = rest;
+  void anonymized;
   return {
     ...viewer,
     isPlatformAdmin: platformRole === "PLATFORM_ADMIN",

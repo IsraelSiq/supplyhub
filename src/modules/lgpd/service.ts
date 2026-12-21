@@ -479,14 +479,12 @@ export async function purgeExpiredLgpdExports(
           expired.map((e) => e.entityId),
         ),
       );
-    await tx
-      .delete(privateStorageObjects)
-      .where(
-        inArray(
-          privateStorageObjects.id,
-          expired.map((e) => e.id),
-        ),
-      );
+    await tx.delete(privateStorageObjects).where(
+      inArray(
+        privateStorageObjects.id,
+        expired.map((e) => e.id),
+      ),
+    );
     return expired.map((e) => e.key);
   });
 
@@ -520,7 +518,9 @@ export async function listAllLgpdRequests(
     .from(lgpdRequests)
     .innerJoin(organizations, eq(organizations.id, lgpdRequests.organizationId))
     .innerJoin(users, eq(users.id, lgpdRequests.requesterUserId))
-    .where(options?.status ? eq(lgpdRequests.status, options.status) : undefined)
+    .where(
+      options?.status ? eq(lgpdRequests.status, options.status) : undefined,
+    )
     .orderBy(
       asc(openPriority),
       asc(lgpdRequests.dueAt),
