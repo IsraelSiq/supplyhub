@@ -852,7 +852,30 @@ export async function enqueueCatalogIngestionJob(
     },
   );
 
+  const outbox = createDrizzleOutboxStore(db);
+  const ensureOutboxEvent = async (jobRecord: IngestionJobRecord) => {
+    await outbox.enqueue(
+      {
+        type: CATALOG_INGESTION_JOB_TYPE,
+        aggregateType: "ingestion_job",
+        aggregateId: jobRecord.id,
+        channel: "IN_APP",
+        idempotencyKey: jobRecord.idempotencyKey,
+        correlationId: jobRecord.correlationId || correlationId,
+        payload: {
+          jobId: jobRecord.id,
+          supplierOrganizationId: jobRecord.supplierOrganizationId,
+          sourceType: jobRecord.sourceType,
+        },
+      },
+      jobRecord.idempotencyKey,
+    );
+  };
+
   if (precheck.existing) {
+    if (precheck.existing.status === "QUEUED") {
+      await ensureOutboxEvent(precheck.existing);
+    }
     return { job: precheck.existing, deduplicated: true };
   }
 
@@ -943,26 +966,13 @@ export async function enqueueCatalogIngestionJob(
     await storage
       .delete({ type: "catalog_ingestion", id: jobId }, stored.id)
       .catch(() => {});
+    if (createdJob.job.status === "QUEUED") {
+      await ensureOutboxEvent(createdJob.job);
+    }
     return createdJob;
   }
 
-  const outbox = createDrizzleOutboxStore(db);
-  await outbox.enqueue(
-    {
-      type: CATALOG_INGESTION_JOB_TYPE,
-      aggregateType: "ingestion_job",
-      aggregateId: createdJob.job.id,
-      channel: "IN_APP",
-      idempotencyKey: createdJob.job.idempotencyKey,
-      correlationId,
-      payload: {
-        jobId: createdJob.job.id,
-        supplierOrganizationId: params.supplierOrganizationId,
-        sourceType: params.sourceType,
-      },
-    },
-    createdJob.job.idempotencyKey,
-  );
+  await ensureOutboxEvent(createdJob.job);
 
   await recordAuditEvent(db, {
     organizationId: params.supplierOrganizationId,
