@@ -34,6 +34,16 @@ export function negotiationPath({
   return `/api/rfqs/${rfqId}/negotiation/${inviteId}`;
 }
 
+export function buyerNegotiationPage(rfqId: string, inviteId?: string) {
+  const path = `/cotacoes/${rfqId}`;
+  if (!inviteId) return path;
+  return `${path}?${new URLSearchParams({ negociacao: inviteId })}#negociacao`;
+}
+
+export function supplierNegotiationPage(inviteId: string) {
+  return `/fornecedores/cotacoes/${inviteId}#negociacao`;
+}
+
 export async function negotiationScope(
   tx: Transaction,
   { identity, rfqId, inviteId }: NegotiationAccess,
@@ -183,8 +193,8 @@ export async function notifyNegotiation(
 ) {
   const path =
     scope.side === "buyer"
-      ? `/fornecedores/cotacoes/${access.inviteId}#negociacao`
-      : `/cotacoes/${access.rfqId}?negociacao=${access.inviteId}#negociacao`;
+      ? supplierNegotiationPage(access.inviteId)
+      : buyerNegotiationPage(access.rfqId, access.inviteId);
   await enqueueEmail(tx, scope.recipient.email, {
     type: "RFQ_NEGOTIATION_UPDATED",
     channel: "EMAIL",

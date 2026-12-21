@@ -7,7 +7,10 @@ import { dateTime, layout } from "@/modules/rfq/client";
 import { RfqDeliveryStatus } from "@/modules/rfq/delivery-status";
 import { requestId } from "@/modules/rfq/http";
 import { NegotiationCenter } from "@/modules/rfq/negotiation-center";
-import { listNegotiationSuppliers } from "@/modules/rfq/negotiation";
+import {
+  buyerNegotiationPage,
+  listNegotiationSuppliers,
+} from "@/modules/rfq/negotiation";
 import { pageError } from "@/modules/rfq/page";
 
 export const metadata = { title: "Comparar propostas · SupplyHub" };
@@ -19,12 +22,17 @@ export default async function Page({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ negociacao?: string | string[] }>;
 }) {
+  let returnPath: string | undefined;
   try {
-    const identity = await requireSession();
     const id = requestId((await params).id);
+    const requested = (await searchParams).negociacao;
+    returnPath = buyerNegotiationPage(
+      id,
+      typeof requested === "string" ? requested : undefined,
+    );
+    const identity = await requireSession();
     const data = await readComparison(identity, id);
     const suppliers = await listNegotiationSuppliers(identity, id);
-    const requested = (await searchParams).negociacao;
     const initial =
       suppliers.find((supplier) => supplier.id === requested) ?? suppliers[0];
     return (
@@ -58,6 +66,6 @@ export default async function Page({
       </div>
     );
   } catch (error) {
-    return pageError(error);
+    return pageError(error, false, returnPath);
   }
 }
