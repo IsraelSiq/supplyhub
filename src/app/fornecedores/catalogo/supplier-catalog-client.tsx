@@ -554,6 +554,14 @@ export function SupplierCatalogClient({
             <FileSpreadsheet className="size-3.5" />
             Importar CSV
           </Button>
+          <a
+            href={`/api/offers/export?supplierOrganizationId=${encodeURIComponent(supplierId)}`}
+            download="catalogo-fornecedor-supplyhub.csv"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            <Download className="size-3.5" />
+            Exportar CSV
+          </a>
         </div>
       </div>
 

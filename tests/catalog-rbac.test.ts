@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   DELETE as deleteCategory,
@@ -13,6 +13,7 @@ import {
   GET as getOffer,
   PATCH as patchOffer,
 } from "@/app/api/offers/[id]/route";
+import { GET as exportOffers } from "@/app/api/offers/export/route";
 import { POST as importOffers } from "@/app/api/offers/import/route";
 import { GET as listOffers, POST as postOffer } from "@/app/api/offers/route";
 import {
@@ -32,6 +33,7 @@ import {
   supplierOffers,
 } from "@/db/schema";
 import { withTenant } from "@/modules/auth-orgs/tenant";
+import { parseCsvMatrix, SUPPLIER_CATALOG_CSV_HEADER } from "@/modules/catalog";
 import {
   addMember,
   createTestDatabase,
@@ -506,6 +508,216 @@ describe.skipIf(!managementUrl)("RBAC das rotas de catálogo", () => {
         )
       ).status,
     ).toBe(200);
+  });
+
+  it("exporta CSV apenas da empresa da sessão e bloqueia acesso cross-tenant", async () => {
+    const db = getDb();
+    await db
+      .update(supplierOffers)
+      .set({ sku: "B-ONLY" })
+      .where(eq(supplierOffers.id, offerB));
+    await db.insert(supplierOffers).values([
+      {
+        supplierOrganizationId: supplierA.organizationId,
+        productId,
+        sku: "A-EXPORT",
+        priceMode: "PUBLIC_PRICE",
+        referencePriceCents: 1299,
+        packUnit: "FD",
+        packQuantity: "7",
+        minOrderQuantity: 3,
+      },
+      {
+        supplierOrganizationId: supplierA.organizationId,
+        productId,
+        sku: "A-INACTIVE",
+        priceMode: "ON_QUOTE",
+        packUnit: "SC",
+        packQuantity: "20",
+        isActive: false,
+      },
+    ]);
+
+    as(undefined);
+    expect(
+      (await exportOffers(request("GET", "/api/offers/export"))).status,
+    ).toBe(401);
+    as(buyer.token);
+    expect(
+      (await exportOffers(request("GET", "/api/offers/export"))).status,
+    ).toBe(403);
+    as(viewer);
+    expect(
+      (await exportOffers(request("GET", "/api/offers/export"))).status,
+    ).toBe(200);
+
+    as(supplierA.token);
+    const crossTenant = await exportOffers(
+      request(
+        "GET",
+        `/api/offers/export?supplierOrganizationId=${supplierB.organizationId}`,
+      ),
+    );
+    expect(crossTenant.status).toBe(403);
+    expect(await crossTenant.json()).toMatchObject({
+      error: { code: "FORBIDDEN" },
+    });
+
+    const response = await exportOffers(
+      request(
+        "GET",
+        `/api/offers/export?supplierOrganizationId=${supplierA.organizationId}`,
+      ),
+    );
+    expect(response.status, await response.clone().text()).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/csv");
+    expect(response.headers.get("content-disposition")).toContain(
+      "catalogo-fornecedor-supplyhub.csv",
+    );
+
+    const bytes = new Uint8Array(await response.clone().arrayBuffer());
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    const csv = await response.text();
+    expect(csv.startsWith(SUPPLIER_CATALOG_CSV_HEADER)).toBe(true);
+    const { rows } = parseCsvMatrix(csv);
+    const exportedSkus = rows.slice(1).map((row) => row.cells[0]);
+    expect(exportedSkus).toContain("A-EXPORT");
+    expect(exportedSkus).not.toContain("B-ONLY");
+
+    const rowA = rows.find((row) => row.cells[0] === "A-EXPORT")!.cells;
+    expect(rowA.slice(8, 15)).toEqual([
+      "UN",
+      "FD",
+      "7",
+      "PUBLIC_PRICE",
+      "12.99",
+      "3",
+      "",
+    ]);
+
+    const activeOnlyResponse = await exportOffers(
+      request("GET", "/api/offers/export?activeOnly=true"),
+    );
+    expect(activeOnlyResponse.status).toBe(200);
+    const activeOnlyCsv = await activeOnlyResponse.text();
+    expect(activeOnlyCsv).toContain("A-EXPORT");
+    expect(activeOnlyCsv).not.toContain("A-INACTIVE");
+  });
+
+  it("reimporta product_id e is_active sem trocar produto nem publicar oferta", async () => {
+    const db = getDb();
+    const [duplicateA, duplicateB] = await db
+      .insert(canonicalProducts)
+      .values([
+        {
+          categoryId,
+          name: "Produto duplicado para exportação",
+          brand: "Mesma marca",
+          baseUnit: "UN",
+        },
+        {
+          categoryId,
+          name: "Produto duplicado para exportação",
+          brand: "Mesma marca",
+          baseUnit: "UN",
+        },
+      ])
+      .returning({ id: canonicalProducts.id });
+
+    const csvFor = (
+      includeActive: boolean,
+      price: string,
+      productId = duplicateB.id,
+    ) =>
+      [
+        `product_id,sku,product_name,brand,category_slug,base_unit,pack_unit,pack_quantity,price_mode,reference_price${includeActive ? ",is_active" : ""}`,
+        `${productId},SKU-DUP-ROUNDTRIP,Produto duplicado para exportação,Mesma marca,papel,UN,BX,10,PUBLIC_PRICE,${price}${includeActive ? ",false" : ""}`,
+      ].join("\n");
+
+    as(supplierA.token);
+    const response = await importOffers(
+      request("POST", "/api/offers/import", {
+        csv: csvFor(true, "10.00"),
+        dryRun: false,
+      }),
+    );
+    expect(response.status, await response.clone().text()).toBe(200);
+
+    const importedOffers = await db
+      .select({
+        productId: supplierOffers.productId,
+        isActive: supplierOffers.isActive,
+        referencePriceCents: supplierOffers.referencePriceCents,
+      })
+      .from(supplierOffers)
+      .where(
+        and(
+          eq(supplierOffers.sku, "SKU-DUP-ROUNDTRIP"),
+          eq(supplierOffers.supplierOrganizationId, supplierA.organizationId),
+        ),
+      );
+    expect(importedOffers).toEqual([
+      {
+        productId: duplicateB.id,
+        isActive: false,
+        referencePriceCents: 1000,
+      },
+    ]);
+    expect(importedOffers[0].productId).not.toBe(duplicateA.id);
+
+    const updateWithoutActive = await importOffers(
+      request("POST", "/api/offers/import", {
+        csv: csvFor(false, "11.00", duplicateB.id.toUpperCase()),
+        dryRun: false,
+      }),
+    );
+    expect(
+      updateWithoutActive.status,
+      await updateWithoutActive.clone().text(),
+    ).toBe(200);
+    const [updatedOffer] = await db
+      .select({
+        isActive: supplierOffers.isActive,
+        referencePriceCents: supplierOffers.referencePriceCents,
+      })
+      .from(supplierOffers)
+      .where(
+        and(
+          eq(supplierOffers.sku, "SKU-DUP-ROUNDTRIP"),
+          eq(supplierOffers.supplierOrganizationId, supplierA.organizationId),
+        ),
+      );
+    expect(updatedOffer).toEqual({
+      isActive: false,
+      referencePriceCents: 1100,
+    });
+
+    const missingProductId = "99999999-9999-4999-8999-999999999999";
+    const wrongTargetResponse = await importOffers(
+      request("POST", "/api/offers/import", {
+        csv: [
+          "product_id,sku,product_name,brand,category_slug,base_unit,price_mode,reference_price",
+          `${missingProductId},SKU-UNKNOWN-ID,Produto duplicado para exportação,Mesma marca,papel,UN,PUBLIC_PRICE,12.00`,
+        ].join("\n"),
+        dryRun: false,
+      }),
+    );
+    expect(wrongTargetResponse.status).toBe(200);
+    const wrongTargetBody = await wrongTargetResponse.json();
+    expect(wrongTargetBody.report.rows[0].status).toBe("error");
+    expect(wrongTargetBody.report.rows[0].errors).toEqual(
+      expect.arrayContaining([expect.stringContaining("product_id")]),
+    );
+    const wrongTargetOffers = await db
+      .select({ id: supplierOffers.id })
+      .from(supplierOffers)
+      .where(
+        and(
+          eq(supplierOffers.sku, "SKU-UNKNOWN-ID"),
+          eq(supplierOffers.supplierOrganizationId, supplierA.organizationId),
+        ),
+      );
+    expect(wrongTargetOffers).toEqual([]);
   });
 
   it("importa CSV apenas para a empresa da sessão", async () => {

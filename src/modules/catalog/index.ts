@@ -7,4 +7,5 @@ export * from "./categories";
 export * from "./products";
 export * from "./offers";
 export * from "./csv-import";
+export * from "./csv-export";
 export * from "./search";
