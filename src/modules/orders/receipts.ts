@@ -215,9 +215,26 @@ export async function readOrderReceipts(
       receiptItems,
     );
 
+    const [membership] =
+      side === "buyer"
+        ? await tx
+            .select({ role: memberships.role })
+            .from(memberships)
+            .where(
+              and(
+                eq(memberships.organizationId, identity.organizationId),
+                eq(memberships.userId, identity.userId),
+              ),
+            )
+        : [];
+    const canResolveDivergence =
+      side === "buyer" &&
+      (membership?.role === "OWNER" || membership?.role === "ADMIN");
+
     return {
       orderId: order.id,
       orderStatus: order.status,
+      canResolveDivergence,
       itemsSummary,
       receipts: receipts.map((receipt) => ({
         ...receipt,

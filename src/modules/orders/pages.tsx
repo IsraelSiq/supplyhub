@@ -222,10 +222,7 @@ export async function OrdersPage({ side, id }: { side: Side; id?: string }) {
                   orderId={order.id}
                   side={side}
                   status={order.status}
-                  canResolveDivergence={
-                    side === "buyer" &&
-                    (identity.role === "OWNER" || identity.role === "ADMIN")
-                  }
+                  canResolveDivergence={detailData[2].canResolveDivergence}
                   events={detailData[0].map((ev) => ({
                     ...ev,
                     createdAt: ev.createdAt.toISOString(),
