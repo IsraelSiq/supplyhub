@@ -11,6 +11,7 @@ import {
 } from "@/db/schema/catalog";
 import { CatalogError } from "./errors";
 import { validatePriceTiers, type PriceTier } from "./price-tiers";
+import { restoreNeutralizedSpreadsheetFormula } from "./spreadsheet-safety";
 import {
   BASE_UNITS,
   formatPackLabel,
@@ -360,7 +361,7 @@ export function validateCatalogCsv(csvText: string): {
     const record: Record<string, string> = {};
     headers.forEach((header, idx) => {
       if (header) {
-        record[header] = cells[idx] ?? "";
+        record[header] = restoreNeutralizedSpreadsheetFormula(cells[idx] ?? "");
       }
     });
 

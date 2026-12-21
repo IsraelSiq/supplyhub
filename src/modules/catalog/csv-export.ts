@@ -1,5 +1,6 @@
 import { CatalogError } from "./errors";
 import type { SupplierOfferRecord } from "./offers";
+import { neutralizeSpreadsheetFormula } from "./spreadsheet-safety";
 
 export const SUPPLIER_CATALOG_CSV_HEADER = [
   "sku",
@@ -26,7 +27,7 @@ export const MAX_CSV_EXPORT_ROWS = 10_000;
 function escapeCsvCell(value: string | number | boolean | null): string {
   if (value === null) return "";
   const text = String(value);
-  const safeText = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  const safeText = neutralizeSpreadsheetFormula(text);
   if (!/[",\r\n]/.test(safeText)) return safeText;
   return `"${safeText.replaceAll('"', '""')}"`;
 }

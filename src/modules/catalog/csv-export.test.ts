@@ -119,12 +119,26 @@ describe("exportSupplierCatalogCsv", () => {
     expect(rows[1].cells[14]).toBe("");
   });
 
-  it("neutralizes spreadsheet formulas in text cells", () => {
+  it("neutralizes spreadsheet formulas without corrupting values on reimport", () => {
     const csv = exportSupplierCatalogCsv([
-      offer({ sku: '=HYPERLINK("https://evil.example")' }),
+      offer({
+        sku: '=HYPERLINK("https://evil.example")',
+        productName: "'=already-protected",
+        packUnit: "-CX",
+      }),
     ]);
     const { rows } = parseCsvMatrix(csv);
     expect(rows[1].cells[0]).toBe('\'=HYPERLINK("https://evil.example")');
+    expect(rows[1].cells[2]).toBe("''=already-protected");
+    expect(rows[1].cells[9]).toBe("'-CX");
+
+    const validated = validateCatalogCsv(csv);
+    expect(validated.parsedRows[0].report.status).toBe("valid");
+    expect(validated.parsedRows[0].data).toMatchObject({
+      sku: '=HYPERLINK("https://evil.example")',
+      productName: "'=already-protected",
+      packUnit: "-CX",
+    });
   });
 
   it("accepts a large export at the documented row limit", () => {
