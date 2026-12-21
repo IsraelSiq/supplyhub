@@ -134,4 +134,28 @@ describe("price history helpers", () => {
 
     expect(summary.trendPercent).toBeNull();
   });
+
+  it("ignores snapshots with incompatible base units in summary price metrics and trend", () => {
+    const summary = computePriceHistorySummary("KG", [
+      makeEntry({
+        id: "new-kg",
+        baseUnit: "KG",
+        normalizedUnitPriceCents: 1200,
+        observedAt: "2026-12-21T10:00:00.000Z",
+      }),
+      makeEntry({
+        id: "old-g",
+        baseUnit: "G",
+        normalizedUnitPriceCents: 2,
+        observedAt: "2026-12-10T10:00:00.000Z",
+      }),
+    ]);
+
+    expect(summary.minActiveNormalizedUnitPriceCents).toBe(1200);
+    expect(summary.maxActiveNormalizedUnitPriceCents).toBe(1200);
+    expect(summary.bySource.PUBLIC_OFFER.latestNormalizedUnitPriceCents).toBe(
+      1200,
+    );
+    expect(summary.trendPercent).toBeNull();
+  });
 });

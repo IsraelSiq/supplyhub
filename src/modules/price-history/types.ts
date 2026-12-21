@@ -160,6 +160,13 @@ export function computePriceHistorySummary(
 
     activeCount += 1;
     bucket.activeCount += 1;
+
+    // Never mix normalized prices from incompatible base units (e.g. if the
+    // product's baseUnit was edited by an admin after older snapshots).
+    if (entry.baseUnit !== baseUnit) {
+      continue;
+    }
+
     const price = entry.normalizedUnitPriceCents;
 
     if (bucket.latestNormalizedUnitPriceCents === null) {
@@ -181,7 +188,9 @@ export function computePriceHistorySummary(
   // Compute trend across active entries with distinct observation timestamps,
   // collapsing simultaneous entries (e.g. tiers of the same offer) to their
   // baseline (lowest-quantity) snapshot so tiers never fabricate a time trend.
-  const activeEntries = entries.filter((entry) => !entry.isExpired);
+  const activeEntries = entries.filter(
+    (entry) => !entry.isExpired && entry.baseUnit === baseUnit,
+  );
   const representativeByTimestamp = new Map<string, PriceHistoryEntry>();
   for (const entry of activeEntries) {
     const existing = representativeByTimestamp.get(entry.observedAt);
