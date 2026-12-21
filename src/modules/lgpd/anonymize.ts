@@ -1,10 +1,11 @@
 import "server-only";
 
-import { and, eq, inArray, isNotNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import {
   authCredentials,
   authLoginAttempts,
   lgpdRequests,
+  memberships,
   organizationAddresses,
   organizations,
   privateStorageObjects,
@@ -158,6 +159,40 @@ export async function anonymizeUserInTx(
     throw new AuthError(409, "Os dados deste titular já foram anonimizados.");
   }
 
+  const managedOrgs = await tx
+    .select({ organizationId: memberships.organizationId })
+    .from(memberships)
+    .innerJoin(organizations, eq(organizations.id, memberships.organizationId))
+    .where(
+      and(
+        eq(memberships.userId, user.id),
+        inArray(memberships.role, ["OWNER", "ADMIN"]),
+        ne(organizations.status, "SUSPENDED"),
+      ),
+    );
+
+  for (const managed of managedOrgs) {
+    const [otherManager] = await tx
+      .select({ userId: memberships.userId })
+      .from(memberships)
+      .innerJoin(users, eq(users.id, memberships.userId))
+      .where(
+        and(
+          eq(memberships.organizationId, managed.organizationId),
+          inArray(memberships.role, ["OWNER", "ADMIN"]),
+          ne(memberships.userId, user.id),
+          isNull(users.anonymizedAt),
+        ),
+      )
+      .limit(1);
+    if (!otherManager) {
+      throw new AuthError(
+        409,
+        "Não é possível anonimizar o único gestor ativo da organização. Transfira a administração para outro usuário ou solicite a anonimização da organização.",
+      );
+    }
+  }
+
   const orgOrders = await tx
     .select({ createdAt: purchaseOrders.createdAt })
     .from(purchaseOrders)
@@ -183,9 +218,16 @@ export async function anonymizeUserInTx(
     .where(eq(users.id, user.id));
 
   await tx.delete(authCredentials).where(eq(authCredentials.userId, user.id));
+  const lowerEmail = user.email.toLowerCase();
+  const limiterKeyPrefix = `${JSON.stringify([lowerEmail]).slice(0, -1)},`;
   await tx
     .delete(authLoginAttempts)
-    .where(eq(authLoginAttempts.email, user.email.toLowerCase()));
+    .where(
+      or(
+        sql`lower(${authLoginAttempts.email}) = ${lowerEmail}`,
+        sql`left(lower(${authLoginAttempts.email}), ${limiterKeyPrefix.length}) = ${limiterKeyPrefix}`,
+      ),
+    );
   await revokeUserSessions(tx, user.id, "LGPD_ANONYMIZED");
   const invalidatedObjectKeys = await invalidatePriorExportsInTx(tx, {
     organizationId,
@@ -245,15 +287,19 @@ export async function anonymizeOrganizationInTx(
   const fiscal = findFiscalRetention(orders, now);
 
   const shortId = org.id.slice(0, 8);
+  const anonymizedCnpj = `ANON${org.id.replace(/-/g, "").slice(0, 10)}`;
 
   // Preserve legalName and CNPJ when purchase orders are within fiscal retention;
-  // always clear mutable contact PII and suspend/revoke sessions.
+  // always clear mutable contact PII, profile addresses, coverage areas and revoke sessions.
   await tx
     .update(organizations)
     .set({
       ...(fiscal.hasActiveFiscalRetention
         ? {}
-        : { legalName: `Organização anonimizada ${shortId}` }),
+        : {
+            legalName: `Organização anonimizada ${shortId}`,
+            cnpj: anonymizedCnpj,
+          }),
       tradeName: "Organização anonimizada",
       email: null,
       phone: null,
@@ -267,14 +313,12 @@ export async function anonymizeOrganizationInTx(
     })
     .where(eq(organizations.id, org.id));
 
-  if (!fiscal.hasActiveFiscalRetention) {
-    await tx
-      .delete(organizationAddresses)
-      .where(eq(organizationAddresses.organizationId, org.id));
-    await tx
-      .delete(supplierCoverageAreas)
-      .where(eq(supplierCoverageAreas.organizationId, org.id));
-  }
+  await tx
+    .delete(organizationAddresses)
+    .where(eq(organizationAddresses.organizationId, org.id));
+  await tx
+    .delete(supplierCoverageAreas)
+    .where(eq(supplierCoverageAreas.organizationId, org.id));
 
   await revokeOrganizationSessions(tx, org.id, "LGPD_ANONYMIZED");
   const invalidatedObjectKeys = await invalidatePriorExportsInTx(tx, {
