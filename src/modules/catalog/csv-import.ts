@@ -1151,6 +1151,16 @@ export async function importOffersFromCsv(
         }
 
         if (upsertedOffer.isActive && row.priceMode === "PUBLIC_PRICE") {
+          const snapshotTiers = row.tiersProvided
+            ? row.tiers
+            : await tx
+                .select({
+                  minQuantity: supplierOfferPriceTiers.minQuantity,
+                  maxQuantity: supplierOfferPriceTiers.maxQuantity,
+                  unitPriceCents: supplierOfferPriceTiers.unitPriceCents,
+                })
+                .from(supplierOfferPriceTiers)
+                .where(eq(supplierOfferPriceTiers.offerId, upsertedOffer.id));
           await recordPublicOfferPriceSnapshots(tx, {
             offerId: upsertedOffer.id,
             productId,
@@ -1160,7 +1170,7 @@ export async function importOffersFromCsv(
             packQuantity: row.packQuantity,
             minOrderQuantity: row.minOrderQuantity,
             referencePriceCents: row.referencePriceCents,
-            tiers: row.tiers,
+            tiers: snapshotTiers,
           });
         }
 
