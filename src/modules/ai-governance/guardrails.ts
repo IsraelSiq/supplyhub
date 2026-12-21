@@ -99,7 +99,7 @@ const INLINE_PROTECTED_VALUE_PATTERNS: readonly {
   {
     category: "STOCK",
     pattern:
-      /(?:\b(?:estoque|saldo(?:\s+de\s+estoque)?)\s*[:=]?\s*\d+|\bdispon[ií]ve(?:l|is)\s*[:=]?\s*\d+(?!\s*(?:h\b|hs\b|horas?\b|dias?\b|semanas?\b|mes(?:es)?\b|anos?\b|minutos?\b|min\b|segundos?\b|\/\s*7\b))|\b\d+\s+(?:\w+\s+)?(?:em\s+estoque)\b)/i,
+      /(?:\b(?:estoque|saldo(?:\s+de\s+estoque)?)\s*[:=]?\s*\d+|\bdispon[ií]ve(?:l|is)\s*[:=]?\s*\d+(?!\d)(?!\s*(?:h\b|hs\b|horas?\b|dias?\b|semanas?\b|mes(?:es)?\b|anos?\b|minutos?\b|min\b|segundos?\b|\/\s*7\b))|\b\d+\s+(?:\w+\s+)?(?:em\s+estoque)\b)/i,
   },
 ];
 

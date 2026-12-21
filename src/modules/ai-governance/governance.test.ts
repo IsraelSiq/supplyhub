@@ -152,9 +152,17 @@ describe("Protected factual guardrails", () => {
     const inlineViolations = detectProtectedFactViolations({
       suggestedDescription:
         "Luva cirúrgica por R$ 49,90, NCM 3926.20.00, 120 unidades em estoque.",
+      note: "Disponíveis: 120 seringas",
     });
     expect(inlineViolations.map((v) => v.category)).toEqual(
       expect.arrayContaining(["PRICE", "FISCAL_CODE", "STOCK"]),
+    );
+    expect(
+      detectProtectedFactViolations({ note: "Disponíveis: 120 seringas" }),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ category: "STOCK", fieldPath: "note" }),
+      ]),
     );
   });
 
@@ -208,5 +216,30 @@ describe("Default provider and validation schemas", () => {
         targetEntityType: "canonical_product",
       }).success,
     ).toBe(true);
+    const maxProvider = "p".repeat(64);
+    expect(
+      createAiSuggestionInput.safeParse({
+        mode: "ingest",
+        targetDomain: "CATALOG_DESCRIPTION",
+        targetEntityType: "canonical_product",
+        provider: `client-declared:${maxProvider}`,
+        modelName: "m1",
+        modelVersion: "1.0",
+        confidenceScore: 0.9,
+        suggestedPayload: { note: "ok" },
+      }).success,
+    ).toBe(true);
+    expect(
+      createAiSuggestionInput.safeParse({
+        mode: "ingest",
+        targetDomain: "CATALOG_DESCRIPTION",
+        targetEntityType: "canonical_product",
+        provider: "p".repeat(65),
+        modelName: "m1",
+        modelVersion: "1.0",
+        confidenceScore: 0.9,
+        suggestedPayload: { note: "ok" },
+      }).success,
+    ).toBe(false);
   });
 });
