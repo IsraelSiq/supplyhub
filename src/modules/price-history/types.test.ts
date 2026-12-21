@@ -114,4 +114,24 @@ describe("price history helpers", () => {
     ).toBe(60);
     expect(summary.unavailableComponents).toEqual(["taxes", "freight"]);
   });
+
+  it("returns null trend when active entries only represent simultaneous offer tiers", () => {
+    const sameInstant = "2026-12-21T10:00:00.000Z";
+    const summary = computePriceHistorySummary("UN", [
+      makeEntry({
+        id: "tier-10",
+        quantity: 10,
+        normalizedUnitPriceCents: 45,
+        observedAt: sameInstant,
+      }),
+      makeEntry({
+        id: "base-1",
+        quantity: 1,
+        normalizedUnitPriceCents: 50,
+        observedAt: sameInstant,
+      }),
+    ]);
+
+    expect(summary.trendPercent).toBeNull();
+  });
 });

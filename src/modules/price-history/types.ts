@@ -178,13 +178,23 @@ export function computePriceHistorySummary(
     maxActive = maxActive === null ? price : Math.max(maxActive, price);
   }
 
-  // Compute trend across active entries (oldest active vs newest active).
+  // Compute trend across active entries with distinct observation timestamps,
+  // collapsing simultaneous entries (e.g. tiers of the same offer) to their
+  // baseline (lowest-quantity) snapshot so tiers never fabricate a time trend.
   const activeEntries = entries.filter((entry) => !entry.isExpired);
+  const representativeByTimestamp = new Map<string, PriceHistoryEntry>();
+  for (const entry of activeEntries) {
+    const existing = representativeByTimestamp.get(entry.observedAt);
+    if (!existing || entry.quantity < existing.quantity) {
+      representativeByTimestamp.set(entry.observedAt, entry);
+    }
+  }
+  const timeSeries = Array.from(representativeByTimestamp.values());
   let trendPercent: number | null = null;
-  if (activeEntries.length >= 2) {
-    const newest = activeEntries[0].normalizedUnitPriceCents;
+  if (timeSeries.length >= 2) {
+    const newest = timeSeries[0].normalizedUnitPriceCents;
     const oldest =
-      activeEntries[activeEntries.length - 1].normalizedUnitPriceCents;
+      timeSeries[timeSeries.length - 1].normalizedUnitPriceCents;
     if (oldest > 0) {
       trendPercent = Math.round(((newest - oldest) / oldest) * 10_000) / 100;
     }
