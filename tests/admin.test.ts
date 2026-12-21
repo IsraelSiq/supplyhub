@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PATCH as moderate } from "@/app/api/admin/organizations/[id]/route";
 import { getDb } from "@/db";
@@ -156,11 +156,19 @@ describe.skipIf(!managementUrl)("painel /admin", () => {
     const logs = await getDb()
       .select()
       .from(auditLogs)
-      .where(eq(auditLogs.entityId, supplier.organizationId));
+      .where(
+        and(
+          eq(auditLogs.entityId, supplier.organizationId),
+          eq(auditLogs.action, "organization.approved"),
+        ),
+      );
     expect(logs).toEqual([
       expect.objectContaining({
+        schemaVersion: 1,
         action: "organization.approved",
         actorUserId: admin.userId,
+        outcome: "SUCCESS",
+        source: "ADMIN",
         metadata: { from: "PENDING", to: "ACTIVE" },
       }),
     ]);
@@ -196,13 +204,28 @@ describe.skipIf(!managementUrl)("painel /admin", () => {
     expect(suspended.status).toBe(200);
     expect(await getSession(buyer.token)).toBeNull();
     const [log] = await getDb()
-      .select({ metadata: auditLogs.metadata })
+      .select({
+        metadata: auditLogs.metadata,
+        outcome: auditLogs.outcome,
+        source: auditLogs.source,
+        schemaVersion: auditLogs.schemaVersion,
+      })
       .from(auditLogs)
-      .where(eq(auditLogs.action, "organization.suspended"));
-    expect(log.metadata).toEqual({
-      from: "PENDING",
-      to: "SUSPENDED",
-      reason: "CNPJ inativo na Receita",
+      .where(
+        and(
+          eq(auditLogs.action, "organization.suspended"),
+          eq(auditLogs.entityId, buyer.organizationId),
+        ),
+      );
+    expect(log).toEqual({
+      schemaVersion: 1,
+      outcome: "SUCCESS",
+      source: "ADMIN",
+      metadata: {
+        from: "PENDING",
+        to: "SUSPENDED",
+        reason: "CNPJ inativo na Receita",
+      },
     });
   });
 
@@ -222,10 +245,13 @@ describe.skipIf(!managementUrl)("painel /admin", () => {
       type: "rfq.invite",
       lastError: "SMTP indisponível",
     });
-    expect(snapshot.recentAudit.map((entry) => entry.action)).toEqual([
-      "organization.suspended",
-      "organization.approved",
-    ]);
+    expect(
+      snapshot.recentAudit
+        .filter(
+          (entry) => entry.source === "ADMIN" && entry.outcome === "SUCCESS",
+        )
+        .map((entry) => entry.action),
+    ).toEqual(["organization.suspended", "organization.approved"]);
 
     const plans = await getPlanOverview(getDb());
     expect(

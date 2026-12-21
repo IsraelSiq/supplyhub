@@ -12,9 +12,9 @@ export function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  return respond(async () => {
+  return respond(async (correlationId) => {
     assertSameOrigin(request);
-    const identity = await requireSession();
+    const identity = await requireSession({ request, correlationId });
     const { mode, expected } = await readInput(request, awardInput);
     return json(
       {
@@ -23,9 +23,10 @@ export function POST(
           requestId((await params).id),
           mode,
           expected,
+          correlationId,
         ),
       },
       201,
     );
-  });
+  }, request);
 }

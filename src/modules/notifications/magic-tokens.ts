@@ -3,6 +3,7 @@ import { isIP } from "node:net";
 import { and, count, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "@/db";
 import { auditLogs, rfqInvites, rfqs } from "@/db/schema";
+import { recordAuditEvent } from "@/modules/audit";
 
 const DAY_MS = 86_400_000;
 const entityType = "rfq_invite";
@@ -152,7 +153,20 @@ export function createDrizzleMagicTokenStore(
             return attempts.total;
           },
           async audit(entry) {
-            await tx.insert(auditLogs).values({ ...entry, entityType });
+            const isMagicLinkEvent =
+              entry.action === verified || entry.action === rejected;
+            await recordAuditEvent(tx, {
+              organizationId: entry.organizationId,
+              actorUserId: entry.actorUserId,
+              action: entry.action,
+              entityType,
+              entityId: entry.entityId,
+              outcome: entry.action === rejected ? "DENIED" : "SUCCESS",
+              source: isMagicLinkEvent ? "MAGIC_LINK" : "SYSTEM",
+              ip: entry.ip,
+              metadata: entry.metadata,
+              createdAt: entry.createdAt,
+            });
           },
         }),
       ),

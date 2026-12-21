@@ -13,7 +13,7 @@ export function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  return respond(async () => {
+  return respond(async (correlationId) => {
     assertSameOrigin(request);
     const actor = await requirePlatformAdmin();
     const { id } = await context.params;
@@ -24,7 +24,8 @@ export function PATCH(
       id,
       input,
       getClientIp(request),
+      correlationId,
     );
     return json({ organization });
-  });
+  }, request);
 }

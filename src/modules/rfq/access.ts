@@ -1,6 +1,9 @@
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { memberships, organizations } from "@/db/schema";
-import { AuthError } from "@/modules/auth-orgs/errors";
+import {
+  AuthError,
+  SUSPENDED_ORGANIZATION_MESSAGE,
+} from "@/modules/auth-orgs/errors";
 import type { TenantIdentity, Transaction } from "@/modules/auth-orgs/session";
 import type { Viewer } from "@/modules/auth-orgs/viewer";
 
@@ -34,14 +37,18 @@ export async function workflowActor(
       and(
         eq(memberships.organizationId, identity.organizationId),
         eq(memberships.userId, identity.userId),
-        ne(organizations.status, "SUSPENDED"),
-        eq(
-          side === "buyer" ? organizations.isBuyer : organizations.isSupplier,
-          true,
-        ),
       ),
     );
-  if (!actor || (write && !canWriteWorkflow(actor.role, side)))
+  if (actor?.company.status === "SUSPENDED") {
+    throw new AuthError(
+      403,
+      SUSPENDED_ORGANIZATION_MESSAGE,
+      "ORGANIZATION_SUSPENDED",
+    );
+  }
+  const hasSide =
+    side === "buyer" ? actor?.company.isBuyer : actor?.company.isSupplier;
+  if (!actor || !hasSide || (write && !canWriteWorkflow(actor.role, side)))
     throw new AuthError(
       403,
       "Sua empresa ou perfil não tem permissão para esta ação.",

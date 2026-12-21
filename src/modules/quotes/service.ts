@@ -1,7 +1,6 @@
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
-  auditLogs,
   organizations,
   quoteItemDiscountTiers,
   quoteItems,
@@ -11,6 +10,7 @@ import {
   rfqItems,
   rfqs,
 } from "@/db/schema";
+import { recordAuditEvent } from "@/modules/audit";
 import { AuthError } from "@/modules/auth-orgs/errors";
 import type { TenantIdentity, Transaction } from "@/modules/auth-orgs/session";
 import { normalizeUnitPriceCents } from "@/modules/catalog/units";
@@ -140,7 +140,11 @@ export async function readInvitation(access: Access) {
   });
 }
 
-export async function submitQuote(access: Access, input: QuoteInput) {
+export async function submitQuote(
+  access: Access,
+  input: QuoteInput,
+  correlationId?: string,
+) {
   const authorized = await authorize(access);
   return getDb().transaction(async (tx) => {
     const { invite, rfq, buyer, items } = await inviteScope(
@@ -248,12 +252,20 @@ export async function submitQuote(access: Access, input: QuoteInput) {
       .update(rfqInvites)
       .set({ status: "RESPONDED", updatedAt: now })
       .where(eq(rfqInvites.id, invite.id));
-    await tx.insert(auditLogs).values({
+    await recordAuditEvent(tx, {
       organizationId: invite.supplier.id,
+      actorUserId: "identity" in access ? access.identity.userId : null,
       action: "quote.submitted",
       entityType: "quote",
       entityId: quote.id,
-      actorUserId: "identity" in access ? access.identity.userId : undefined,
+      outcome: "SUCCESS",
+      source: "identity" in access ? "API" : "MAGIC_LINK",
+      correlationId,
+      ip: "ip" in access ? access.ip : null,
+      metadata: {
+        rfqId: rfq.id,
+        itemCount: input.items.length,
+      },
     });
     await enqueueEmail(tx, buyer.email, {
       type: "QUOTE_SUBMITTED",

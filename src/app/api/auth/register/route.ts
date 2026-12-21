@@ -2,6 +2,7 @@ import { registerCompany } from "@/modules/auth-orgs/auth";
 import {
   assertSameOrigin,
   authResponse,
+  getClientIp,
   readInput,
   respond,
   sessionFromCookie,
@@ -9,12 +10,15 @@ import {
 import { registrationInput } from "@/modules/auth-orgs/validation";
 
 export function POST(request: Request) {
-  return respond(async () => {
+  return respond(async (correlationId) => {
     assertSameOrigin(request);
     const input = await readInput(request, registrationInput);
     return authResponse(
-      await registerCompany(input, await sessionFromCookie()),
+      await registerCompany(input, await sessionFromCookie(), {
+        correlationId,
+        ip: getClientIp(request),
+      }),
       201,
     );
-  });
+  }, request);
 }

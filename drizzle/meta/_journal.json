@@ -36,6 +36,13 @@
       "when": 1797321190000,
       "tag": "0004_catalog_security",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797826258556,
+      "tag": "0005_audit_versioning_and_session_revocation",
+      "breakpoints": true
     }
   ]
 }

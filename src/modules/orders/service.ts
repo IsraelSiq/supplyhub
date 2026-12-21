@@ -10,6 +10,7 @@ import {
   rfqItems,
   rfqs,
 } from "@/db/schema";
+import { recordAuditEvent } from "@/modules/audit";
 import { AuthError } from "@/modules/auth-orgs/errors";
 import type { TenantIdentity, Transaction } from "@/modules/auth-orgs/session";
 import { BASE_UNITS } from "@/modules/catalog/units";
@@ -83,6 +84,7 @@ export async function checkout(
   id: string,
   mode: Mode,
   expected: Record<string, string>,
+  correlationId?: string,
 ) {
   return getDb().transaction(async (tx) => {
     const { buyer, rfq, items, offers, plans } = await buyerComparison(
@@ -199,6 +201,22 @@ export async function checkout(
           };
         }),
       );
+      await recordAuditEvent(tx, {
+        organizationId: buyer.id,
+        actorUserId: identity.userId,
+        action: "order.created",
+        entityType: "purchase_order",
+        entityId: order.id,
+        outcome: "SUCCESS",
+        source: "API",
+        correlationId,
+        metadata: {
+          rfqId: rfq.id,
+          quoteId: offer.id,
+          mode,
+          totalCents: award.subtotalCents + award.freightCents,
+        },
+      });
       orders.push(order);
     }
     await tx
@@ -306,6 +324,7 @@ export async function updateOrderStatus(
   identity: TenantIdentity,
   id: string,
   status: (typeof nextStatus)[keyof typeof nextStatus],
+  correlationId?: string,
 ) {
   return getDb().transaction(async (tx) => {
     const supplier = await workflowActor(tx, identity, "supplier", true);
@@ -329,6 +348,17 @@ export async function updateOrderStatus(
       .update(purchaseOrders)
       .set({ status, updatedAt: new Date() })
       .where(eq(purchaseOrders.id, order.id));
+    await recordAuditEvent(tx, {
+      organizationId: supplier.id,
+      actorUserId: identity.userId,
+      action: "order.status_changed",
+      entityType: "purchase_order",
+      entityId: order.id,
+      outcome: "SUCCESS",
+      source: "API",
+      correlationId,
+      metadata: { from: order.status, to: status },
+    });
     if (status === "CONFIRMED") {
       const [buyer] = await tx
         .select()

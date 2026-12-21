@@ -63,7 +63,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
-    const viewer = await requireSupplierCatalogAccess();
+    const viewer = await requireSupplierCatalogAccess({ request });
     const body = await request.json();
     const supplierOrganizationId = resolveSupplierOrganizationId(
       viewer,

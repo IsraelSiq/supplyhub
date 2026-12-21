@@ -9,8 +9,9 @@ import {
   listSuppliers,
 } from "@/modules/catalog";
 import { canManageSupplierCatalog } from "@/modules/catalog/access";
+import { AuthError } from "@/modules/auth-orgs/errors";
 import { withTenant } from "@/modules/auth-orgs/tenant";
-import { currentViewer, type Viewer } from "@/modules/auth-orgs/viewer";
+import { requireViewer, type Viewer } from "@/modules/auth-orgs/viewer";
 import { SupplierCatalogClient } from "./supplier-catalog-client";
 
 export const dynamic = "force-dynamic";
@@ -21,12 +22,28 @@ export const metadata = {
 export default async function FornecedorCatalogoPage() {
   let viewer: Viewer | null = null;
   let sessionError = false;
+  let blockedMessage: string | null = null;
   try {
-    viewer = await currentViewer();
+    viewer = await requireViewer();
   } catch (error) {
     unstable_rethrow(error);
-    console.error("[fornecedores/catalogo]", error);
-    sessionError = true;
+    if (error instanceof AuthError && error.status === 401) {
+      redirect("/login");
+    }
+    if (error instanceof AuthError && error.status === 403) {
+      blockedMessage = error.message;
+    } else {
+      console.error("[fornecedores/catalogo]", error);
+      sessionError = true;
+    }
+  }
+  if (blockedMessage) {
+    return (
+      <div role="alert" className="mx-auto max-w-xl space-y-4 px-4 py-16">
+        <h1 className="text-2xl font-semibold">Acesso bloqueado</h1>
+        <p className="text-muted-foreground">{blockedMessage}</p>
+      </div>
+    );
   }
   if (!viewer && !sessionError) redirect("/login");
   if (viewer && !canManageSupplierCatalog(viewer)) {

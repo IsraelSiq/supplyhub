@@ -130,6 +130,8 @@ export const authSessions = authSchema.table(
       .notNull()
       .references(() => memberships.id, { onDelete: "cascade" }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedReason: varchar("revoked_reason", { length: 40 }),
   },
   (t) => [index("auth_sessions_expires_at_idx").on(t.expiresAt)],
 );

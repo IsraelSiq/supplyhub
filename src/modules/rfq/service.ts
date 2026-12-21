@@ -1,6 +1,7 @@
 import { and, asc, desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { organizations, rfqInvites, rfqItems, rfqs } from "@/db/schema";
+import { recordAuditEvent } from "@/modules/audit";
 import { AuthError } from "@/modules/auth-orgs/errors";
 import type { TenantIdentity } from "@/modules/auth-orgs/session";
 import {
@@ -13,7 +14,11 @@ import type { SendInput } from "./input";
 import { matchSuppliers, supplierCap } from "./matching";
 import { appLink, enqueueEmail } from "./notifications";
 
-export async function sendRfq(identity: TenantIdentity, input: SendInput) {
+export async function sendRfq(
+  identity: TenantIdentity,
+  input: SendInput,
+  correlationId?: string,
+) {
   const now = new Date();
   if (input.deadlineAt <= now)
     throw new AuthError(400, "O prazo deve estar no futuro.");
@@ -118,6 +123,21 @@ export async function sendRfq(identity: TenantIdentity, input: SendInput) {
       }
       invites.push({ supplierName: companyName(supplier), whatsAppUrl });
     }
+    await recordAuditEvent(tx, {
+      organizationId: buyer.id,
+      actorUserId: identity.userId,
+      action: "rfq.sent",
+      entityType: "rfq",
+      entityId: rfq.id,
+      outcome: "SUCCESS",
+      source: "API",
+      correlationId,
+      metadata: {
+        mode: input.mode,
+        supplierCount: selected.length,
+        itemCount: items.length,
+      },
+    });
     return { id: rfq.id, invites };
   });
 }

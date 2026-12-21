@@ -8,20 +8,25 @@ import {
 import { sendInput } from "@/modules/rfq/input";
 import { listRfqs, sendRfq } from "@/modules/rfq/service";
 
-export function GET() {
-  return respond(async () =>
-    json({ rfqs: await listRfqs(await requireSession()) }),
+export function GET(request: Request) {
+  return respond(
+    async (correlationId) =>
+      json({
+        rfqs: await listRfqs(await requireSession({ request, correlationId })),
+      }),
+    request,
   );
 }
 export function POST(request: Request) {
-  return respond(async () => {
+  return respond(async (correlationId) => {
     assertSameOrigin(request);
     return json(
       await sendRfq(
-        await requireSession(),
+        await requireSession({ request, correlationId }),
         await readInput(request, sendInput),
+        correlationId,
       ),
       201,
     );
-  });
+  }, request);
 }

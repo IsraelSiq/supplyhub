@@ -1,10 +1,11 @@
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { memberships, organizations, users } from "@/db/schema";
-import { AuthError } from "./errors";
-import { sessionFromCookie } from "./http";
+import { recordAuditEvent } from "@/modules/audit";
+import { AuthError, SUSPENDED_ORGANIZATION_MESSAGE } from "./errors";
+import { getClientIp, sessionFromCookie } from "./http";
 import type { MembershipRole } from "./rbac";
-import { getSession, type TenantIdentity } from "./session";
+import { getSession, getSessionStatus, type TenantIdentity } from "./session";
 
 export type Viewer = {
   userId: string;
@@ -59,8 +60,42 @@ export async function currentViewer(): Promise<Viewer | null> {
   return identity ? getViewer(identity) : null;
 }
 
-export async function requireViewer(): Promise<Viewer> {
-  const viewer = await currentViewer();
+export async function requireViewer(context?: {
+  request?: Request;
+  correlationId?: string;
+}): Promise<Viewer> {
+  const state = await getSessionStatus(await sessionFromCookie());
+  if (state.status === "suspended") {
+    await recordAuditEvent(getDb(), {
+      organizationId: state.identity.organizationId,
+      actorUserId: state.identity.userId,
+      action: "auth.session.blocked",
+      entityType: "organization",
+      entityId: state.identity.organizationId,
+      outcome: "DENIED",
+      source: "AUTH",
+      correlationId:
+        context?.correlationId ??
+        context?.request?.headers.get("x-correlation-id"),
+      ip: context?.request ? getClientIp(context.request) : null,
+      metadata: { reason: "organization_suspended" },
+    });
+    throw new AuthError(
+      403,
+      SUSPENDED_ORGANIZATION_MESSAGE,
+      "ORGANIZATION_SUSPENDED",
+    );
+  }
+  if (state.status === "revoked") {
+    throw new AuthError(
+      401,
+      "Sua sessão foi encerrada. Faça login novamente para continuar.",
+    );
+  }
+  if (state.status !== "active") {
+    throw new AuthError(401, "Faça login para continuar.");
+  }
+  const viewer = await getViewer(state.identity);
   if (!viewer) throw new AuthError(401, "Faça login para continuar.");
   return viewer;
 }
