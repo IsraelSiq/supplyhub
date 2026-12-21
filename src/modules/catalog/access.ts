@@ -25,6 +25,18 @@ export {
   requireViewer as requireCatalogViewer,
 };
 
+export async function requireSupplierCatalogReadAccess(): Promise<Viewer> {
+  const viewer = await requireViewer();
+  if (!viewer.isSupplier) {
+    throw new CatalogError(
+      "FORBIDDEN",
+      "Apenas empresas fornecedoras podem exportar o próprio catálogo.",
+      403,
+    );
+  }
+  return viewer;
+}
+
 export async function requireSupplierCatalogAccess(): Promise<Viewer> {
   const viewer = await requireViewer();
   if (!viewer.isSupplier) {

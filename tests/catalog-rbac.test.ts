@@ -13,6 +13,7 @@ import {
   GET as getOffer,
   PATCH as patchOffer,
 } from "@/app/api/offers/[id]/route";
+import { GET as exportOffers } from "@/app/api/offers/export/route";
 import { POST as importOffers } from "@/app/api/offers/import/route";
 import { GET as listOffers, POST as postOffer } from "@/app/api/offers/route";
 import {
@@ -32,6 +33,7 @@ import {
   supplierOffers,
 } from "@/db/schema";
 import { withTenant } from "@/modules/auth-orgs/tenant";
+import { parseCsvMatrix, SUPPLIER_CATALOG_CSV_HEADER } from "@/modules/catalog";
 import {
   addMember,
   createTestDatabase,
@@ -506,6 +508,100 @@ describe.skipIf(!managementUrl)("RBAC das rotas de catálogo", () => {
         )
       ).status,
     ).toBe(200);
+  });
+
+  it("exporta CSV apenas da empresa da sessão e bloqueia acesso cross-tenant", async () => {
+    const db = getDb();
+    await db
+      .update(supplierOffers)
+      .set({ sku: "B-ONLY" })
+      .where(eq(supplierOffers.id, offerB));
+    await db.insert(supplierOffers).values([
+      {
+        supplierOrganizationId: supplierA.organizationId,
+        productId,
+        sku: "A-EXPORT",
+        priceMode: "PUBLIC_PRICE",
+        referencePriceCents: 1299,
+        packUnit: "FD",
+        packQuantity: "7",
+        minOrderQuantity: 3,
+      },
+      {
+        supplierOrganizationId: supplierA.organizationId,
+        productId,
+        sku: "A-INACTIVE",
+        priceMode: "ON_QUOTE",
+        packUnit: "SC",
+        packQuantity: "20",
+        isActive: false,
+      },
+    ]);
+
+    as(undefined);
+    expect(
+      (await exportOffers(request("GET", "/api/offers/export"))).status,
+    ).toBe(401);
+    as(buyer.token);
+    expect(
+      (await exportOffers(request("GET", "/api/offers/export"))).status,
+    ).toBe(403);
+    as(viewer);
+    expect(
+      (await exportOffers(request("GET", "/api/offers/export"))).status,
+    ).toBe(200);
+
+    as(supplierA.token);
+    const crossTenant = await exportOffers(
+      request(
+        "GET",
+        `/api/offers/export?supplierOrganizationId=${supplierB.organizationId}`,
+      ),
+    );
+    expect(crossTenant.status).toBe(403);
+    expect(await crossTenant.json()).toMatchObject({
+      error: { code: "FORBIDDEN" },
+    });
+
+    const response = await exportOffers(
+      request(
+        "GET",
+        `/api/offers/export?supplierOrganizationId=${supplierA.organizationId}`,
+      ),
+    );
+    expect(response.status, await response.clone().text()).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/csv");
+    expect(response.headers.get("content-disposition")).toContain(
+      "catalogo-fornecedor-supplyhub.csv",
+    );
+
+    const bytes = new Uint8Array(await response.clone().arrayBuffer());
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    const csv = await response.text();
+    expect(csv.startsWith(SUPPLIER_CATALOG_CSV_HEADER)).toBe(true);
+    const { rows } = parseCsvMatrix(csv);
+    const exportedSkus = rows.slice(1).map((row) => row.cells[0]);
+    expect(exportedSkus).toContain("A-EXPORT");
+    expect(exportedSkus).not.toContain("B-ONLY");
+
+    const rowA = rows.find((row) => row.cells[0] === "A-EXPORT")!.cells;
+    expect(rowA.slice(7, 14)).toEqual([
+      "UN",
+      "FD",
+      "7",
+      "PUBLIC_PRICE",
+      "12.99",
+      "3",
+      "",
+    ]);
+
+    const activeOnlyResponse = await exportOffers(
+      request("GET", "/api/offers/export?activeOnly=true"),
+    );
+    expect(activeOnlyResponse.status).toBe(200);
+    const activeOnlyCsv = await activeOnlyResponse.text();
+    expect(activeOnlyCsv).toContain("A-EXPORT");
+    expect(activeOnlyCsv).not.toContain("A-INACTIVE");
   });
 
   it("importa CSV apenas para a empresa da sessão", async () => {

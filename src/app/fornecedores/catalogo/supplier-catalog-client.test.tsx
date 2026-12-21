@@ -18,6 +18,11 @@ const offer: SupplierOfferRecord = {
   productName: "Seringa",
   productBrand: null,
   productBaseUnit: "UN",
+  productGtinEan: null,
+  productNcm: null,
+  productRestricted: false,
+  segmentSlug: "saude-animal",
+  categorySlug: "uso-clinico",
   categoryName: "Uso clínico",
   sku: null,
   priceMode: "ON_QUOTE",
@@ -129,4 +134,12 @@ it("shows the API's specific offer validation message", async () => {
   renderCatalog();
   fireEvent.click(screen.getByRole("button", { name: "Cadastrar oferta" }));
   expect(await screen.findByText(message)).toBeVisible();
+});
+
+it("links the supplier CSV export endpoint", () => {
+  renderCatalog();
+  expect(screen.getByRole("link", { name: /exportar csv/i })).toHaveAttribute(
+    "href",
+    "/api/offers/export?supplierOrganizationId=supplier-1",
+  );
 });
