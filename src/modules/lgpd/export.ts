@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, or } from "drizzle-orm";
 import { getDb, type Database } from "@/db";
 import {
   auditLogs,
@@ -408,11 +408,14 @@ export async function buildOrganizationExportPayload(
       })
       .from(productPriceSnapshots)
       .where(
-        or(
-          eq(productPriceSnapshots.ownerOrganizationId, orgId),
-          and(
-            eq(productPriceSnapshots.visibility, "PUBLIC"),
-            eq(productPriceSnapshots.supplierOrganizationId, orgId),
+        and(
+          gt(productPriceSnapshots.retainUntil, new Date()),
+          or(
+            eq(productPriceSnapshots.ownerOrganizationId, orgId),
+            and(
+              eq(productPriceSnapshots.visibility, "PUBLIC"),
+              eq(productPriceSnapshots.supplierOrganizationId, orgId),
+            ),
           ),
         ),
       )

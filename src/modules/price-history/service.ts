@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNull, lte, or } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db";
 import {
@@ -92,6 +92,7 @@ export async function getProductPriceHistory(
 
       const conditions = [
         eq(productPriceSnapshots.productId, foundProduct.id),
+        gt(productPriceSnapshots.retainUntil, now),
         or(
           and(
             eq(productPriceSnapshots.visibility, "PUBLIC"),
