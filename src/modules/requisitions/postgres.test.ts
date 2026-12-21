@@ -599,6 +599,67 @@ describe.skipIf(!managementUrl)(
         );
       expect(soloEvents).toHaveLength(1);
       expect(soloEvents[0].metadata).toMatchObject({ soloOwnerOverride: true });
+
+      // SoD: an ADMIN who edits/submits another member's requisition cannot self-approve it
+      cookie.value = buyerAgentA.token;
+      const buyerDraftRes = await createRequisitionRoute(
+        request("POST", "/api/requisitions", {
+          title: "Compra editada por admin",
+          justification: "Solicitação original do comprador.",
+          urgency: "NORMAL",
+          items: [{ description: "Seringa descartável 10ml", quantity: 50 }],
+        }),
+      );
+      expect(buyerDraftRes.status).toBe(201);
+      const { id: editedByAdminId } = (await buyerDraftRes.json()) as {
+        id: string;
+      };
+
+      cookie.value = adminA.token;
+      expect(
+        (
+          await patchRequisitionRoute(
+            request("PATCH", `/api/requisitions/${editedByAdminId}`, {
+              title: "Compra editada por admin",
+              justification: "Alterada pelo administrador antes do envio.",
+              urgency: "HIGH",
+              items: [
+                { description: "Seringa descartável 10ml", quantity: 500 },
+              ],
+            }),
+            params(editedByAdminId),
+          )
+        ).status,
+      ).toBe(200);
+      expect(
+        (
+          await submitRoute(
+            request("POST", `/api/requisitions/${editedByAdminId}/submit`),
+            params(editedByAdminId),
+          )
+        ).status,
+      ).toBe(200);
+
+      const adminSelfApprove = await decisionRoute(
+        request("POST", `/api/requisitions/${editedByAdminId}/decision`, {
+          decision: "APPROVE",
+        }),
+        params(editedByAdminId),
+      );
+      expect(adminSelfApprove.status).toBe(403);
+      expect(await adminSelfApprove.json()).toMatchObject({
+        code: "SELF_APPROVAL_FORBIDDEN",
+      });
+
+      // Another approver (OWNER) who did not modify it can still approve
+      cookie.value = ownerA.token;
+      const ownerApproveEdited = await decisionRoute(
+        request("POST", `/api/requisitions/${editedByAdminId}/decision`, {
+          decision: "APPROVE",
+        }),
+        params(editedByAdminId),
+      );
+      expect(ownerApproveEdited.status).toBe(200);
     });
   },
 );

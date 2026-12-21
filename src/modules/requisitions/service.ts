@@ -235,6 +235,7 @@ export async function getRequisition(identity: TenantIdentity, id: string) {
       ? await checkSelfApprovalAllowed(
           tx,
           actor.company.id,
+          requisition.id,
           identity.userId,
           actor.role,
           requisition.requesterUserId,
@@ -567,6 +568,7 @@ export async function decideRequisition(
       const selfCheck = await checkSelfApprovalAllowed(
         tx,
         actor.company.id,
+        existing.id,
         identity.userId,
         actor.role,
         existing.requesterUserId,

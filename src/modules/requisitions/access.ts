@@ -1,5 +1,10 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { memberships, organizations, users } from "@/db/schema";
+import {
+  memberships,
+  organizations,
+  purchaseRequisitionEvents,
+  users,
+} from "@/db/schema";
 import {
   AuthError,
   SUSPENDED_ORGANIZATION_MESSAGE,
@@ -87,18 +92,39 @@ export async function requisitionActor(
 }
 
 /**
- * Segregation of duties: a requester cannot approve their own requisition
- * unless they are the sole active OWNER approver (no other active OWNER or
- * ADMIN in the organization), preventing solo/demo accounts from deadlocking.
+ * Segregation of duties: anyone who created, edited, or submitted a
+ * requisition cannot approve it unless they are the sole active OWNER
+ * approver (no other active OWNER or ADMIN in the organization), preventing
+ * solo/demo accounts from deadlocking.
  */
 export async function checkSelfApprovalAllowed(
   tx: Transaction,
   organizationId: string,
+  requisitionId: string,
   actorUserId: string,
   actorRole: MembershipRole,
   requesterUserId: string,
 ): Promise<{ allowed: boolean; soloOwnerOverride: boolean }> {
-  if (actorUserId !== requesterUserId) {
+  let actorAuthoredContent = actorUserId === requesterUserId;
+  if (!actorAuthoredContent) {
+    const [authored] = await tx
+      .select({ id: purchaseRequisitionEvents.id })
+      .from(purchaseRequisitionEvents)
+      .where(
+        and(
+          eq(purchaseRequisitionEvents.requisitionId, requisitionId),
+          eq(purchaseRequisitionEvents.actorUserId, actorUserId),
+          inArray(purchaseRequisitionEvents.eventType, [
+            "CREATED",
+            "UPDATED",
+            "SUBMITTED",
+          ]),
+        ),
+      )
+      .limit(1);
+    actorAuthoredContent = Boolean(authored);
+  }
+  if (!actorAuthoredContent) {
     return { allowed: true, soloOwnerOverride: false };
   }
   if (actorRole !== "OWNER") {
