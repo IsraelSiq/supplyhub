@@ -23,7 +23,9 @@ export const supplierDocumentId = z.uuid();
 const uploadSchema = z.object({
   type: z.enum(DOCUMENT_TYPES),
   validUntil: z.iso.date(),
-  replacesDocumentId: supplierDocumentId.nullable(),
+  replacesDocumentId: supplierDocumentId
+    .transform((id) => id.toLowerCase())
+    .nullable(),
 });
 export const reviewSupplierDocumentSchema = z
   .object({

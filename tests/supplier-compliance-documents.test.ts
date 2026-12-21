@@ -227,7 +227,9 @@ describe.skipIf(!managementUrl)("supplier compliance documents", () => {
     ]);
 
     cookie.token = owner.token;
-    const replaced = await upload(uploadRequest(validity, document.id));
+    const replaced = await upload(
+      uploadRequest(validity, document.id.toUpperCase()),
+    );
     expect(replaced.status).toBe(201);
     expect((await replaced.json()).document).toMatchObject({
       replacesDocumentId: document.id,
