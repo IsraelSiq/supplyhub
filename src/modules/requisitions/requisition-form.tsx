@@ -20,7 +20,7 @@ export type RequisitionFormItem = {
 type CatalogOption = {
   id: string;
   name: string;
-  baseUnit: BaseUnit;
+  unit: BaseUnit;
 };
 
 type Props = {
@@ -95,7 +95,7 @@ export function RequisitionForm({ mode, requisitionId, initial }: Props) {
         description: product.name,
         specifications: "",
         quantity: "1",
-        unit: product.baseUnit,
+        unit: product.unit,
       },
     ]);
     setResults([]);
@@ -314,7 +314,7 @@ export function RequisitionForm({ mode, requisitionId, initial }: Props) {
                 <span>
                   {product.name}{" "}
                   <span className="text-muted-foreground">
-                    ({product.baseUnit})
+                    ({product.unit})
                   </span>
                 </span>
                 <Button
