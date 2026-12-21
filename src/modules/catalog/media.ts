@@ -401,45 +401,49 @@ export async function uploadProductMedia(
   const now = new Date();
 
   try {
-    const [created] = await db
-      .insert(productMedia)
-      .values({
-        productId: validProductId,
-        organizationId: viewer.organizationId,
-        scope,
-        sourceType: "UPLOAD",
-        storageObjectId: stored.id,
-        externalUrl: null,
-        mime: stored.mime,
-        sortOrder: input.sortOrder,
-        altText: input.altText,
-        provenance: input.provenance,
-        license: input.license,
-        reviewStatus: autoApprove ? "APPROVED" : "PENDING",
-        reviewNote: null,
-        createdByUserId: viewer.userId,
-        reviewedByUserId: autoApprove ? viewer.userId : null,
-        reviewedAt: autoApprove ? now : null,
-      })
-      .returning();
+    const created = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(productMedia)
+        .values({
+          productId: validProductId,
+          organizationId: viewer.organizationId,
+          scope,
+          sourceType: "UPLOAD",
+          storageObjectId: stored.id,
+          externalUrl: null,
+          mime: stored.mime,
+          sortOrder: input.sortOrder,
+          altText: input.altText,
+          provenance: input.provenance,
+          license: input.license,
+          reviewStatus: autoApprove ? "APPROVED" : "PENDING",
+          reviewNote: null,
+          createdByUserId: viewer.userId,
+          reviewedByUserId: autoApprove ? viewer.userId : null,
+          reviewedAt: autoApprove ? now : null,
+        })
+        .returning();
 
-    await recordAuditEvent(db, {
-      organizationId: viewer.organizationId,
-      actorUserId: viewer.userId,
-      action: "product_media.uploaded",
-      entityType: PRODUCT_MEDIA_ENTITY_TYPE,
-      entityId: created.id,
-      outcome: "SUCCESS",
-      source: isPlatformAdmin(viewer) ? "ADMIN" : "API",
-      correlationId: audit?.correlationId,
-      ip: audit?.ip,
-      metadata: {
-        productId: validProductId,
-        scope,
-        mime: stored.mime,
-        sizeBytes: stored.sizeBytes,
-        reviewStatus: created.reviewStatus,
-      },
+      await recordAuditEvent(tx, {
+        organizationId: viewer.organizationId,
+        actorUserId: viewer.userId,
+        action: "product_media.uploaded",
+        entityType: PRODUCT_MEDIA_ENTITY_TYPE,
+        entityId: row.id,
+        outcome: "SUCCESS",
+        source: isPlatformAdmin(viewer) ? "ADMIN" : "API",
+        correlationId: audit?.correlationId,
+        ip: audit?.ip,
+        metadata: {
+          productId: validProductId,
+          scope,
+          mime: stored.mime,
+          sizeBytes: stored.sizeBytes,
+          reviewStatus: row.reviewStatus,
+        },
+      });
+
+      return row;
     });
 
     return mapMediaRow({
