@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, desc, eq, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, lte, or, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
 import { aiSuggestionEvents, aiSuggestions } from "@/db/schema";
 import { recordAuditEvent } from "@/modules/audit";
@@ -95,9 +95,16 @@ export type CreateAiSuggestionResult =
       suggestion: AiSuggestionView;
     };
 
-export function formatSuggestionView(row: AiSuggestionRow): AiSuggestionView {
+export function formatSuggestionView(
+  row: AiSuggestionRow,
+  now: Date = new Date(),
+): AiSuggestionView {
   const confidenceScore =
     row.confidenceScore === null ? null : Number(row.confidenceScore);
+  const pastRetention = row.retainUntil <= now;
+  const isExpired = row.reviewStatus === "EXPIRED" || pastRetention;
+  const effectiveStatus =
+    isExpired && row.reviewStatus !== "APPLIED" ? "EXPIRED" : row.reviewStatus;
   return {
     id: row.id,
     organizationId: row.organizationId,
@@ -106,14 +113,14 @@ export function formatSuggestionView(row: AiSuggestionRow): AiSuggestionView {
     targetEntityType: row.targetEntityType,
     targetEntityId: row.targetEntityId,
     generatedByAi: true,
-    isConfirmedData: row.reviewStatus === "APPLIED",
+    isConfirmedData: effectiveStatus === "APPLIED" && !isExpired,
     requiresHumanReview:
-      row.reviewStatus === "PENDING_REVIEW" ||
-      row.reviewStatus === "LOW_CONFIDENCE" ||
-      row.reviewStatus === "PROVIDER_UNAVAILABLE",
-    suggestedPayload: row.suggestedPayload,
-    rationale: row.rationale,
-    appliedSnapshot: row.appliedSnapshot,
+      effectiveStatus === "PENDING_REVIEW" ||
+      effectiveStatus === "LOW_CONFIDENCE" ||
+      effectiveStatus === "PROVIDER_UNAVAILABLE",
+    suggestedPayload: isExpired ? {} : row.suggestedPayload,
+    rationale: isExpired ? null : row.rationale,
+    appliedSnapshot: isExpired ? null : row.appliedSnapshot,
     provenance: {
       verified: !row.provider.startsWith("client-declared:"),
       origin: row.origin,
@@ -130,7 +137,7 @@ export function formatSuggestionView(row: AiSuggestionRow): AiSuggestionView {
       retainUntil: row.retainUntil.toISOString(),
     },
     review: {
-      status: row.reviewStatus,
+      status: effectiveStatus,
       reviewedByUserId: row.reviewedByUserId,
       reviewedAt: row.reviewedAt ? row.reviewedAt.toISOString() : null,
       reviewNotes: row.reviewNotes,
@@ -468,11 +475,22 @@ export async function listAiSuggestions(
   filter: ListAiSuggestionsFilter = {},
 ): Promise<{ suggestions: AiSuggestionView[] }> {
   return withTenant(identity, "company:read", async (tx, tenant) => {
+    const now = new Date();
     const conditions: SQL[] = [
       eq(aiSuggestions.organizationId, tenant.organizationId),
     ];
-    if (filter.reviewStatus) {
+    if (filter.reviewStatus === "EXPIRED") {
+      conditions.push(
+        or(
+          eq(aiSuggestions.reviewStatus, "EXPIRED"),
+          lte(aiSuggestions.retainUntil, now),
+        )!,
+      );
+    } else if (filter.reviewStatus) {
       conditions.push(eq(aiSuggestions.reviewStatus, filter.reviewStatus));
+      if (filter.reviewStatus !== "APPLIED") {
+        conditions.push(gt(aiSuggestions.retainUntil, now));
+      }
     }
     if (filter.targetDomain) {
       conditions.push(eq(aiSuggestions.targetDomain, filter.targetDomain));
@@ -492,7 +510,7 @@ export async function listAiSuggestions(
       .orderBy(desc(aiSuggestions.createdAt))
       .limit(filter.limit ?? 50);
 
-    return { suggestions: rows.map(formatSuggestionView) };
+    return { suggestions: rows.map((row) => formatSuggestionView(row, now)) };
   });
 }
 
@@ -541,7 +559,12 @@ async function expireSuggestionIfPastRetention(
   await getDb().transaction(async (tx) => {
     const updated = await tx
       .update(aiSuggestions)
-      .set({ reviewStatus: "EXPIRED", updatedAt: now })
+      .set({
+        reviewStatus: "EXPIRED",
+        suggestedPayload: {},
+        rationale: null,
+        updatedAt: now,
+      })
       .where(
         and(
           eq(aiSuggestions.id, row.id),
@@ -932,12 +955,23 @@ export async function applyAiSuggestion(
 export async function listAdminAiSuggestions(
   filter: ListAiSuggestionsFilter & { organizationId?: string } = {},
 ): Promise<{ suggestions: AiSuggestionView[] }> {
+  const now = new Date();
   const conditions: SQL[] = [];
   if (filter.organizationId) {
     conditions.push(eq(aiSuggestions.organizationId, filter.organizationId));
   }
-  if (filter.reviewStatus) {
+  if (filter.reviewStatus === "EXPIRED") {
+    conditions.push(
+      or(
+        eq(aiSuggestions.reviewStatus, "EXPIRED"),
+        lte(aiSuggestions.retainUntil, now),
+      )!,
+    );
+  } else if (filter.reviewStatus) {
     conditions.push(eq(aiSuggestions.reviewStatus, filter.reviewStatus));
+    if (filter.reviewStatus !== "APPLIED") {
+      conditions.push(gt(aiSuggestions.retainUntil, now));
+    }
   }
   if (filter.targetDomain) {
     conditions.push(eq(aiSuggestions.targetDomain, filter.targetDomain));
@@ -958,5 +992,5 @@ export async function listAdminAiSuggestions(
     .orderBy(desc(aiSuggestions.createdAt))
     .limit(filter.limit ?? 50);
 
-  return { suggestions: rows.map(formatSuggestionView) };
+  return { suggestions: rows.map((row) => formatSuggestionView(row, now)) };
 }
