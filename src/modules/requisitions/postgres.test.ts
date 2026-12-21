@@ -652,7 +652,7 @@ describe.skipIf(!managementUrl)(
       });
 
       // Another approver (OWNER) who did not modify it can still approve
-      cookie.value = ownerA.token;
+      cookie.value = orgA.token;
       const ownerApproveEdited = await decisionRoute(
         request("POST", `/api/requisitions/${editedByAdminId}/decision`, {
           decision: "APPROVE",
