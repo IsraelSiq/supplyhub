@@ -98,6 +98,21 @@ describe("AI prompt data minimization", () => {
     const b = minimizePromptInput({ beta: "2", alpha: "1" });
     expect(a.inputHash).toBe(b.inputHash);
   });
+
+  it("redacts sensitive PII embedded inside object keys", () => {
+    const result = minimizePromptInput({
+      "user@clinica.com.br": "valor",
+      nested: { "123.456.789-00": "dado" },
+    });
+    expect(result.minimizedInput).toEqual({ nested: {} });
+    expect(result.strippedFields.join(",")).not.toContain(
+      "user@clinica.com.br",
+    );
+    expect(result.strippedFields.join(",")).not.toContain("123.456.789-00");
+    expect(result.strippedFields).toEqual(
+      expect.arrayContaining(["[REDACTED_KEY]", "nested.[REDACTED_KEY]"]),
+    );
+  });
 });
 
 describe("Protected factual guardrails", () => {
@@ -122,6 +137,24 @@ describe("Protected factual guardrails", () => {
     );
     expect(() => assertNoInventedFacts({ unitPriceCents: 1000 })).toThrowError(
       /fatos comerciais\/fiscais protegidos/,
+    );
+  });
+
+  it("blocks gtinEan camelCase keys and inline prices, fiscal codes and stock claims", () => {
+    expect(detectProtectedFactViolations({ gtinEan: "7891234567890" })).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          category: "FISCAL_CODE",
+          fieldPath: "gtinEan",
+        }),
+      ]),
+    );
+    const inlineViolations = detectProtectedFactViolations({
+      suggestedDescription:
+        "Luva cirúrgica por R$ 49,90, NCM 3926.20.00, 120 unidades em estoque.",
+    });
+    expect(inlineViolations.map((v) => v.category)).toEqual(
+      expect.arrayContaining(["PRICE", "FISCAL_CODE", "STOCK"]),
     );
   });
 

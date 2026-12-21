@@ -99,7 +99,7 @@ const INLINE_PROTECTED_VALUE_PATTERNS: readonly {
   {
     category: "STOCK",
     pattern:
-      /\b(?:estoque|saldo(?:\s+de\s+estoque)?|dispon[ií]ve(?:l|is))\s*[:=]?\s*\d+/i,
+      /(?:\b(?:estoque|saldo(?:\s+de\s+estoque)?|dispon[ií]ve(?:l|is))\s*[:=]?\s*\d+|\b\d+\s+(?:(?:unidades?|itens?|caixas?|un\.?)\s+)?(?:em\s+estoque|dispon[ií]ve(?:l|is)))/i,
   },
 ];
 

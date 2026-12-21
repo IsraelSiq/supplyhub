@@ -145,8 +145,8 @@ describe.skipIf(!managementUrl)(
       expect(audit?.outcome).toBe("DENIED");
     });
 
-    it("flags low-confidence suggestions without fake success and blocks approval", async () => {
-      cookie.value = buyerAgentA.token;
+    it("flags low-confidence suggestions (including 0.4996) without fake success and blocks approval", async () => {
+      cookie.value = orgA.token;
       const res = await postSuggestion(
         request("POST", "/api/ai/suggestions", {
           mode: "ingest",
@@ -156,7 +156,7 @@ describe.skipIf(!managementUrl)(
           provider: "local-mock",
           modelName: "classifier",
           modelVersion: "0.2.0",
-          confidenceScore: 0.32,
+          confidenceScore: 0.4996,
           suggestedPayload: { suggestedCategorySlug: "higiene" },
           rawInput: { title: "Item genérico" },
         }),
@@ -165,10 +165,10 @@ describe.skipIf(!managementUrl)(
       const body = await res.json();
       expect(body.ok).toBe(false);
       expect(body.code).toBe("AI_LOW_CONFIDENCE");
+      expect(body.suggestion.provenance.confidenceScore).toBe(0.499);
       expect(body.suggestion.provenance.confidenceBand).toBe("LOW");
       expect(body.suggestion.review.status).toBe("LOW_CONFIDENCE");
 
-      cookie.value = orgA.token;
       const reviewRes = await reviewSuggestion(
         request("POST", `/api/ai/suggestions/${body.suggestion.id}/review`, {
           decision: "APPROVE",
@@ -197,8 +197,25 @@ describe.skipIf(!managementUrl)(
       );
       expect(viewerCreate.status).toBe(403);
 
-      // BUYER_AGENT can create suggestion; PII is stripped
+      // BUYER_AGENT cannot use client-declared ingest mode (prevents provenance spoofing)
       cookie.value = buyerAgentA.token;
+      const agentIngest = await postSuggestion(
+        request("POST", "/api/ai/suggestions", {
+          mode: "ingest",
+          targetDomain: "COMMERCIAL_ACTION",
+          targetEntityType: "rfq",
+          origin: "HYBRID",
+          provider: "rules-engine",
+          modelName: "rfq-helper",
+          modelVersion: "2.1.0",
+          confidenceScore: 0.88,
+          suggestedPayload: { draftNote: "Tentativa de ingestão por agente" },
+        }),
+      );
+      expect(agentIngest.status).toBe(403);
+
+      // OWNER can ingest suggestion; provenance is marked client-declared & unverified, PII is stripped
+      cookie.value = orgA.token;
       const createdRes = await postSuggestion(
         request("POST", "/api/ai/suggestions", {
           mode: "ingest",
@@ -227,8 +244,9 @@ describe.skipIf(!managementUrl)(
         isConfirmedData: false,
         requiresHumanReview: true,
         provenance: {
+          verified: false,
           origin: "HYBRID",
-          provider: "rules-engine",
+          provider: "client-declared:rules-engine",
           modelName: "rfq-helper",
           modelVersion: "2.1.0",
           confidenceScore: 0.88,
@@ -366,6 +384,17 @@ describe.skipIf(!managementUrl)(
         "APPLY_DENIED",
         "APPLIED",
       ]);
+      const appliedEvent = detailBody.events[detailBody.events.length - 1];
+      expect(appliedEvent.reason).toContain(
+        "Aprovado para compor rascunho de cotação.",
+      );
+      expect(appliedEvent.reason).toContain(
+        "Atualização revisada pelo comprador responsável.",
+      );
+      expect(appliedEvent.metadata).toMatchObject({
+        overwriteReason: "Atualização revisada pelo comprador responsável.",
+        confirmationSummary: "Aprovado para compor rascunho de cotação.",
+      });
 
       // List endpoint isolates by tenant
       const listA = await listSuggestions(
@@ -407,6 +436,26 @@ describe.skipIf(!managementUrl)(
         .update(aiSuggestions)
         .set({ retainUntil: new Date("2020-01-01T00:00:00.000Z") })
         .where(eq(aiSuggestions.id, suggestion.id));
+
+      // Read/list paths enforce retention expiration even before review/apply
+      const expiredGet = await getSuggestion(
+        request("GET", `/api/ai/suggestions/${suggestion.id}`),
+        params(suggestion.id),
+      );
+      expect(expiredGet.status).toBe(200);
+      const expiredGetBody = await expiredGet.json();
+      expect(expiredGetBody.suggestion.review.status).toBe("EXPIRED");
+      expect(expiredGetBody.suggestion.suggestedPayload).toEqual({});
+
+      const pendingList = await listSuggestions(
+        request("GET", "/api/ai/suggestions?reviewStatus=PENDING_REVIEW"),
+      );
+      const pendingListBody = await pendingList.json();
+      expect(
+        pendingListBody.suggestions.some(
+          (s: { id: string }) => s.id === suggestion.id,
+        ),
+      ).toBe(false);
 
       const expiredReview = await reviewSuggestion(
         request("POST", `/api/ai/suggestions/${suggestion.id}/review`, {
