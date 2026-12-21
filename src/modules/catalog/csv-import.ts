@@ -1059,7 +1059,7 @@ export async function importOffersFromCsv(
                 ),
                 eq(supplierOffers.productId, productId),
                 eq(supplierOffers.packUnit, row.packUnit),
-                eq(supplierOffers.packQuantity, String(row.packQuantity)),
+                sql`${supplierOffers.packQuantity} = ${String(row.packQuantity)}::numeric(12,3)`,
               ),
             )
             .limit(1);
