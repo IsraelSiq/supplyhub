@@ -36,6 +36,7 @@ export const organizations = pgTable(
     state: char("state", { length: 2 }),
     city: text("city"),
     addressLine: text("address_line"),
+    anonymizedAt: timestamp("anonymized_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [
@@ -52,6 +53,7 @@ export const users = pgTable(
     name: text("name").notNull(),
     phone: varchar("phone", { length: 20 }),
     platformRole: platformRole("platform_role").notNull().default("USER"),
+    anonymizedAt: timestamp("anonymized_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [uniqueIndex("users_email_uq").on(t.email)],

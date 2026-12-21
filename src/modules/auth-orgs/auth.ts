@@ -132,6 +132,14 @@ export async function login(
   }
 
   const result = await db.transaction(async (tx) => {
+    const [currentUser] = await tx
+      .select({ anonymizedAt: users.anonymizedAt })
+      .from(users)
+      .where(eq(users.id, identity.userId));
+    if (!currentUser || currentUser.anonymizedAt !== null) {
+      throw new AuthError(401, "E-mail ou senha inválidos.");
+    }
+
     const userMemberships = await tx
       .select({
         id: memberships.id,

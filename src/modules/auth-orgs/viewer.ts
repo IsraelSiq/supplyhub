@@ -28,6 +28,7 @@ export async function getViewer(
       userId: users.id,
       userName: users.name,
       email: users.email,
+      anonymizedAt: users.anonymizedAt,
       platformRole: users.platformRole,
       organizationId: organizations.id,
       legalName: organizations.legalName,
@@ -46,8 +47,16 @@ export async function getViewer(
         eq(memberships.userId, identity.userId),
       ),
     );
-  if (!row || row.organizationStatus === "SUSPENDED") return null;
-  const { platformRole, legalName, tradeName, ...viewer } = row;
+  if (
+    !row ||
+    row.anonymizedAt !== null ||
+    row.organizationStatus === "SUSPENDED"
+  ) {
+    return null;
+  }
+  const { platformRole, legalName, tradeName, ...rest } = row;
+  const { anonymizedAt: anonymized, ...viewer } = rest;
+  void anonymized;
   return {
     ...viewer,
     isPlatformAdmin: platformRole === "PLATFORM_ADMIN",

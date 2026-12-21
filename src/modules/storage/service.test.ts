@@ -128,4 +128,45 @@ describe("private storage", () => {
     });
     expect(await readdir(directory)).toHaveLength(1);
   });
+
+  it("rejects JSON by default and accepts valid JSON only when explicitly allowed", async () => {
+    const jsonFile = new File(['{"ok":true}'], "export.json", {
+      type: "application/json",
+    });
+    const { storage: defaultStorage } = setup(async () => "CLEAN");
+    await expect(
+      defaultStorage.upload(entity, jsonFile, new Date(1000)),
+    ).rejects.toMatchObject({ status: 415 });
+
+    const driver = createLocalDriver(directory);
+    const objects = new Map();
+    const jsonStorage = createStorageService({
+      driver,
+      metadata: {
+        async insert(object) {
+          objects.set(object.id, object);
+        },
+        async find(_scope, id) {
+          return objects.get(id);
+        },
+        async delete(_scope, id) {
+          objects.delete(id);
+        },
+      },
+      authorize: async () => randomUUID(),
+      scan: async () => "CLEAN",
+      allowedMimes: ["application/json"],
+      now: () => 0,
+    });
+
+    const invalidJson = new File(["not-json"], "export.json");
+    await expect(
+      jsonStorage.upload(entity, invalidJson, new Date(1000)),
+    ).rejects.toMatchObject({ status: 415 });
+
+    const uploaded = await jsonStorage.upload(entity, jsonFile, new Date(1000));
+    const response = await jsonStorage.download(entity, uploaded.id);
+    expect(response.headers.get("content-type")).toBe("application/json");
+    expect(await response.text()).toBe('{"ok":true}');
+  });
 });

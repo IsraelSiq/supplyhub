@@ -128,3 +128,22 @@ export const auditSource = pgEnum("audit_source", [
   "MAGIC_LINK",
   "WORKER",
 ]);
+
+export const lgpdRequestType = pgEnum("lgpd_request_type", [
+  "ACCESS",
+  "EXPORT",
+  "CORRECTION",
+  "ANONYMIZATION",
+]);
+
+export const lgpdRequestScope = pgEnum("lgpd_request_scope", [
+  "USER",
+  "ORGANIZATION",
+]);
+
+export const lgpdRequestStatus = pgEnum("lgpd_request_status", [
+  "OPEN",
+  "IN_PROGRESS",
+  "COMPLETED",
+  "REJECTED",
+]);
