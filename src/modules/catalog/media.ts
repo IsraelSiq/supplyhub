@@ -682,7 +682,14 @@ async function purgeStorageObject(
     .where(eq(privateStorageObjects.id, storageObjectId))
     .limit(1);
   if (!obj) return;
-  await deleteStoredObjectKey(obj.key);
+  const deleted = await deleteStoredObjectKey(obj.key);
+  if (!deleted) {
+    throw new CatalogError(
+      "STORAGE_DELETE_FAILED",
+      "Falha ao remover o arquivo do storage privado.",
+      500,
+    );
+  }
   await db
     .delete(privateStorageObjects)
     .where(eq(privateStorageObjects.id, obj.id));
@@ -785,10 +792,6 @@ export async function deleteProductMedia(
       );
     }
 
-    if (deleted.storageObjectId) {
-      await purgeStorageObject(tx, deleted.storageObjectId);
-    }
-
     await recordAuditEvent(tx, {
       organizationId: viewer.organizationId,
       actorUserId: viewer.userId,
@@ -805,6 +808,10 @@ export async function deleteProductMedia(
         ownerOrganizationId: deleted.organizationId,
       },
     });
+
+    if (deleted.storageObjectId) {
+      await purgeStorageObject(tx, deleted.storageObjectId);
+    }
   });
 }
 
@@ -863,10 +870,6 @@ export async function moderateProductMedia(
       .where(eq(productMedia.id, existing.id))
       .returning();
 
-    if (shouldPurgeStorage && existing.storageObjectId) {
-      await purgeStorageObject(tx, existing.storageObjectId);
-    }
-
     await recordAuditEvent(tx, {
       organizationId: existing.organizationId,
       actorUserId: admin.userId,
@@ -886,6 +889,10 @@ export async function moderateProductMedia(
         hasReviewNote: Boolean(row.reviewNote),
       },
     });
+
+    if (shouldPurgeStorage && existing.storageObjectId) {
+      await purgeStorageObject(tx, existing.storageObjectId);
+    }
 
     return row;
   });
