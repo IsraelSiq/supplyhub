@@ -9,6 +9,7 @@ import { control, errorText, panel, requestJson } from "@/modules/rfq/client";
 type Props = {
   requisitionId: string;
   convertedRfqId: string | null;
+  convertedRfqStatus: string | null;
   capabilities: {
     canEdit: boolean;
     canSubmit: boolean;
@@ -23,6 +24,7 @@ type Props = {
 export function RequisitionActions({
   requisitionId,
   convertedRfqId,
+  convertedRfqStatus,
   capabilities,
 }: Props) {
   const router = useRouter();
@@ -122,10 +124,16 @@ export function RequisitionActions({
 
         {convertedRfqId && (
           <Link
-            href={`/cotacoes/nova?rascunho=${convertedRfqId}`}
+            href={
+              convertedRfqStatus === "DRAFT"
+                ? `/cotacoes/nova?rascunho=${convertedRfqId}`
+                : `/cotacoes/${convertedRfqId}`
+            }
             className={buttonVariants({ variant: "outline" })}
           >
-            Abrir rascunho de cotação
+            {convertedRfqStatus === "DRAFT"
+              ? "Abrir rascunho de cotação"
+              : "Abrir cotação"}
           </Link>
         )}
 

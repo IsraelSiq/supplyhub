@@ -128,6 +128,7 @@ export default async function RequisicaoDetalhePage({
         <RequisitionActions
           requisitionId={requisition.id}
           convertedRfqId={requisition.convertedRfqId}
+          convertedRfqStatus={requisition.convertedRfqStatus}
           capabilities={capabilities}
         />
 

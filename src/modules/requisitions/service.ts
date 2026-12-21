@@ -252,9 +252,24 @@ export async function getRequisition(identity: TenantIdentity, id: string) {
       requisition.status === "DRAFT" || requisition.status === "REJECTED";
     const isPending = requisition.status === "PENDING_APPROVAL";
 
+    let convertedRfqStatus: (typeof rfqs.$inferSelect)["status"] | null = null;
+    if (requisition.convertedRfqId) {
+      const [convertedRfq] = await tx
+        .select({ status: rfqs.status })
+        .from(rfqs)
+        .where(
+          and(
+            eq(rfqs.id, requisition.convertedRfqId),
+            eq(rfqs.buyerOrganizationId, actor.company.id),
+          ),
+        );
+      convertedRfqStatus = convertedRfq?.status ?? null;
+    }
+
     return {
       requisition: {
         ...requisition,
+        convertedRfqStatus,
         requesterName: nameById.get(requisition.requesterUserId) ?? "Usuário",
         decidedByName: requisition.decidedByUserId
           ? (nameById.get(requisition.decidedByUserId) ?? "Usuário")
