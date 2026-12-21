@@ -11,6 +11,7 @@ import {
 import { CatalogQuoteLink } from "@/components/catalog-quote-link";
 import { OfferAvailabilityBadge } from "@/components/offer-availability-badge";
 import { ProductMediaGallery } from "@/components/product-media-gallery";
+import { ProductPriceHistoryPanel } from "@/components/product-price-history-panel";
 import { RestrictedBadge } from "@/components/restricted-badge";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -24,6 +25,10 @@ import {
   listProductMediaForViewer,
   type ProductMediaRecord,
 } from "@/modules/catalog/media";
+import {
+  getProductPriceHistory,
+  type ProductPriceHistoryResponse,
+} from "@/modules/price-history";
 import { DOCUMENT_TYPE_LABELS } from "@/modules/compliance/restriction";
 import { canRequestQuote } from "@/modules/rfq/access";
 
@@ -51,6 +56,24 @@ async function loadProductMedia(
     unstable_rethrow(error);
     console.error("[produto:media]", error);
     return [];
+  }
+}
+
+async function loadProductPriceHistory(
+  productId: string,
+  viewer: Viewer | null,
+): Promise<ProductPriceHistoryResponse | null> {
+  if (!viewer) return null;
+  try {
+    return await getProductPriceHistory(getDb(), {
+      productId,
+      viewer,
+      limit: 30,
+    });
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("[produto:price-history]", error);
+    return null;
   }
 }
 
@@ -87,7 +110,10 @@ export default async function ProductPage({
   const buyer = canRequestQuote(viewer) ? viewer : null;
   const backToSearchHref = buildBuscarHref(filters);
   const currentProductPath = buildProductDetailHref(product.id, filters);
-  const mediaItems = await loadProductMedia(product.id, viewer);
+  const [mediaItems, priceHistory] = await Promise.all([
+    loadProductMedia(product.id, viewer),
+    loadProductPriceHistory(product.id, viewer),
+  ]);
 
   const specs = [
     ["Unidade base", product.baseUnit],
@@ -293,6 +319,13 @@ export default async function ProductPage({
           </ul>
         )}
       </section>
+      <ProductPriceHistoryPanel
+        authenticated={Boolean(viewer)}
+        loginHref={buildAuthHref("/login", currentProductPath)}
+        baseUnit={product.baseUnit}
+        summary={priceHistory?.summary ?? null}
+        entries={priceHistory?.entries ?? []}
+      />
     </div>
   );
 }

@@ -69,6 +69,7 @@ export const ROUTE_AUTHORIZATION = {
   "PATCH /api/products/[id]/media/[mediaId]": "supplier-or-admin",
   "DELETE /api/products/[id]/media/[mediaId]": "supplier-or-admin",
   "GET /api/products/[id]/media/[mediaId]/file": "session",
+  "GET /api/products/[id]/price-history": "session",
   "GET /api/quotes": "supplier",
   "GET /api/quotes/[inviteId]": "supplier",
   "POST /api/quotes/[inviteId]": "supplier",

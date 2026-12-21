@@ -14,6 +14,10 @@ export const DEFAULT_LGPD_EXPORT_RETENTION_DAYS = 15;
 export const MIN_LGPD_EXPORT_RETENTION_DAYS = 1;
 export const MAX_LGPD_EXPORT_RETENTION_DAYS = 90;
 
+export const DEFAULT_LGPD_PRICE_HISTORY_RETENTION_DAYS = 365;
+export const MIN_LGPD_PRICE_HISTORY_RETENTION_DAYS = 30;
+export const MAX_LGPD_PRICE_HISTORY_RETENTION_DAYS = 1825;
+
 function parseBoundedDays(
   envValue: string | undefined,
   fallback: number,
@@ -61,6 +65,17 @@ export function getLgpdExportRetentionDays(
   );
 }
 
+export function getLgpdPriceHistoryRetentionDays(
+  envValue: string | undefined = process.env.LGPD_PRICE_HISTORY_RETENTION_DAYS,
+): number {
+  return parseBoundedDays(
+    envValue,
+    DEFAULT_LGPD_PRICE_HISTORY_RETENTION_DAYS,
+    MIN_LGPD_PRICE_HISTORY_RETENTION_DAYS,
+    MAX_LGPD_PRICE_HISTORY_RETENTION_DAYS,
+  );
+}
+
 export function computeLgpdDueAt(
   createdAt: Date = new Date(),
   deadlineDays: number = getLgpdResponseDeadlineDays(),
@@ -100,12 +115,26 @@ export function computeFiscalRetainUntil(
   return new Date(referenceDate.getTime() + days * DAY_MS);
 }
 
+export function computePriceHistoryRetainUntil(
+  referenceDate: Date,
+  priceHistoryRetentionDays: number = getLgpdPriceHistoryRetentionDays(),
+): Date {
+  const days = parseBoundedDays(
+    String(priceHistoryRetentionDays),
+    DEFAULT_LGPD_PRICE_HISTORY_RETENTION_DAYS,
+    MIN_LGPD_PRICE_HISTORY_RETENTION_DAYS,
+    MAX_LGPD_PRICE_HISTORY_RETENTION_DAYS,
+  );
+  return new Date(referenceDate.getTime() + days * DAY_MS);
+}
+
 export type LgpdRetentionPolicy = {
   provisional: true;
   auditRetentionDays: number;
   fiscalRetentionDays: number;
   responseDeadlineDays: number;
   exportRetentionDays: number;
+  priceHistoryRetentionDays: number;
 };
 
 export function getLgpdRetentionPolicy(): LgpdRetentionPolicy {
@@ -115,6 +144,7 @@ export function getLgpdRetentionPolicy(): LgpdRetentionPolicy {
     fiscalRetentionDays: getLgpdFiscalRetentionDays(),
     responseDeadlineDays: getLgpdResponseDeadlineDays(),
     exportRetentionDays: getLgpdExportRetentionDays(),
+    priceHistoryRetentionDays: getLgpdPriceHistoryRetentionDays(),
   };
 }
 
@@ -183,6 +213,18 @@ export const LGPD_DATA_INVENTORY: readonly DataInventoryEntry[] = [
       "Imutáveis pelo prazo fiscal configurável (padrão provisório: 5 anos / 1825 dias).",
     anonymizationRule:
       "Nunca alterados nem excluídos durante o prazo de retenção fiscal/legal.",
+  },
+  {
+    category: "Histórico de preços públicos e próprios por produto",
+    tables: ["product_price_snapshots"],
+    legalBasis:
+      "Execução de contrato (Art. 7º, V), obrigação legal/fiscal para pedidos (Art. 7º, II) e legítimo interesse comercial para preços públicos (Art. 7º, IX)",
+    purpose:
+      "Análise de tendência e comparabilidade histórica de preços públicos e propostas/pedidos da própria organização.",
+    retentionRule:
+      "Ofertas públicas e cotações próprias retidas por prazo configurável (padrão provisório: 365 dias); snapshots de pedidos comprados seguem o prazo fiscal (5 anos / 1825 dias).",
+    anonymizationRule:
+      "Na anonimização da organização, snapshots de ofertas públicas e cotações próprias são excluídos; snapshots de pedidos comprados são preservados apenas enquanto houver obrigação fiscal ativa.",
   },
   {
     category: "Trilha de auditoria e solicitações LGPD",

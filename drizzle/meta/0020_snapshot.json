@@ -1,5 +1,5 @@
 {
-  "id": "dd1cd6a0-6064-4762-8ff0-2c21bdc9def7",
+  "id": "73f48059-4582-465a-9453-bb7296783f3c",
   "prevId": "574af489-a102-44ee-b11d-66913a628d4c",
   "version": "7",
   "dialect": "postgresql",
@@ -5515,8 +5515,8 @@
       },
       "isRLSEnabled": true
     },
-    "public.ai_suggestion_events": {
-      "name": "ai_suggestion_events",
+    "public.product_price_snapshots": {
+      "name": "product_price_snapshots",
       "schema": "",
       "columns": {
         "id": {
@@ -5526,331 +5526,151 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "suggestion_id": {
-          "name": "suggestion_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_user_id": {
-          "name": "actor_user_id",
+        "product_id": {
+          "name": "product_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
-        "event_type": {
-          "name": "event_type",
-          "type": "ai_suggestion_event_type",
+        "owner_organization_id": {
+          "name": "owner_organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "supplier_organization_id": {
+          "name": "supplier_organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source": {
+          "name": "source",
+          "type": "price_snapshot_source",
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
         },
-        "from_status": {
-          "name": "from_status",
-          "type": "ai_review_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "to_status": {
-          "name": "to_status",
-          "type": "ai_review_status",
+        "visibility": {
+          "name": "visibility",
+          "type": "price_snapshot_visibility",
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
         },
-        "reason": {
-          "name": "reason",
-          "type": "text",
+        "offer_id": {
+          "name": "offer_id",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
-        "metadata": {
-          "name": "metadata",
-          "type": "jsonb",
+        "quote_id": {
+          "name": "quote_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "quote_item_id": {
+          "name": "quote_item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "purchase_order_id": {
+          "name": "purchase_order_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "purchase_order_item_id": {
+          "name": "purchase_order_item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "char(3)",
           "primaryKey": false,
           "notNull": true,
-          "default": "'{}'::jsonb"
+          "default": "'BRL'"
         },
-        "created_at": {
-          "name": "created_at",
+        "unit_price_cents": {
+          "name": "unit_price_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "normalized_unit_price_cents": {
+          "name": "normalized_unit_price_cents",
+          "type": "numeric(16, 4)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "base_unit": {
+          "name": "base_unit",
+          "type": "base_unit",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "pack_unit": {
+          "name": "pack_unit",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'UN'"
+        },
+        "pack_quantity": {
+          "name": "pack_quantity",
+          "type": "numeric(14, 3)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'1'"
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "numeric(14, 3)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'1'"
+        },
+        "freight_type": {
+          "name": "freight_type",
+          "type": "freight_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "freight_cents": {
+          "name": "freight_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "taxes_included": {
+          "name": "taxes_included",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "unavailable_components": {
+          "name": "unavailable_components",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
+        "observed_at": {
+          "name": "observed_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        }
-      },
-      "indexes": {
-        "ai_suggestion_events_suggestion_created_idx": {
-          "name": "ai_suggestion_events_suggestion_created_idx",
-          "columns": [
-            {
-              "expression": "suggestion_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         },
-        "ai_suggestion_events_org_idx": {
-          "name": "ai_suggestion_events_org_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "ai_suggestion_events_suggestion_id_ai_suggestions_id_fk": {
-          "name": "ai_suggestion_events_suggestion_id_ai_suggestions_id_fk",
-          "tableFrom": "ai_suggestion_events",
-          "tableTo": "ai_suggestions",
-          "columnsFrom": [
-            "suggestion_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "ai_suggestion_events_organization_id_organizations_id_fk": {
-          "name": "ai_suggestion_events_organization_id_organizations_id_fk",
-          "tableFrom": "ai_suggestion_events",
-          "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "ai_suggestion_events_actor_user_id_users_id_fk": {
-          "name": "ai_suggestion_events_actor_user_id_users_id_fk",
-          "tableFrom": "ai_suggestion_events",
-          "tableTo": "users",
-          "columnsFrom": [
-            "actor_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": true
-    },
-    "public.ai_suggestions": {
-      "name": "ai_suggestions",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "requested_by_user_id": {
-          "name": "requested_by_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "target_domain": {
-          "name": "target_domain",
-          "type": "ai_suggestion_domain",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "target_entity_type": {
-          "name": "target_entity_type",
-          "type": "varchar(60)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "target_entity_id": {
-          "name": "target_entity_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "origin": {
-          "name": "origin",
-          "type": "ai_suggestion_origin",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'AI_GENERATED'"
-        },
-        "provider": {
-          "name": "provider",
-          "type": "varchar(80)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "model_name": {
-          "name": "model_name",
-          "type": "varchar(120)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "model_version": {
-          "name": "model_version",
-          "type": "varchar(80)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "confidence_score": {
-          "name": "confidence_score",
-          "type": "numeric(4, 3)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "confidence_band": {
-          "name": "confidence_band",
-          "type": "ai_confidence_band",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "review_status": {
-          "name": "review_status",
-          "type": "ai_review_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "requires_commercial_confirmation": {
-          "name": "requires_commercial_confirmation",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "input_hash": {
-          "name": "input_hash",
-          "type": "char(64)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "minimized_fields": {
-          "name": "minimized_fields",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "stripped_fields": {
-          "name": "stripped_fields",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "suggested_payload": {
-          "name": "suggested_payload",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "rationale": {
-          "name": "rationale",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "grounded_sources": {
-          "name": "grounded_sources",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "failure_code": {
-          "name": "failure_code",
-          "type": "varchar(80)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "failure_message": {
-          "name": "failure_message",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reviewed_by_user_id": {
-          "name": "reviewed_by_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reviewed_at": {
-          "name": "reviewed_at",
+        "valid_until": {
+          "name": "valid_until",
           "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "review_notes": {
-          "name": "review_notes",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "applied_by_user_id": {
-          "name": "applied_by_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "applied_at": {
-          "name": "applied_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "applied_snapshot": {
-          "name": "applied_snapshot",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -5860,22 +5680,8 @@
           "primaryKey": false,
           "notNull": true
         },
-        "generated_at": {
-          "name": "generated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
@@ -5883,23 +5689,17 @@
         }
       },
       "indexes": {
-        "ai_suggestions_org_status_idx": {
-          "name": "ai_suggestions_org_status_idx",
+        "product_price_snapshots_product_observed_idx": {
+          "name": "product_price_snapshots_product_observed_idx",
           "columns": [
             {
-              "expression": "organization_id",
+              "expression": "product_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             },
             {
-              "expression": "review_status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
+              "expression": "observed_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -5910,23 +5710,23 @@
           "method": "btree",
           "with": {}
         },
-        "ai_suggestions_org_entity_idx": {
-          "name": "ai_suggestions_org_entity_idx",
+        "product_price_snapshots_owner_product_observed_idx": {
+          "name": "product_price_snapshots_owner_product_observed_idx",
           "columns": [
             {
-              "expression": "organization_id",
+              "expression": "owner_organization_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             },
             {
-              "expression": "target_entity_type",
+              "expression": "product_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             },
             {
-              "expression": "target_entity_id",
+              "expression": "observed_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -5937,8 +5737,29 @@
           "method": "btree",
           "with": {}
         },
-        "ai_suggestions_retain_until_idx": {
-          "name": "ai_suggestions_retain_until_idx",
+        "product_price_snapshots_supplier_observed_idx": {
+          "name": "product_price_snapshots_supplier_observed_idx",
+          "columns": [
+            {
+              "expression": "supplier_organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "observed_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "product_price_snapshots_retain_until_idx": {
+          "name": "product_price_snapshots_retain_until_idx",
           "columns": [
             {
               "expression": "retain_until",
@@ -5954,12 +5775,25 @@
         }
       },
       "foreignKeys": {
-        "ai_suggestions_organization_id_organizations_id_fk": {
-          "name": "ai_suggestions_organization_id_organizations_id_fk",
-          "tableFrom": "ai_suggestions",
+        "product_price_snapshots_product_id_canonical_products_id_fk": {
+          "name": "product_price_snapshots_product_id_canonical_products_id_fk",
+          "tableFrom": "product_price_snapshots",
+          "tableTo": "canonical_products",
+          "columnsFrom": [
+            "product_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "product_price_snapshots_owner_organization_id_organizations_id_fk": {
+          "name": "product_price_snapshots_owner_organization_id_organizations_id_fk",
+          "tableFrom": "product_price_snapshots",
           "tableTo": "organizations",
           "columnsFrom": [
-            "organization_id"
+            "owner_organization_id"
           ],
           "columnsTo": [
             "id"
@@ -5967,12 +5801,12 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "ai_suggestions_requested_by_user_id_users_id_fk": {
-          "name": "ai_suggestions_requested_by_user_id_users_id_fk",
-          "tableFrom": "ai_suggestions",
-          "tableTo": "users",
+        "product_price_snapshots_supplier_organization_id_organizations_id_fk": {
+          "name": "product_price_snapshots_supplier_organization_id_organizations_id_fk",
+          "tableFrom": "product_price_snapshots",
+          "tableTo": "organizations",
           "columnsFrom": [
-            "requested_by_user_id"
+            "supplier_organization_id"
           ],
           "columnsTo": [
             "id"
@@ -5980,12 +5814,12 @@
           "onDelete": "set null",
           "onUpdate": "no action"
         },
-        "ai_suggestions_reviewed_by_user_id_users_id_fk": {
-          "name": "ai_suggestions_reviewed_by_user_id_users_id_fk",
-          "tableFrom": "ai_suggestions",
-          "tableTo": "users",
+        "product_price_snapshots_offer_id_supplier_offers_id_fk": {
+          "name": "product_price_snapshots_offer_id_supplier_offers_id_fk",
+          "tableFrom": "product_price_snapshots",
+          "tableTo": "supplier_offers",
           "columnsFrom": [
-            "reviewed_by_user_id"
+            "offer_id"
           ],
           "columnsTo": [
             "id"
@@ -5993,12 +5827,51 @@
           "onDelete": "set null",
           "onUpdate": "no action"
         },
-        "ai_suggestions_applied_by_user_id_users_id_fk": {
-          "name": "ai_suggestions_applied_by_user_id_users_id_fk",
-          "tableFrom": "ai_suggestions",
-          "tableTo": "users",
+        "product_price_snapshots_quote_id_quotes_id_fk": {
+          "name": "product_price_snapshots_quote_id_quotes_id_fk",
+          "tableFrom": "product_price_snapshots",
+          "tableTo": "quotes",
           "columnsFrom": [
-            "applied_by_user_id"
+            "quote_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "product_price_snapshots_quote_item_id_quote_items_id_fk": {
+          "name": "product_price_snapshots_quote_item_id_quote_items_id_fk",
+          "tableFrom": "product_price_snapshots",
+          "tableTo": "quote_items",
+          "columnsFrom": [
+            "quote_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "product_price_snapshots_purchase_order_id_purchase_orders_id_fk": {
+          "name": "product_price_snapshots_purchase_order_id_purchase_orders_id_fk",
+          "tableFrom": "product_price_snapshots",
+          "tableTo": "purchase_orders",
+          "columnsFrom": [
+            "purchase_order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "product_price_snapshots_purchase_order_item_id_purchase_order_items_id_fk": {
+          "name": "product_price_snapshots_purchase_order_item_id_purchase_order_items_id_fk",
+          "tableFrom": "product_price_snapshots",
+          "tableTo": "purchase_order_items",
+          "columnsFrom": [
+            "purchase_order_item_id"
           ],
           "columnsTo": [
             "id"
@@ -6010,83 +5883,11 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "ai_suggestions_confidence_range": {
-          "name": "ai_suggestions_confidence_range",
-          "value": "\"ai_suggestions\".\"confidence_score\" is null or (\"ai_suggestions\".\"confidence_score\" >= 0 and \"ai_suggestions\".\"confidence_score\" <= 1)"
-        },
-        "ai_suggestions_review_requires_timestamp": {
-          "name": "ai_suggestions_review_requires_timestamp",
-          "value": "\"ai_suggestions\".\"review_status\" not in ('APPROVED', 'REJECTED') or \"ai_suggestions\".\"reviewed_at\" is not null"
-        },
-        "ai_suggestions_applied_requires_review": {
-          "name": "ai_suggestions_applied_requires_review",
-          "value": "\"ai_suggestions\".\"review_status\" <> 'APPLIED' or (\"ai_suggestions\".\"reviewed_at\" is not null and \"ai_suggestions\".\"applied_at\" is not null)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": true
     }
   },
   "enums": {
-    "public.ai_confidence_band": {
-      "name": "ai_confidence_band",
-      "schema": "public",
-      "values": [
-        "HIGH",
-        "MEDIUM",
-        "LOW",
-        "NONE"
-      ]
-    },
-    "public.ai_review_status": {
-      "name": "ai_review_status",
-      "schema": "public",
-      "values": [
-        "PENDING_REVIEW",
-        "LOW_CONFIDENCE",
-        "PROVIDER_UNAVAILABLE",
-        "APPROVED",
-        "REJECTED",
-        "APPLIED",
-        "EXPIRED"
-      ]
-    },
-    "public.ai_suggestion_domain": {
-      "name": "ai_suggestion_domain",
-      "schema": "public",
-      "values": [
-        "CATALOG_DESCRIPTION",
-        "CATALOG_ALIAS",
-        "CATEGORY_CLASSIFICATION",
-        "RFQ_DRAFT",
-        "REQUISITION_DRAFT",
-        "SUPPLIER_PROFILE_COPY",
-        "COMMERCIAL_ACTION"
-      ]
-    },
-    "public.ai_suggestion_event_type": {
-      "name": "ai_suggestion_event_type",
-      "schema": "public",
-      "values": [
-        "GENERATED",
-        "PROVIDER_FAILED",
-        "FLAGGED_LOW_CONFIDENCE",
-        "APPROVED",
-        "REJECTED",
-        "APPLIED",
-        "APPLY_DENIED",
-        "EXPIRED"
-      ]
-    },
-    "public.ai_suggestion_origin": {
-      "name": "ai_suggestion_origin",
-      "schema": "public",
-      "values": [
-        "AI_GENERATED",
-        "RULE_BASED",
-        "HYBRID"
-      ]
-    },
     "public.audit_outcome": {
       "name": "audit_outcome",
       "schema": "public",
@@ -6281,6 +6082,23 @@
       "values": [
         "PUBLIC_PRICE",
         "ON_QUOTE"
+      ]
+    },
+    "public.price_snapshot_source": {
+      "name": "price_snapshot_source",
+      "schema": "public",
+      "values": [
+        "PUBLIC_OFFER",
+        "OWN_QUOTE",
+        "PURCHASED_ORDER"
+      ]
+    },
+    "public.price_snapshot_visibility": {
+      "name": "price_snapshot_visibility",
+      "schema": "public",
+      "values": [
+        "PUBLIC",
+        "TENANT_PRIVATE"
       ]
     },
     "public.product_media_review_status": {
