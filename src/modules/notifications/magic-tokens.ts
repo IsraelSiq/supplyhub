@@ -1,8 +1,8 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { isIP } from "node:net";
-import { and, count, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, eq, gt, isNull, sql } from "drizzle-orm";
 import type { Database } from "@/db";
-import { auditLogs, rfqInvites, rfqs } from "@/db/schema";
+import { auditLogs, organizations, rfqInvites, rfqs } from "@/db/schema";
 import { recordAuditEvent } from "@/modules/audit";
 
 const DAY_MS = 86_400_000;
@@ -31,6 +31,7 @@ export type MagicInvite = Pick<
   | "viewedAt"
 > & {
   rfqStatus: typeof rfqs.$inferSelect.status;
+  supplierStatus: typeof organizations.$inferSelect.status;
   deadlineAt: Date | null;
 };
 
@@ -60,7 +61,11 @@ export interface MagicTokenTransaction {
     scope: { id: string } | { rfqId: string },
     now: Date,
   ): Promise<Pick<MagicInvite, "id" | "supplierOrganizationId">[]>;
-  countAttempts(ip: string | null, since: Date): Promise<number>;
+  countAttempts(
+    ip: string | null,
+    since: Date,
+    inviteId?: string,
+  ): Promise<number>;
   audit(entry: AuditEntry): Promise<void>;
 }
 
@@ -88,10 +93,15 @@ export function createDrizzleMagicTokenStore(
                 revokedAt: rfqInvites.revokedAt,
                 viewedAt: rfqInvites.viewedAt,
                 rfqStatus: rfqs.status,
+                supplierStatus: organizations.status,
                 deadlineAt: rfqs.deadlineAt,
               })
               .from(rfqInvites)
               .innerJoin(rfqs, eq(rfqs.id, rfqInvites.rfqId))
+              .innerJoin(
+                organizations,
+                eq(organizations.id, rfqInvites.supplierOrganizationId),
+              )
               .where(
                 "id" in lookup
                   ? eq(rfqInvites.id, lookup.id)
@@ -133,10 +143,10 @@ export function createDrizzleMagicTokenStore(
                 supplierOrganizationId: rfqInvites.supplierOrganizationId,
               });
           },
-          async countAttempts(ip, since) {
+          async countAttempts(ip, since, inviteId) {
             const bucket = ip ? sql`host(${ip}::inet)` : sql`'unknown'`;
             await tx.execute(
-              sql`select pg_advisory_xact_lock(hashtextextended('supplyhub:magic-token:' || ${bucket}, 0))`,
+              sql`select pg_advisory_xact_lock(hashtextextended('supplyhub:magic-token:' || ${bucket} || ':' || ${inviteId ?? "rejected"}, 0))`,
             );
             const [attempts] = await tx
               .select({ total: count() })
@@ -144,8 +154,11 @@ export function createDrizzleMagicTokenStore(
               .where(
                 and(
                   eq(auditLogs.entityType, entityType),
-                  ip
-                    ? inArray(auditLogs.action, [verified, rejected])
+                  inviteId
+                    ? and(
+                        eq(auditLogs.action, verified),
+                        eq(auditLogs.entityId, inviteId),
+                      )
                     : eq(auditLogs.action, rejected),
                   ip ? eq(auditLogs.ip, ip) : isNull(auditLogs.ip),
                   gt(auditLogs.createdAt, since),
@@ -190,10 +203,18 @@ export class TokenRateLimiter {
     }
   }
 
-  async allows(tx: MagicTokenTransaction, ip: string | null, now: Date) {
+  async allows(
+    tx: MagicTokenTransaction,
+    ip: string | null,
+    now: Date,
+    inviteId?: string,
+  ) {
     return (
-      (await tx.countAttempts(ip, new Date(now.getTime() - this.windowMs))) <
-      this.maxAttempts
+      (await tx.countAttempts(
+        ip,
+        new Date(now.getTime() - this.windowMs),
+        inviteId,
+      )) < this.maxAttempts
     );
   }
 }
@@ -225,6 +246,7 @@ function inactiveReason(
   )
     return "expired";
   if (
+    invite.supplierStatus === "SUSPENDED" ||
     invite.rfqStatus !== "OPEN" ||
     (invite.status !== "PENDING" && invite.status !== "VIEWED")
   ) {
@@ -306,9 +328,6 @@ export class MagicTokenService {
     const ip =
       callerIp && !callerIp.includes("%") && isIP(callerIp) ? callerIp : null;
     return this.store.transaction(async (tx) => {
-      if (ip !== null && !(await this.limiter.allows(tx, ip, this.clock()))) {
-        return { ok: false, reason: "rate_limited" };
-      }
       const invite = tokenPattern.test(token)
         ? await tx.findInvite({ hash: hashMagicToken(token) })
         : undefined;
@@ -326,7 +345,7 @@ export class MagicTokenService {
         createdAt: now,
       };
       if (!invite || reason) {
-        if (ip === null && !(await this.limiter.allows(tx, ip, now))) {
+        if (!(await this.limiter.allows(tx, ip, now))) {
           return { ok: false, reason: "rate_limited" };
         }
         await tx.audit({
@@ -335,6 +354,9 @@ export class MagicTokenService {
           metadata: { reason: reason ?? "invalid" },
         });
         return { ok: false, reason: reason ?? "invalid" };
+      }
+      if (!(await this.limiter.allows(tx, ip, now, invite.id))) {
+        return { ok: false, reason: "rate_limited" };
       }
       if (invite.status === "PENDING") await tx.markViewed(invite.id, now);
       await tx.audit({ ...context, action: verified });

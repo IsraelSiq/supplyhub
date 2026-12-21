@@ -25,6 +25,7 @@ function setup() {
     revokedAt: null,
     viewedAt: null,
     rfqStatus: "OPEN",
+    supplierStatus: "ACTIVE",
     deadlineAt: null,
   };
   const other: MagicInvite = { ...invite, id: anotherId };
@@ -61,13 +62,15 @@ function setup() {
       });
       return rows;
     },
-    async countAttempts(ip, since) {
+    async countAttempts(ip, since, knownInvite) {
       return entries.filter(
         (entry) =>
           entry.ip === ip &&
           entry.createdAt! > since &&
-          (entry.action === "magic_token.rejected" ||
-            (ip !== null && entry.action === "magic_token.verified")),
+          (knownInvite
+            ? entry.action === "magic_token.verified" &&
+              entry.entityId === knownInvite
+            : entry.action === "magic_token.rejected"),
       ).length;
     },
     async audit(entry) {
@@ -204,8 +207,12 @@ describe("MagicTokenService", () => {
     await expect(
       service.verifyToken(generateMagicToken(), ip),
     ).resolves.toEqual({ ok: false, reason: "rate_limited" });
-    expect(tx.findInvite).toHaveBeenCalledTimes(1);
+    expect(tx.findInvite).toHaveBeenCalledTimes(2);
     expect(entries).toEqual(entriesBeforeLimit);
+    const { token } = await service.issueToken(inviteId);
+    await expect(service.verifyToken(token, ip)).resolves.toMatchObject({
+      ok: true,
+    });
     await expect(service.verifyToken("wrong", "192.0.2.2")).resolves.toEqual(
       invalid,
     );
@@ -238,5 +245,25 @@ describe("MagicTokenService", () => {
       reason: "rate_limited",
     });
     expect(entries).toHaveLength(beforeLimit.length + 1);
+  });
+
+  it("keeps active invitations on independent quotas for the same IP", async () => {
+    const { service } = setup();
+    const { token: first } = await service.issueToken(inviteId);
+    const { token: second } = await service.issueToken(anotherId);
+    const ip = "192.0.2.1";
+    await expect(service.verifyToken(first, ip)).resolves.toMatchObject({
+      ok: true,
+    });
+    await expect(service.verifyToken(first, ip)).resolves.toMatchObject({
+      ok: true,
+    });
+    await expect(service.verifyToken(first, ip)).resolves.toEqual({
+      ok: false,
+      reason: "rate_limited",
+    });
+    await expect(service.verifyToken(second, ip)).resolves.toMatchObject({
+      ok: true,
+    });
   });
 });

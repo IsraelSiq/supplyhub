@@ -8,18 +8,22 @@ import {
   sessionFromCookie,
 } from "@/modules/auth-orgs/http";
 import { loginInput } from "@/modules/auth-orgs/validation";
+import { limitRoute } from "@/modules/platform/rate-limit";
 
-export function POST(request: Request) {
-  return respond(async (correlationId) => {
-    assertSameOrigin(request);
-    const input = await readInput(request, loginInput);
-    return authResponse(
-      await login(
-        input,
-        getClientIp(request),
-        await sessionFromCookie(),
-        correlationId,
-      ),
-    );
-  }, request);
-}
+export const POST = limitRoute(
+  "POST /api/auth/login",
+  function POST(request: Request) {
+    return respond(async (correlationId) => {
+      assertSameOrigin(request);
+      const input = await readInput(request, loginInput);
+      return authResponse(
+        await login(
+          input,
+          getClientIp(request),
+          await sessionFromCookie(),
+          correlationId,
+        ),
+      );
+    }, request);
+  },
+);

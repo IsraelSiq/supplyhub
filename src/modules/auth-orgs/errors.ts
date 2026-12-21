@@ -11,6 +11,15 @@ export class AuthError extends Error {
   }
 }
 
+export class AuthRateLimitError extends AuthError {
+  constructor(
+    public readonly resetsAt: Date,
+    public readonly limit: number,
+  ) {
+    super(429, "Muitas tentativas. Aguarde alguns minutos.");
+  }
+}
+
 export function isUniqueViolation(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   if ("code" in error && error.code === "23505") return true;

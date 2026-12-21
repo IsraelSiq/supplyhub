@@ -43,7 +43,7 @@ export const organizations = pgTable(
     uniqueIndex("organizations_cnpj_uq").on(t.cnpj),
     index("organizations_state_idx").on(t.state),
   ],
-);
+).enableRLS();
 
 export const users = pgTable(
   "users",
@@ -57,7 +57,7 @@ export const users = pgTable(
     ...timestamps,
   },
   (t) => [uniqueIndex("users_email_uq").on(t.email)],
-);
+).enableRLS();
 
 export const memberships = pgTable(
   "memberships",
@@ -76,7 +76,7 @@ export const memberships = pgTable(
     uniqueIndex("memberships_org_user_uq").on(t.organizationId, t.userId),
     index("memberships_user_idx").on(t.userId),
   ],
-);
+).enableRLS();
 
 export const supplierCoverageAreas = pgTable(
   "supplier_coverage_areas",
@@ -96,7 +96,7 @@ export const supplierCoverageAreas = pgTable(
     index("supplier_coverage_areas_org_idx").on(t.organizationId),
     index("supplier_coverage_areas_state_idx").on(t.type, t.state),
   ],
-);
+).enableRLS();
 
 export const organizationAddresses = pgTable(
   "organization_addresses",
@@ -113,37 +113,55 @@ export const organizationAddresses = pgTable(
     ...timestamps,
   },
   (t) => [index("organization_addresses_org_idx").on(t.organizationId)],
-);
+).enableRLS();
 
 export const authSchema = pgSchema("supplyhub_auth");
 
-export const authCredentials = authSchema.table("auth_credentials", {
-  userId: uuid("user_id")
-    .primaryKey()
-    .references(() => users.id, { onDelete: "cascade" }),
-  passwordHash: text("password_hash").notNull(),
-});
+export const authCredentials = authSchema
+  .table("auth_credentials", {
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    passwordHash: text("password_hash").notNull(),
+  })
+  .enableRLS();
 
-export const authSessions = authSchema.table(
-  "auth_sessions",
-  {
-    tokenHash: char("token_hash", { length: 64 }).primaryKey(),
-    membershipId: uuid("membership_id")
-      .notNull()
-      .references(() => memberships.id, { onDelete: "cascade" }),
-    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-    revokedAt: timestamp("revoked_at", { withTimezone: true }),
-    revokedReason: varchar("revoked_reason", { length: 40 }),
-  },
-  (t) => [index("auth_sessions_expires_at_idx").on(t.expiresAt)],
-);
+export const authSessions = authSchema
+  .table(
+    "auth_sessions",
+    {
+      tokenHash: char("token_hash", { length: 64 }).primaryKey(),
+      membershipId: uuid("membership_id")
+        .notNull()
+        .references(() => memberships.id, { onDelete: "cascade" }),
+      expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+      revokedAt: timestamp("revoked_at", { withTimezone: true }),
+      revokedReason: varchar("revoked_reason", { length: 40 }),
+    },
+    (t) => [index("auth_sessions_expires_at_idx").on(t.expiresAt)],
+  )
+  .enableRLS();
 
-export const authLoginAttempts = authSchema.table(
-  "auth_login_attempts",
-  {
-    email: text("email").primaryKey(),
-    attempts: integer("attempts").notNull(),
-    resetsAt: timestamp("resets_at", { withTimezone: true }).notNull(),
-  },
-  (t) => [index("auth_login_attempts_resets_at_idx").on(t.resetsAt)],
-);
+export const authLoginAttempts = authSchema
+  .table(
+    "auth_login_attempts",
+    {
+      email: text("email").primaryKey(),
+      attempts: integer("attempts").notNull(),
+      resetsAt: timestamp("resets_at", { withTimezone: true }).notNull(),
+    },
+    (t) => [index("auth_login_attempts_resets_at_idx").on(t.resetsAt)],
+  )
+  .enableRLS();
+
+export const routeRateLimitBuckets = authSchema
+  .table(
+    "route_rate_limit_buckets",
+    {
+      key: varchar("key", { length: 64 }).primaryKey(),
+      attempts: integer("attempts").notNull(),
+      resetsAt: timestamp("resets_at", { withTimezone: true }).notNull(),
+    },
+    (t) => [index("route_rate_limit_buckets_resets_at_idx").on(t.resetsAt)],
+  )
+  .enableRLS();

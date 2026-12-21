@@ -45,7 +45,7 @@ export const rfqs = pgTable(
     ...timestamps,
   },
   (t) => [index("rfqs_buyer_status_idx").on(t.buyerOrganizationId, t.status)],
-);
+).enableRLS();
 
 export const rfqItems = pgTable(
   "rfq_items",
@@ -66,7 +66,7 @@ export const rfqItems = pgTable(
     ...timestamps,
   },
   (t) => [index("rfq_items_rfq_idx").on(t.rfqId)],
-);
+).enableRLS();
 
 export const rfqInvites = pgTable(
   "rfq_invites",
@@ -99,4 +99,4 @@ export const rfqInvites = pgTable(
     uniqueIndex("rfq_invites_magic_token_hash_uq").on(t.magicTokenHash),
     index("rfq_invites_supplier_idx").on(t.supplierOrganizationId, t.status),
   ],
-);
+).enableRLS();

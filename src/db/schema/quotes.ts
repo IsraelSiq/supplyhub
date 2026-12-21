@@ -50,7 +50,7 @@ export const quotes = pgTable(
     index("quotes_rfq_idx").on(t.rfqId),
     index("quotes_supplier_idx").on(t.supplierOrganizationId),
   ],
-);
+).enableRLS();
 
 export const quoteItems = pgTable(
   "quote_items",
@@ -81,7 +81,7 @@ export const quoteItems = pgTable(
   (t) => [
     uniqueIndex("quote_items_quote_rfq_item_uq").on(t.quoteId, t.rfqItemId),
   ],
-);
+).enableRLS();
 
 export const quoteItemDiscountTiers = pgTable(
   "quote_item_discount_tiers",
@@ -101,7 +101,7 @@ export const quoteItemDiscountTiers = pgTable(
       t.minQuantity,
     ),
   ],
-);
+).enableRLS();
 
 export const quotePaymentTerms = pgTable(
   "quote_payment_terms",
@@ -121,4 +121,4 @@ export const quotePaymentTerms = pgTable(
     ...timestamps,
   },
   (t) => [index("quote_payment_terms_quote_idx").on(t.quoteId)],
-);
+).enableRLS();

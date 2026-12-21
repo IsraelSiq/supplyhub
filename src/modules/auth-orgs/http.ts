@@ -9,7 +9,11 @@ import {
   runWithCorrelationId,
   withCorrelationHeader,
 } from "@/modules/audit";
-import { AuthError, SUSPENDED_ORGANIZATION_MESSAGE } from "./errors";
+import {
+  AuthError,
+  AuthRateLimitError,
+  SUSPENDED_ORGANIZATION_MESSAGE,
+} from "./errors";
 import {
   getSessionStatus,
   sessionCookie,
@@ -165,8 +169,8 @@ export async function readInput<T>(
 export async function respond(
   run: (correlationId: string) => Promise<NextResponse>,
   request?: Request,
+  correlationId = resolveCorrelationId(request),
 ) {
-  const correlationId = resolveCorrelationId(request);
   try {
     const response = await runWithCorrelationId(correlationId, () =>
       run(correlationId),
@@ -174,16 +178,27 @@ export async function respond(
     return withCorrelationHeader(response, correlationId);
   } catch (error) {
     if (error instanceof AuthError) {
-      return withCorrelationHeader(
-        json(
-          {
-            error: error.message,
-            ...(error.code ? { code: error.code } : {}),
-          },
-          error.status,
-        ),
-        correlationId,
+      const response = json(
+        {
+          error: error.message,
+          ...(error.code ? { code: error.code } : {}),
+        },
+        error.status,
       );
+      if (error instanceof AuthRateLimitError) {
+        const reset = error.resetsAt.getTime();
+        response.headers.set("X-RateLimit-Limit", String(error.limit));
+        response.headers.set("X-RateLimit-Remaining", "0");
+        response.headers.set(
+          "X-RateLimit-Reset",
+          String(Math.ceil(reset / 1000)),
+        );
+        response.headers.set(
+          "Retry-After",
+          String(Math.max(1, Math.ceil((reset - Date.now()) / 1000))),
+        );
+      }
+      return withCorrelationHeader(response, correlationId);
     }
     console.error("Falha inesperada em auth-orgs.");
     return withCorrelationHeader(

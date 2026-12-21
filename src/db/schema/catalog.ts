@@ -37,7 +37,7 @@ export const segments = pgTable(
     ...timestamps,
   },
   (t) => [uniqueIndex("segments_slug_uq").on(t.slug)],
-);
+).enableRLS();
 
 export const categories = pgTable(
   "categories",
@@ -68,7 +68,7 @@ export const categories = pgTable(
     uniqueIndex("categories_segment_slug_uq").on(t.segmentId, t.slug),
     index("categories_parent_idx").on(t.parentId),
   ],
-);
+).enableRLS();
 
 export const canonicalProducts = pgTable(
   "canonical_products",
@@ -99,7 +99,7 @@ export const canonicalProducts = pgTable(
     index("canonical_products_category_idx").on(t.categoryId),
     index("canonical_products_gtin_ean_idx").on(t.gtinEan),
   ],
-);
+).enableRLS();
 
 export const productAliases = pgTable(
   "product_aliases",
@@ -114,7 +114,7 @@ export const productAliases = pgTable(
   (t) => [
     uniqueIndex("product_aliases_product_alias_uq").on(t.productId, t.alias),
   ],
-);
+).enableRLS();
 
 export const supplierOffers = pgTable(
   "supplier_offers",
@@ -146,7 +146,7 @@ export const supplierOffers = pgTable(
     ),
     index("supplier_offers_product_idx").on(t.productId),
   ],
-);
+).enableRLS();
 
 export const supplierOfferPriceTiers = pgTable(
   "supplier_offer_price_tiers",
@@ -166,4 +166,4 @@ export const supplierOfferPriceTiers = pgTable(
       t.minQuantity,
     ),
   ],
-);
+).enableRLS();
