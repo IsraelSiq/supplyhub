@@ -155,6 +155,52 @@ export const RATE_LIMIT_POLICIES = {
   "GET /api/offers/export": { limit: 12, windowSeconds: 60, scope: "session" },
   "GET /api/offers/import": { limit: 30, windowSeconds: 60, scope: "ip" },
   "POST /api/offers/import": { limit: 10, windowSeconds: 60, scope: "session" },
+  "GET /api/offers/import/jobs": {
+    limit: 60,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "POST /api/offers/import/jobs": {
+    limit: 10,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "GET /api/offers/import/jobs/[id]": {
+    limit: 60,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "POST /api/offers/import/jobs/[id]/reprocess": {
+    limit: 10,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "GET /api/offers/import/mappings": {
+    limit: 60,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "POST /api/offers/import/mappings": {
+    limit: 20,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "DELETE /api/offers/import/mappings/[id]": {
+    limit: 20,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "GET /api/offers/import/xlsx": { limit: 30, windowSeconds: 60, scope: "ip" },
+  "POST /api/offers/import/xlsx/preview": {
+    limit: 20,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "POST /api/ingestion/process": {
+    limit: 30,
+    windowSeconds: 60,
+    scope: "worker",
+  },
   "GET /api/lgpd/requests": { limit: 60, windowSeconds: 60, scope: "session" },
   "POST /api/lgpd/requests": { limit: 10, windowSeconds: 60, scope: "session" },
   "GET /api/lgpd/requests/[id]/export": {

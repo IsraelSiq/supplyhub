@@ -13,6 +13,7 @@ import {
   Upload,
   XCircle,
 } from "lucide-react";
+import { CatalogXlsxImportPanel } from "@/components/catalog-xlsx-import-panel";
 import { OfferAvailabilityBadge } from "@/components/offer-availability-badge";
 import { ProductMediaManager } from "@/components/product-media-manager";
 import { RestrictedBadge } from "@/components/restricted-badge";
@@ -1367,6 +1368,7 @@ export function SupplierCatalogClient({
 
       {activeTab === "csv" && (
         <div className="space-y-4">
+          <CatalogXlsxImportPanel supplierId={supplierId} />
           <Card>
             <CardHeader>
               <div className="flex flex-wrap items-center justify-between gap-2">

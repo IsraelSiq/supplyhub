@@ -63,6 +63,7 @@ export const offerAvailabilityStatus = pgEnum("offer_availability_status", [
 export const offerAvailabilitySource = pgEnum("offer_availability_source", [
   "MANUAL",
   "CSV_IMPORT",
+  "XLSX_IMPORT",
   "API",
 ]);
 
@@ -235,7 +236,6 @@ export const priceSnapshotVisibility = pgEnum("price_snapshot_visibility", [
   "PUBLIC",
   "TENANT_PRIVATE",
 ]);
-
 export const aiSuggestionOrigin = pgEnum("ai_suggestion_origin", [
   "AI_GENERATED",
   "RULE_BASED",
@@ -278,4 +278,39 @@ export const aiSuggestionEventType = pgEnum("ai_suggestion_event_type", [
   "APPLIED",
   "APPLY_DENIED",
   "EXPIRED",
+]);
+
+export const ingestionSourceType = pgEnum("ingestion_source_type", [
+  "CSV",
+  "XLSX",
+]);
+
+export const ingestionJobStatus = pgEnum("ingestion_job_status", [
+  "QUEUED",
+  "RUNNING",
+  "COMPLETED",
+  "PARTIAL_FAILURE",
+  "FAILED",
+  "CANCELLED",
+]);
+
+export const ingestionJobStage = pgEnum("ingestion_job_stage", [
+  "COLLECTING",
+  "EXTRACTING",
+  "NORMALIZING",
+  "VALIDATING",
+  "DEDUPLICATING",
+  "ENRICHING",
+  "PUBLISHING",
+  "COMPLETED",
+  "FAILED",
+]);
+
+export const ingestionItemStatus = pgEnum("ingestion_item_status", [
+  "PENDING",
+  "VALID",
+  "PUBLISHED",
+  "DUPLICATE",
+  "SKIPPED",
+  "ERROR",
 ]);
