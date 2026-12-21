@@ -88,7 +88,7 @@ export async function PATCH(
         ip: getClientIp(request),
         metadata: {
           status: offer.availability.status,
-          quantity: offer.availability.reportedQuantity,
+          quantity: offer.availability.quantity,
           availabilitySource: offer.availability.source,
         },
       });

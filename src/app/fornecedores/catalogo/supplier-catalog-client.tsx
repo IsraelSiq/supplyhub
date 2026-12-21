@@ -240,8 +240,8 @@ export function SupplierCatalogClient({
     setMinOrderQuantity(String(offer.minOrderQuantity));
     setAvailabilityStatus(offer.availability.status);
     setAvailabilityQuantity(
-      offer.availability.reportedQuantity !== null
-        ? String(offer.availability.reportedQuantity)
+      offer.availability.quantity !== null
+        ? String(offer.availability.quantity)
         : "",
     );
     setTiers(

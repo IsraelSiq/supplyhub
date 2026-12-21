@@ -92,7 +92,7 @@ export async function POST(request: Request) {
           previousStatus: null,
           status: offer.availability.status,
           previousQuantity: null,
-          quantity: offer.availability.reportedQuantity,
+          quantity: offer.availability.quantity,
           availabilitySource: offer.availability.source,
         },
       });

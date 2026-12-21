@@ -554,12 +554,21 @@ export async function updateOffer(
   const availabilityChanged =
     input.availabilityStatus !== undefined ||
     input.availabilityQuantity !== undefined;
+  let storedPreviousQuantity: number | null = existing.availability.quantity;
+  if (availabilityChanged) {
+    const [rawOffer] = await db
+      .select({ availabilityQuantity: supplierOffers.availabilityQuantity })
+      .from(supplierOffers)
+      .where(eq(supplierOffers.id, id))
+      .limit(1);
+    storedPreviousQuantity = rawOffer?.availabilityQuantity ?? null;
+  }
   const nextAvailabilityStatus =
     input.availabilityStatus ?? existing.availability.status;
   const rawNextQuantity =
     input.availabilityQuantity !== undefined
       ? input.availabilityQuantity
-      : existing.availability.reportedQuantity;
+      : storedPreviousQuantity;
   if (
     availabilityChanged &&
     (nextAvailabilityStatus === "AVAILABLE" ||
@@ -636,7 +645,7 @@ export async function updateOffer(
         actorUserId: context?.actorUserId ?? null,
         previousStatus: existing.availability.status,
         status: nextAvailabilityStatus,
-        previousQuantity: existing.availability.reportedQuantity,
+        previousQuantity: storedPreviousQuantity,
         quantity: nextAvailabilityQuantity,
         source: nextAvailabilitySource,
         note: input.availabilityNote ?? null,
@@ -660,6 +669,12 @@ export async function updateOfferAvailability(
 }> {
   const input = updateOfferAvailabilitySchema.parse(rawInput);
   const existing = await getOfferById(db, id);
+  const [rawOffer] = await db
+    .select({ availabilityQuantity: supplierOffers.availabilityQuantity })
+    .from(supplierOffers)
+    .where(eq(supplierOffers.id, id))
+    .limit(1);
+  const previousQuantity = rawOffer?.availabilityQuantity ?? null;
   const nextQuantity = normalizeAvailabilityQuantity(
     input.status,
     input.quantity,
@@ -686,7 +701,7 @@ export async function updateOfferAvailability(
         actorUserId: context?.actorUserId ?? null,
         previousStatus: existing.availability.status,
         status: input.status,
-        previousQuantity: existing.availability.reportedQuantity,
+        previousQuantity,
         quantity: nextQuantity,
         source: input.source,
         note: input.note ?? null,
@@ -700,7 +715,7 @@ export async function updateOfferAvailability(
   return {
     offer,
     previousStatus: existing.availability.status,
-    previousQuantity: existing.availability.reportedQuantity,
+    previousQuantity,
     historyEntry,
   };
 }

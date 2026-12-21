@@ -52,10 +52,6 @@ export type OfferAvailabilityView = {
    * or STALE so stale/unknown availability is never displayed as 0 or available.
    */
   quantity: number | null;
-  /**
-   * Raw stored quantity for supplier editing forms only.
-   */
-  reportedQuantity: number | null;
   updatedAt: Date | null;
   source: OfferAvailabilitySource;
   isStale: boolean;
@@ -165,7 +161,6 @@ export function resolveOfferAvailability(params: {
     status: params.status,
     effectiveStatus,
     quantity,
-    reportedQuantity: params.quantity,
     updatedAt: params.updatedAt,
     source: params.source,
     isStale,

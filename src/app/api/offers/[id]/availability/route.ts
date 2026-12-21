@@ -69,7 +69,7 @@ export async function PATCH(
         previousStatus: result.previousStatus,
         status: result.offer.availability.status,
         previousQuantity: result.previousQuantity,
-        quantity: result.offer.availability.reportedQuantity,
+        quantity: result.historyEntry.quantity,
         availabilitySource: result.offer.availability.source,
         historyId: result.historyEntry.id,
       },
