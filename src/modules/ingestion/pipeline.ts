@@ -42,6 +42,7 @@ import {
 import { neutralizeSpreadsheetFormula } from "@/modules/catalog/spreadsheet-safety";
 import type { BaseUnit } from "@/modules/catalog/units";
 import { createDrizzleOutboxStore } from "@/modules/notifications/outbox";
+import { recordPublicOfferPriceSnapshots } from "@/modules/price-history/recording";
 import {
   createStructuredLogger,
   sanitizeOperationalError,
@@ -1277,6 +1278,8 @@ export async function executeCatalogIngestionJob(
           "company:read",
           async (tx) => {
             let productId = row.matchedProduct?.id;
+            let productBaseUnit =
+              row.matchedProduct?.baseUnit ?? parsed.baseUnit;
             let createdProduct: IndexedProduct | null = null;
 
             if (!productId) {
@@ -1310,6 +1313,7 @@ export async function executeCatalogIngestionJob(
                   );
                 }
                 productId = batchMatch.id;
+                productBaseUnit = batchMatch.baseUnit;
               }
             }
 
@@ -1484,7 +1488,10 @@ export async function executeCatalogIngestionJob(
                   updatedAt: sql`now()`,
                 },
               })
-              .returning({ id: supplierOffers.id });
+              .returning({
+                id: supplierOffers.id,
+                isActive: supplierOffers.isActive,
+              });
 
             if (nextAvailabilityStatus !== null) {
               await tx.insert(supplierOfferAvailabilityHistory).values({
@@ -1517,6 +1524,32 @@ export async function executeCatalogIngestionJob(
                   unitPriceCents: tier.unitPriceCents,
                 })),
               );
+            }
+
+            if (upsertedOffer.isActive && parsed.priceMode === "PUBLIC_PRICE") {
+              const snapshotTiers = parsed.tiersProvided
+                ? parsed.tiers
+                : await tx
+                    .select({
+                      minQuantity: supplierOfferPriceTiers.minQuantity,
+                      maxQuantity: supplierOfferPriceTiers.maxQuantity,
+                      unitPriceCents: supplierOfferPriceTiers.unitPriceCents,
+                    })
+                    .from(supplierOfferPriceTiers)
+                    .where(
+                      eq(supplierOfferPriceTiers.offerId, upsertedOffer.id),
+                    );
+              await recordPublicOfferPriceSnapshots(tx, {
+                offerId: upsertedOffer.id,
+                productId,
+                supplierOrganizationId: job.supplierOrganizationId,
+                baseUnit: productBaseUnit,
+                packUnit: parsed.packUnit,
+                packQuantity: parsed.packQuantity,
+                minOrderQuantity: parsed.minOrderQuantity,
+                referencePriceCents: parsed.referencePriceCents,
+                tiers: snapshotTiers,
+              });
             }
 
             await tx
