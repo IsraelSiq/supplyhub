@@ -907,6 +907,11 @@ export async function applyAiSuggestion(
       );
     }
 
+    const combinedReason =
+      [input.confirmationSummary?.trim(), input.overwriteReason?.trim()]
+        .filter(Boolean)
+        .join(" | ") || null;
+
     await tx.insert(aiSuggestionEvents).values({
       suggestionId: existing.id,
       organizationId: tenant.organizationId,
@@ -914,14 +919,13 @@ export async function applyAiSuggestion(
       eventType: "APPLIED",
       fromStatus: "APPROVED",
       toStatus: "APPLIED",
-      reason:
-        input.confirmationSummary?.trim() ??
-        input.overwriteReason?.trim() ??
-        null,
+      reason: combinedReason,
       metadata: {
         overwritesConfirmedData: input.overwritesConfirmedData,
+        overwriteReason: input.overwriteReason?.trim() ?? null,
         requiresCommercialConfirmation: existing.requiresCommercialConfirmation,
         commercialActionConfirmed: input.commercialActionConfirmed,
+        confirmationSummary: input.confirmationSummary?.trim() ?? null,
       },
       createdAt: now,
     });
@@ -940,7 +944,9 @@ export async function applyAiSuggestion(
         targetEntityType: existing.targetEntityType,
         targetEntityId: existing.targetEntityId,
         overwritesConfirmedData: input.overwritesConfirmedData,
+        overwriteReason: input.overwriteReason?.trim() ?? null,
         commercialActionConfirmed: input.commercialActionConfirmed,
+        confirmationSummary: input.confirmationSummary?.trim() ?? null,
         reviewedByUserId: existing.reviewedByUserId,
       },
       createdAt: now,
