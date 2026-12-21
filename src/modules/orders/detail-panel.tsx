@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { errorText, requestJson } from "@/modules/rfq/client";
 import {
@@ -104,6 +104,10 @@ export function OrderDetailPanel({
   const [file, setFile] = useState<File | null>(null);
   const [location, setLocation] = useState("");
   const [receiptNotes, setReceiptNotes] = useState("");
+  const pendingReceiptRef = useRef<{
+    fingerprint: string;
+    key: string;
+  } | null>(null);
   const [quantities, setQuantities] = useState<
     Record<
       string,
@@ -197,12 +201,22 @@ export function OrderDetailPanel({
       if (!items.length) {
         throw new Error("Informe ao menos um item recebido ou rejeitado.");
       }
-      await requestJson(`/api/orders/${orderId}/receipts`, "POST", {
+      const payload = {
         location: location.trim(),
         notes: receiptNotes.trim() || undefined,
-        idempotencyKey: `ui-receipt-${crypto.randomUUID()}`,
         items,
+      };
+      const fingerprint = JSON.stringify(payload);
+      const idempotencyKey =
+        pendingReceiptRef.current?.fingerprint === fingerprint
+          ? pendingReceiptRef.current.key
+          : `ui-receipt-${crypto.randomUUID()}`;
+      pendingReceiptRef.current = { fingerprint, key: idempotencyKey };
+      await requestJson(`/api/orders/${orderId}/receipts`, "POST", {
+        ...payload,
+        idempotencyKey,
       });
+      pendingReceiptRef.current = null;
       setLocation("");
       setReceiptNotes("");
       setQuantities(
