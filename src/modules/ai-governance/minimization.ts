@@ -64,11 +64,23 @@ const INLINE_REDACTION_PATTERNS: readonly RegExp[] = [
   /\b[a-f0-9]{64}\b/gi,
 ];
 
+function hasSensitiveInlineValue(value: string): boolean {
+  return INLINE_REDACTION_PATTERNS.some((pattern) => {
+    pattern.lastIndex = 0;
+    return pattern.test(value);
+  });
+}
+
 function isExcludedKey(key: string): boolean {
+  if (hasSensitiveInlineValue(key)) return true;
   const normalized = key.toLowerCase().replace(/[^a-z0-9_]/g, "");
   return EXCLUDED_KEY_FRAGMENTS.some((fragment) =>
     normalized.includes(fragment),
   );
+}
+
+function sanitizeKeyLabel(key: string): string {
+  return hasSensitiveInlineValue(key) ? "[REDACTED_KEY]" : redactString(key);
 }
 
 function redactString(value: string): string {
@@ -122,7 +134,8 @@ function sanitizeValue(
     for (const [key, entry] of Object.entries(
       value as Record<string, unknown>,
     )) {
-      const fieldPath = pathPrefix ? `${pathPrefix}.${key}` : key;
+      const safeKey = sanitizeKeyLabel(key);
+      const fieldPath = pathPrefix ? `${pathPrefix}.${safeKey}` : safeKey;
       if (isExcludedKey(key)) {
         strippedFields.add(fieldPath);
         continue;
