@@ -91,7 +91,7 @@ export const POST = limitRoute(
         viewer,
         String(formData.get("supplierOrganizationId") ?? ""),
       );
-      const sheetName = String(formData.get("sheetName") ?? "").trim() || null;
+      const sheetName = String(formData.get("sheetName") ?? "") || null;
       const mappingId = String(formData.get("mappingId") ?? "").trim() || null;
       const columnMap = parseColumnMapField(formData.get("columnMap"));
       const bytes = new Uint8Array(await file.arrayBuffer());

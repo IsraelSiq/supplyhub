@@ -669,7 +669,7 @@ export function parseXlsxWorkbook(
   const sheets = parseWorkbookSheets(workbookXml, relsXml);
   const sheetNames = sheets.map((s) => s.name);
 
-  const requestedSheet = options.sheetName?.trim() || null;
+  const requestedSheet = options.sheetName || null;
   const selected = requestedSheet
     ? sheets.find((s) => s.name === requestedSheet)
     : sheets[0];

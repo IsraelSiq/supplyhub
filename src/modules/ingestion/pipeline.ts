@@ -779,7 +779,7 @@ export async function enqueueCatalogIngestionJob(
       }
 
       let resolvedColumnMap = params.columnMap ?? {};
-      let effectiveSheetName = params.sheetName?.trim() || null;
+      let effectiveSheetName = params.sheetName || null;
       if (params.mappingId) {
         const saved = await getImportMapping(
           tx,

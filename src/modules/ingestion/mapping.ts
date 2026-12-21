@@ -30,7 +30,7 @@ export const columnMapSchema = z.record(
 export const saveImportMappingSchema = z.object({
   name: z.string().trim().min(2).max(120),
   sourceType: z.enum(["CSV", "XLSX"]).default("XLSX"),
-  sheetName: z.string().trim().max(120).nullable().optional(),
+  sheetName: z.string().max(120).nullable().optional(),
   columnMap: columnMapSchema,
   isDefault: z.boolean().optional().default(false),
 });
