@@ -15,7 +15,11 @@ import { createCategory } from "./categories";
 import { importOffersFromCsv } from "./csv-import";
 import { createOffer } from "./offers";
 import { createProduct } from "./products";
-import { searchCatalog } from "./search";
+import {
+  offerMatchesPriceFilter,
+  parsePriceReaisToCents,
+  searchCatalog,
+} from "./search";
 
 async function canConnectDb(): Promise<boolean> {
   if (!process.env.DATABASE_URL) return false;
@@ -636,5 +640,225 @@ describe.skipIf(!hasDb)(
         'Preço da faixa "1+:21474836.48" excede o máximo de R$ 21.474.836,47.',
       );
     });
+
+    it("filters by min/max price across reference price and quantity tiers, handles ON_QUOTE, and combines with UF/CEP", async () => {
+      const db = getDb();
+
+      // Paper product has PUBLIC_PRICE offer from brSupplier (BRASIL):
+      // referencePriceCents = 2500, tiers: 1-9 => 2500, 10+ => 2200.
+      // Vet product has ON_QUOTE offer from rsSupplier (RS + SP/São Paulo).
+
+      // Matches via quantity tier (2200 <= 2300) even though referencePriceCents is 2500
+      const tierMatch = await searchCatalog(db, {
+        ean: "7899990005678",
+        minPriceCents: 2100,
+        maxPriceCents: 2300,
+      });
+      expect(tierMatch.items).toHaveLength(1);
+      expect(tierMatch.items[0].eligibleOffers).toHaveLength(1);
+
+      // Out of bounds (both 2500 and 2200 are < 2600)
+      const aboveMax = await searchCatalog(db, {
+        ean: "7899990005678",
+        minPriceCents: 2600,
+      });
+      expect(aboveMax.items).toHaveLength(0);
+
+      // Out of bounds (both 2500 and 2200 are > 2000)
+      const belowMin = await searchCatalog(db, {
+        ean: "7899990005678",
+        maxPriceCents: 2000,
+      });
+      expect(belowMin.items).toHaveLength(0);
+
+      // ON_QUOTE product is hidden by default when a price range is active
+      const onQuoteHidden = await searchCatalog(db, {
+        ean: "7899990001234",
+        cep: "90450-000",
+        minPriceCents: 100,
+        maxPriceCents: 50000,
+      });
+      expect(onQuoteHidden.items).toHaveLength(0);
+
+      // ON_QUOTE product is included when includeOnQuote is true, still respecting CEP coverage
+      const onQuoteIncludedRs = await searchCatalog(db, {
+        ean: "7899990001234",
+        cep: "90450-000",
+        minPriceCents: 100,
+        maxPriceCents: 50000,
+        includeOnQuote: true,
+      });
+      expect(onQuoteIncludedRs.items).toHaveLength(1);
+      expect(onQuoteIncludedRs.items[0].eligibleOffers[0].priceMode).toBe(
+        "ON_QUOTE",
+      );
+
+      // Same ON_QUOTE product in RJ (outside rsSupplier coverage) stays excluded even with includeOnQuote: true
+      const onQuoteIncludedRj = await searchCatalog(db, {
+        ean: "7899990001234",
+        state: "RJ",
+        minPriceCents: 100,
+        maxPriceCents: 50000,
+        includeOnQuote: true,
+      });
+      expect(onQuoteIncludedRj.items).toHaveLength(0);
+
+      // Add a cheaper RS-only offer to paperProduct to verify coverage + price apply to the SAME offer
+      await createOffer(db, {
+        supplierOrganizationId: rsSupplierId,
+        productId: paperProductId,
+        sku: `RS-A4-CHEAP-${Date.now().toString(36)}`,
+        priceMode: "PUBLIC_PRICE",
+        referencePriceCents: 1500,
+        packUnit: "RESMA",
+        packQuantity: 500,
+        minOrderQuantity: 1,
+        isActive: true,
+        tiers: [],
+      });
+
+      // In RS with max 1800: matches rsSupplier's 1500 offer (and hides brSupplier's 2500/2200 offer)
+      const rsCheap = await searchCatalog(db, {
+        ean: "7899990005678",
+        cep: "90450-000",
+        maxPriceCents: 1800,
+      });
+      expect(rsCheap.items).toHaveLength(1);
+      expect(rsCheap.items[0].eligibleOffers).toHaveLength(1);
+      expect(rsCheap.items[0].eligibleOffers[0].supplierOrganizationId).toBe(
+        rsSupplierId,
+      );
+
+      // In RJ with max 1800: brSupplier covers RJ but costs 2200+; rsSupplier costs 1500 but does not cover RJ => 0 results
+      const rjCheap = await searchCatalog(db, {
+        ean: "7899990005678",
+        state: "RJ",
+        maxPriceCents: 1800,
+      });
+      expect(rjCheap.items).toHaveLength(0);
+
+      // Offer whose matching tier is strictly below minOrderQuantity must not match the price filter
+      const [moqProduct] = await db
+        .insert(canonicalProducts)
+        .values({
+          name: "Produto MOQ Faixa",
+          gtinEan: "7899990007777",
+          categoryId: officeCatId,
+        })
+        .returning({ id: canonicalProducts.id });
+      await createOffer(db, {
+        supplierOrganizationId: brSupplierId,
+        productId: moqProduct.id,
+        sku: `MOQ-TIER-${Date.now().toString(36)}`,
+        priceMode: "PUBLIC_PRICE",
+        referencePriceCents: 5000,
+        packUnit: "UN",
+        packQuantity: 1,
+        minOrderQuantity: 10,
+        isActive: true,
+        tiers: [
+          { minQuantity: 1, maxQuantity: 5, unitPriceCents: 1200 },
+          { minQuantity: 10, maxQuantity: null, unitPriceCents: 4000 },
+        ],
+      });
+
+      const unreachableTier = await searchCatalog(db, {
+        ean: "7899990007777",
+        maxPriceCents: 1500,
+      });
+      expect(unreachableTier.items).toHaveLength(0);
+
+      const reachableTier = await searchCatalog(db, {
+        ean: "7899990007777",
+        minPriceCents: 3500,
+        maxPriceCents: 4500,
+      });
+      expect(reachableTier.items).toHaveLength(1);
+    });
+
+    it("paginates deterministically without duplicates or gaps when product names tie", async () => {
+      const db = getDb();
+      const tiedName = `EmpateDeterministic${Date.now().toString(36)}`;
+      const inserted = await db
+        .insert(canonicalProducts)
+        .values([
+          { name: tiedName, categoryId: officeCatId },
+          { name: tiedName, categoryId: officeCatId },
+          { name: tiedName, categoryId: officeCatId },
+        ])
+        .returning({ id: canonicalProducts.id });
+
+      const expectedIds = inserted.map((p) => p.id).sort();
+      const page1 = await searchCatalog(db, {
+        q: tiedName,
+        categoryId: officeCatId,
+        limit: 2,
+        offset: 0,
+      });
+      const page2 = await searchCatalog(db, {
+        q: tiedName,
+        categoryId: officeCatId,
+        limit: 2,
+        offset: 2,
+      });
+
+      const combinedIds = [...page1.items, ...page2.items].map((i) => i.id);
+      expect(combinedIds).toEqual(expectedIds);
+    });
   },
 );
+
+describe("price filter helpers", () => {
+  it("parses Brazilian and decimal currency strings into integer cents", () => {
+    expect(parsePriceReaisToCents("25")).toBe(2500);
+    expect(parsePriceReaisToCents("25,50")).toBe(2550);
+    expect(parsePriceReaisToCents("1.000")).toBe(100000);
+    expect(parsePriceReaisToCents("R$ 10.000")).toBe(1000000);
+    expect(parsePriceReaisToCents("1.250.000")).toBe(125000000);
+    expect(parsePriceReaisToCents("R$ 1.250,75")).toBe(125075);
+    expect(parsePriceReaisToCents("19.99")).toBe(1999);
+    expect(parsePriceReaisToCents("1.2345")).toBeUndefined();
+    expect(parsePriceReaisToCents("")).toBeUndefined();
+    expect(parsePriceReaisToCents("-10")).toBeUndefined();
+    expect(parsePriceReaisToCents("abc")).toBeUndefined();
+  });
+
+  it("evaluates PUBLIC_PRICE tiers and ON_QUOTE offers accurately", () => {
+    expect(
+      offerMatchesPriceFilter(
+        {
+          priceMode: "PUBLIC_PRICE",
+          referencePriceCents: 3000,
+          tiers: [{ unitPriceCents: 2200 }],
+        },
+        { minPriceCents: 2000, maxPriceCents: 2500 },
+      ),
+    ).toBe(true);
+    expect(
+      offerMatchesPriceFilter(
+        {
+          priceMode: "PUBLIC_PRICE",
+          referencePriceCents: 5000,
+          minOrderQuantity: 10,
+          tiers: [
+            { unitPriceCents: 1200, maxQuantity: 5 },
+            { unitPriceCents: 4000, maxQuantity: null },
+          ],
+        },
+        { maxPriceCents: 1500 },
+      ),
+    ).toBe(false);
+    expect(
+      offerMatchesPriceFilter(
+        { priceMode: "ON_QUOTE", referencePriceCents: null, tiers: [] },
+        { minPriceCents: 1000, includeOnQuote: false },
+      ),
+    ).toBe(false);
+    expect(
+      offerMatchesPriceFilter(
+        { priceMode: "ON_QUOTE", referencePriceCents: null, tiers: [] },
+        { minPriceCents: 1000, includeOnQuote: true },
+      ),
+    ).toBe(true);
+  });
+});
