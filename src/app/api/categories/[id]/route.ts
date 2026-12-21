@@ -4,9 +4,9 @@ import { assertSameOrigin } from "@/modules/auth-orgs/http";
 import {
   deleteCategory,
   getCategoryById,
-  respondCatalog,
   updateCategory,
 } from "@/modules/catalog";
+import { respondCatalog } from "@/modules/catalog/http";
 import { requireCatalogAdmin } from "@/modules/catalog/access";
 
 export const dynamic = "force-dynamic";

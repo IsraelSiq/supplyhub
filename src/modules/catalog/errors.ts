@@ -1,10 +1,5 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
-import {
-  resolveCorrelationId,
-  runWithCorrelationId,
-  withCorrelationHeader,
-} from "@/modules/audit";
 import { AuthError } from "@/modules/auth-orgs/errors";
 
 export class CatalogError extends Error {
@@ -129,19 +124,4 @@ export function toCatalogErrorResponse(error: unknown): NextResponse {
     },
     { status: 500 },
   );
-}
-
-export async function respondCatalog(
-  run: (correlationId: string) => Promise<NextResponse>,
-  request?: Request,
-): Promise<NextResponse> {
-  const correlationId = resolveCorrelationId(request);
-  try {
-    const response = await runWithCorrelationId(correlationId, () =>
-      run(correlationId),
-    );
-    return withCorrelationHeader(response, correlationId);
-  } catch (error) {
-    return withCorrelationHeader(toCatalogErrorResponse(error), correlationId);
-  }
 }

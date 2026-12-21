@@ -2,12 +2,8 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { assertSameOrigin } from "@/modules/auth-orgs/http";
 import { withTenant } from "@/modules/auth-orgs/tenant";
-import {
-  createOffer,
-  listOffers,
-  listSuppliers,
-  respondCatalog,
-} from "@/modules/catalog";
+import { createOffer, listOffers, listSuppliers } from "@/modules/catalog";
+import { respondCatalog } from "@/modules/catalog/http";
 import {
   optionalCatalogViewer,
   requireSupplierCatalogAccess,

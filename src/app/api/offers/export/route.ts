@@ -5,8 +5,8 @@ import {
   exportSupplierCatalogCsv,
   listOffers,
   PRICE_MODES,
-  respondCatalog,
 } from "@/modules/catalog";
+import { respondCatalog } from "@/modules/catalog/http";
 import {
   requireSupplierCatalogReadAccess,
   resolveSupplierOrganizationId,

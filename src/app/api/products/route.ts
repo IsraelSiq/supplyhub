@@ -1,12 +1,8 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { assertSameOrigin } from "@/modules/auth-orgs/http";
-import {
-  CatalogError,
-  createProduct,
-  listProducts,
-  respondCatalog,
-} from "@/modules/catalog";
+import { CatalogError, createProduct, listProducts } from "@/modules/catalog";
+import { respondCatalog } from "@/modules/catalog/http";
 import {
   canManageSupplierCatalog,
   requireCatalogViewer,

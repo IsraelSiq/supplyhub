@@ -6,8 +6,8 @@ import {
   CatalogError,
   csvImportBodySchema,
   importOffersFromCsv,
-  respondCatalog,
 } from "@/modules/catalog";
+import { respondCatalog } from "@/modules/catalog/http";
 import {
   requireSupplierCatalogAccess,
   resolveSupplierOrganizationId,

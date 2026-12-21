@@ -6,10 +6,10 @@ import {
   deleteOffer,
   getOfferById,
   CatalogError,
-  respondCatalog,
   updateOffer,
   updateOfferSchema,
 } from "@/modules/catalog";
+import { respondCatalog } from "@/modules/catalog/http";
 import {
   optionalCatalogViewer,
   requireSupplierCatalogAccess,

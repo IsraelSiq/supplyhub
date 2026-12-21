@@ -6,8 +6,8 @@ import {
   createCategory,
   listCategories,
   listSegments,
-  respondCatalog,
 } from "@/modules/catalog";
+import { respondCatalog } from "@/modules/catalog/http";
 import { requireCatalogAdmin } from "@/modules/catalog/access";
 
 export const dynamic = "force-dynamic";

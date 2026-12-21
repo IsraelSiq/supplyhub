@@ -1,10 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import {
-  parsePriceReaisToCents,
-  respondCatalog,
-  searchCatalog,
-} from "@/modules/catalog";
+import { parsePriceReaisToCents, searchCatalog } from "@/modules/catalog";
+import { respondCatalog } from "@/modules/catalog/http";
 
 export const dynamic = "force-dynamic";
 
