@@ -69,9 +69,14 @@ describe("SiteHeaderView", () => {
     vi.stubGlobal("fetch", fetch);
     render(<SiteHeaderView viewer={supplier} />);
     expect(screen.queryByRole("link", { name: "Entrar" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Sair" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /VetSul/ }));
     expect(screen.getByText("Em verificação")).toBeInTheDocument();
+    const logout = screen.getByRole("button", { name: "Sair" });
+    expect(
+      screen.getByRole("link", { name: "Meu catálogo" }).closest(".relative"),
+    ).toBe(logout.parentElement);
     expect(screen.getByRole("link", { name: "Meu catálogo" })).toHaveAttribute(
       "href",
       "/fornecedores/catalogo",
@@ -103,6 +108,10 @@ describe("SiteHeaderView", () => {
     const menu = screen.getByRole("navigation", { name: "Menu da empresa" });
     expect(menu).toHaveTextContent("Comprador");
     expect(menu).toHaveTextContent("Fornecedor");
+    expect(screen.getByRole("link", { name: "Pedidos" })).toHaveAttribute(
+      "href",
+      "/pedidos",
+    );
     expect(
       screen.getByRole("link", { name: "Moderação de empresas" }),
     ).toHaveAttribute("href", "/admin/empresas");
