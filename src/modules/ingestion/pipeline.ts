@@ -432,16 +432,26 @@ async function evaluateCatalogMatrix(
       matchedProduct = productByEan.get(row.gtinEan) ?? null;
     }
     if (!matchedProduct && !row.productId && categoryId && row.productName) {
-      const candidates =
+      const rawCandidates =
         productByCategoryAndName.get(
           `${categoryId}::${normalizeName(row.productName)}`,
         ) ?? [];
+      const rowBrandKey = row.brand?.trim().toLowerCase() ?? "";
+      const candidates = rawCandidates.filter((c) => {
+        if (row.gtinEan && c.gtinEan && c.gtinEan !== row.gtinEan) {
+          return false;
+        }
+        const candBrandKey = c.brand?.trim().toLowerCase() ?? "";
+        if (rowBrandKey && candBrandKey && candBrandKey !== rowBrandKey) {
+          return false;
+        }
+        return true;
+      });
       if (candidates.length === 1) {
         matchedProduct = candidates[0];
       } else if (candidates.length > 1) {
-        const brandKey = row.brand?.toLowerCase() ?? "";
         const byBrand = candidates.filter(
-          (c) => (c.brand?.toLowerCase() ?? "") === brandKey,
+          (c) => (c.brand?.trim().toLowerCase() ?? "") === rowBrandKey,
         );
         if (byBrand.length === 1) {
           matchedProduct = byBrand[0];
