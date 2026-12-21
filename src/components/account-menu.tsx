@@ -56,7 +56,7 @@ export function AccountMenu({ viewer }: { viewer: HeaderViewer }) {
 
   return (
     <div ref={container} className="relative flex items-center gap-1">
-      <div className="relative">
+      <div>
         <Button
           variant="outline"
           size="sm"
@@ -64,7 +64,7 @@ export function AccountMenu({ viewer }: { viewer: HeaderViewer }) {
           aria-expanded={open}
           aria-controls="account-menu"
           onClick={() => setOpen((value) => !value)}
-          className="max-w-[min(12rem,38vw)]"
+          className="max-w-[min(8rem,30vw)] sm:max-w-[min(12rem,38vw)]"
         >
           <Building2 />
           <span className="truncate">{viewer.organizationName}</span>

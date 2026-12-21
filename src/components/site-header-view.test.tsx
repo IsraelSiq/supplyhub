@@ -73,6 +73,10 @@ describe("SiteHeaderView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /VetSul/ }));
     expect(screen.getByText("Em verificação")).toBeInTheDocument();
+    const logout = screen.getByRole("button", { name: "Sair" });
+    expect(
+      screen.getByRole("link", { name: "Meu catálogo" }).closest(".relative"),
+    ).toBe(logout.parentElement);
     expect(screen.getByRole("link", { name: "Meu catálogo" })).toHaveAttribute(
       "href",
       "/fornecedores/catalogo",
