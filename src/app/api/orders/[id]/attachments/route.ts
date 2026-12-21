@@ -6,6 +6,7 @@ import {
   respond,
 } from "@/modules/auth-orgs/http";
 import {
+  assertCanUploadOrderAttachment,
   listOrderAttachments,
   uploadOrderAttachment,
 } from "@/modules/orders/attachments";
@@ -18,18 +19,51 @@ import { defaultMaxBytes } from "@/modules/storage/service";
 
 type Context = { params: Promise<{ id: string }> };
 
+const MAX_MULTIPART_BYTES = defaultMaxBytes + 64 * 1024;
+
+async function readBoundedBody(request: Request, maxBytes: number) {
+  const contentLength = Number(request.headers.get("content-length"));
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+    throw new AuthError(413, "Arquivo muito grande.");
+  }
+  if (!request.body) {
+    throw new AuthError(400, "Envie um arquivo.");
+  }
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new AuthError(413, "Arquivo muito grande.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const buffer = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    buffer.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return buffer;
+}
+
 async function readUploadPayload(request: Request) {
   const url = new URL(request.url);
   const contentType = request.headers.get("content-type") ?? "";
   if (contentType.toLowerCase().includes("multipart/form-data")) {
-    const contentLength = Number(request.headers.get("content-length"));
-    if (
-      Number.isFinite(contentLength) &&
-      contentLength > defaultMaxBytes + 64 * 1024
-    ) {
-      throw new AuthError(413, "Arquivo muito grande.");
-    }
-    const formData = await request.formData();
+    const body = await readBoundedBody(request, MAX_MULTIPART_BYTES);
+    const formData = await new Response(body, {
+      headers: { "content-type": contentType },
+    }).formData();
     const file = formData.get("file");
     if (!(file instanceof File) || file.size === 0) {
       throw new AuthError(400, "Envie um arquivo.");
@@ -98,6 +132,18 @@ export const POST = limitRoute(
       assertSameOrigin(request);
       const identity = await requireSession({ request, correlationId });
       const orderId = requestId((await params).id);
+      const rawQuerySide = new URL(request.url).searchParams.get("side");
+      const parsedQuerySide = rawQuerySide
+        ? sideInput.safeParse(rawQuerySide)
+        : undefined;
+      if (parsedQuerySide && !parsedQuerySide.success) {
+        throw new AuthError(400, "Perfil de pedidos inválido.");
+      }
+      await assertCanUploadOrderAttachment(
+        identity,
+        orderId,
+        parsedQuerySide?.data,
+      );
       const { meta, file } = await readUploadPayload(request);
       try {
         const attachment = await uploadOrderAttachment(

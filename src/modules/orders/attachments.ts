@@ -87,6 +87,76 @@ async function requireOrderAccess(
   return { actor, order };
 }
 
+export async function assertCanUploadOrderAttachment(
+  identity: TenantIdentity,
+  orderId: string,
+  side?: OrderSide,
+) {
+  await getDb().transaction(async (tx) => {
+    if (side) {
+      const { order } = await requireOrderAccess(
+        tx,
+        identity,
+        side,
+        orderId,
+        false,
+      );
+      await workflowActor(tx, identity, side, true);
+      if (order.status === "CANCELLED") {
+        throw new AuthError(
+          409,
+          "Não é possível enviar anexos para pedidos cancelados.",
+        );
+      }
+      return;
+    }
+
+    const [order] = await tx
+      .select({
+        id: purchaseOrders.id,
+        status: purchaseOrders.status,
+        buyerOrganizationId: purchaseOrders.buyerOrganizationId,
+        supplierOrganizationId: purchaseOrders.supplierOrganizationId,
+      })
+      .from(purchaseOrders)
+      .where(eq(purchaseOrders.id, orderId));
+
+    const matchingSides: OrderSide[] = [];
+    if (order?.buyerOrganizationId === identity.organizationId) {
+      matchingSides.push("buyer");
+    }
+    if (order?.supplierOrganizationId === identity.organizationId) {
+      matchingSides.push("supplier");
+    }
+    if (matchingSides.length === 0) {
+      notFound();
+    }
+
+    let authorized = false;
+    let lastError: unknown;
+    for (const candidate of matchingSides) {
+      try {
+        await workflowActor(tx, identity, candidate, true);
+        authorized = true;
+        break;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    if (!authorized) {
+      throw (
+        lastError ?? new AuthError(403, "Sem permissão para enviar anexos.")
+      );
+    }
+    if (order.status === "CANCELLED") {
+      throw new AuthError(
+        409,
+        "Não é possível enviar anexos para pedidos cancelados.",
+      );
+    }
+  });
+}
+
 async function requireLinkedTargets(
   tx: Transaction,
   orderId: string,
