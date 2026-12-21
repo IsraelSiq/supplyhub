@@ -12,6 +12,10 @@ CREATE INDEX "audit_logs_retain_until_idx" ON "audit_logs" USING btree ("retain_
 REVOKE ALL ON TABLE "audit_logs" FROM PUBLIC;--> statement-breakpoint
 REVOKE ALL ON TABLE "audit_logs" FROM supplyhub_tenant;--> statement-breakpoint
 ALTER TABLE "audit_logs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+CREATE POLICY audit_logs_privileged_access ON "audit_logs"
+FOR ALL
+USING (current_user <> 'supplyhub_tenant')
+WITH CHECK (current_user <> 'supplyhub_tenant');--> statement-breakpoint
 CREATE FUNCTION supplyhub_auth.guard_audit_log_immutability() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog AS $$
 BEGIN
