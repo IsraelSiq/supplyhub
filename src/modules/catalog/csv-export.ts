@@ -25,8 +25,9 @@ export const MAX_CSV_EXPORT_ROWS = 10_000;
 function escapeCsvCell(value: string | number | boolean | null): string {
   if (value === null) return "";
   const text = String(value);
-  if (!/[",\r\n]/.test(text)) return text;
-  return `"${text.replaceAll('"', '""')}"`;
+  const safeText = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  if (!/[",\r\n]/.test(safeText)) return safeText;
+  return `"${safeText.replaceAll('"', '""')}"`;
 }
 
 function formatPrice(cents: number | null): string {

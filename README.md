@@ -109,7 +109,9 @@ usa vírgula como delimitador e é compatível com a importação. Colunas:
 `reference_price`, `min_order_quantity`, `tiers`, `restricted` e `is_active`.
 Preços são exportados em reais com ponto decimal (por exemplo, `52.90`) e
 faixas no formato `1-9:52.90|10+:45.00`; `reference_price` e `tiers` ficam
-vazios em ofertas `ON_QUOTE`.
+vazios em ofertas `ON_QUOTE`. Textos que começam com `=`, `+`, `-`, `@`,
+tabulação ou retorno de carro recebem um apóstrofo inicial para que planilhas
+não os executem como fórmula.
 
 O endpoint `GET /api/offers/export` aceita os filtros opcionais `productId`,
 `priceMode=PUBLIC_PRICE|ON_QUOTE` e `activeOnly=true`. Por padrão exporta

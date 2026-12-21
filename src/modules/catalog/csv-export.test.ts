@@ -116,6 +116,14 @@ describe("exportSupplierCatalogCsv", () => {
     expect(rows[1].cells[13]).toBe("");
   });
 
+  it("neutralizes spreadsheet formulas in text cells", () => {
+    const csv = exportSupplierCatalogCsv([
+      offer({ sku: '=HYPERLINK("https://evil.example")' }),
+    ]);
+    const { rows } = parseCsvMatrix(csv);
+    expect(rows[1].cells[0]).toBe('\'=HYPERLINK("https://evil.example")');
+  });
+
   it("accepts a large export at the documented row limit", () => {
     const offers = Array.from({ length: MAX_CSV_EXPORT_ROWS }, (_, index) =>
       offer({ id: `offer-${index}`, sku: `SKU-${index}` }),
