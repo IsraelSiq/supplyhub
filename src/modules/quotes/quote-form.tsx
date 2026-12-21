@@ -12,7 +12,7 @@ import {
 import { availability, freight, payments } from "./labels";
 import type { readInvitation } from "./service";
 
-type Invite = Awaited<ReturnType<typeof readInvitation>>;
+type Invite = Omit<Awaited<ReturnType<typeof readInvitation>>, "rfqId">;
 type State = keyof typeof availability;
 type Freight = keyof typeof freight;
 
