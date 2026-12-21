@@ -584,6 +584,14 @@ export async function updateProductMedia(
     input.license !== undefined;
   const resetToPending = !admin && contentChanged;
 
+  const updateCondition = admin
+    ? eq(productMedia.id, existing.id)
+    : and(
+        eq(productMedia.id, existing.id),
+        eq(productMedia.scope, "TENANT"),
+        eq(productMedia.organizationId, viewer.organizationId),
+      );
+
   const [updated] = await db
     .update(productMedia)
     .set({
@@ -603,8 +611,16 @@ export async function updateProductMedia(
         : {}),
       updatedAt: new Date(),
     })
-    .where(eq(productMedia.id, existing.id))
+    .where(updateCondition)
     .returning();
+
+  if (!updated) {
+    throw new CatalogError(
+      "FORBIDDEN",
+      "Mídia global do catálogo não pode ser alterada por um tenant sem permissão.",
+      403,
+    );
+  }
 
   const [storageObj] = updated.storageObjectId
     ? await db
@@ -638,7 +654,10 @@ export async function updateProductMedia(
   });
 }
 
-async function purgeStorageObject(db: Database, storageObjectId: string) {
+async function purgeStorageObject(
+  db: Pick<Database, "select" | "delete">,
+  storageObjectId: string,
+) {
   const [obj] = await db
     .select({
       id: privateStorageObjects.id,
@@ -701,26 +720,53 @@ export async function deleteProductMedia(
     }
   }
 
-  await db.delete(productMedia).where(eq(productMedia.id, existing.id));
-  if (existing.storageObjectId) {
-    await purgeStorageObject(db, existing.storageObjectId);
-  }
+  const deleteCondition = admin
+    ? eq(productMedia.id, existing.id)
+    : and(
+        eq(productMedia.id, existing.id),
+        eq(productMedia.scope, "TENANT"),
+        eq(productMedia.organizationId, viewer.organizationId),
+      );
 
-  await recordAuditEvent(db, {
-    organizationId: viewer.organizationId,
-    actorUserId: viewer.userId,
-    action: "product_media.deleted",
-    entityType: PRODUCT_MEDIA_ENTITY_TYPE,
-    entityId: existing.id,
-    outcome: "SUCCESS",
-    source: admin ? "ADMIN" : "API",
-    correlationId: audit?.correlationId,
-    ip: audit?.ip,
-    metadata: {
-      productId: validProductId,
-      scope: existing.scope,
-      ownerOrganizationId: existing.organizationId,
-    },
+  await db.transaction(async (tx) => {
+    const [deleted] = await tx
+      .delete(productMedia)
+      .where(deleteCondition)
+      .returning({
+        id: productMedia.id,
+        scope: productMedia.scope,
+        organizationId: productMedia.organizationId,
+        storageObjectId: productMedia.storageObjectId,
+      });
+
+    if (!deleted) {
+      throw new CatalogError(
+        "FORBIDDEN",
+        "Mídia global do catálogo não pode ser removida por um tenant sem permissão.",
+        403,
+      );
+    }
+
+    if (deleted.storageObjectId) {
+      await purgeStorageObject(tx, deleted.storageObjectId);
+    }
+
+    await recordAuditEvent(tx, {
+      organizationId: viewer.organizationId,
+      actorUserId: viewer.userId,
+      action: "product_media.deleted",
+      entityType: PRODUCT_MEDIA_ENTITY_TYPE,
+      entityId: deleted.id,
+      outcome: "SUCCESS",
+      source: admin ? "ADMIN" : "API",
+      correlationId: audit?.correlationId,
+      ip: audit?.ip,
+      metadata: {
+        productId: validProductId,
+        scope: deleted.scope,
+        ownerOrganizationId: deleted.organizationId,
+      },
+    });
   });
 }
 
@@ -764,23 +810,47 @@ export async function moderateProductMedia(
   const shouldPurgeStorage =
     input.reviewStatus === "REMOVED" && existing.storageObjectId !== null;
 
-  const [updated] = await db
-    .update(productMedia)
-    .set({
-      reviewStatus: input.reviewStatus,
-      scope: nextScope,
-      reviewNote: input.reviewNote?.trim() || null,
-      reviewedByUserId: admin.userId,
-      reviewedAt: now,
-      ...(shouldPurgeStorage ? { storageObjectId: null } : {}),
-      updatedAt: now,
-    })
-    .where(eq(productMedia.id, existing.id))
-    .returning();
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(productMedia)
+      .set({
+        reviewStatus: input.reviewStatus,
+        scope: nextScope,
+        reviewNote: input.reviewNote?.trim() || null,
+        reviewedByUserId: admin.userId,
+        reviewedAt: now,
+        ...(shouldPurgeStorage ? { storageObjectId: null } : {}),
+        updatedAt: now,
+      })
+      .where(eq(productMedia.id, existing.id))
+      .returning();
 
-  if (shouldPurgeStorage && existing.storageObjectId) {
-    await purgeStorageObject(db, existing.storageObjectId);
-  }
+    if (shouldPurgeStorage && existing.storageObjectId) {
+      await purgeStorageObject(tx, existing.storageObjectId);
+    }
+
+    await recordAuditEvent(tx, {
+      organizationId: existing.organizationId,
+      actorUserId: admin.userId,
+      action: `product_media.moderated.${input.reviewStatus.toLowerCase()}`,
+      entityType: PRODUCT_MEDIA_ENTITY_TYPE,
+      entityId: row.id,
+      outcome: "SUCCESS",
+      source: "ADMIN",
+      correlationId: audit?.correlationId,
+      ip: audit?.ip,
+      metadata: {
+        productId: existing.productId,
+        previousStatus: existing.reviewStatus,
+        reviewStatus: row.reviewStatus,
+        previousScope: existing.scope,
+        scope: row.scope,
+        hasReviewNote: Boolean(row.reviewNote),
+      },
+    });
+
+    return row;
+  });
 
   const [storageObj] = updated.storageObjectId
     ? await db
@@ -789,26 +859,6 @@ export async function moderateProductMedia(
         .where(eq(privateStorageObjects.id, updated.storageObjectId))
         .limit(1)
     : [];
-
-  await recordAuditEvent(db, {
-    organizationId: existing.organizationId,
-    actorUserId: admin.userId,
-    action: `product_media.moderated.${input.reviewStatus.toLowerCase()}`,
-    entityType: PRODUCT_MEDIA_ENTITY_TYPE,
-    entityId: updated.id,
-    outcome: "SUCCESS",
-    source: "ADMIN",
-    correlationId: audit?.correlationId,
-    ip: audit?.ip,
-    metadata: {
-      productId: existing.productId,
-      previousStatus: existing.reviewStatus,
-      reviewStatus: updated.reviewStatus,
-      previousScope: existing.scope,
-      scope: updated.scope,
-      hasReviewNote: Boolean(updated.reviewNote),
-    },
-  });
 
   return mapMediaRow({
     ...updated,
