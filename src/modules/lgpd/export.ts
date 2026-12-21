@@ -9,6 +9,7 @@ import {
   organizationAddresses,
   organizationDocuments,
   organizations,
+  purchaseOrderAttachments,
   purchaseOrderItems,
   purchaseOrders,
   quoteItems,
@@ -417,59 +418,74 @@ export async function buildOrganizationExportPayload(
   const quoteIds = orgQuotes.map((q) => q.id);
   const orderIds = orgOrders.map((o) => o.id);
 
-  const [orgRfqItems, orgQuoteItems, orgOrderItems] = await Promise.all([
-    rfqIds.length > 0
-      ? db
-          .select({
-            id: rfqItems.id,
-            rfqId: rfqItems.rfqId,
-            productId: rfqItems.productId,
-            description: rfqItems.description,
-            quantity: rfqItems.quantity,
-            unit: rfqItems.unit,
-            notes: rfqItems.notes,
-            position: rfqItems.position,
-          })
-          .from(rfqItems)
-          .where(inArray(rfqItems.rfqId, rfqIds))
-          .orderBy(asc(rfqItems.position))
-      : Promise.resolve([]),
-    quoteIds.length > 0
-      ? db
-          .select({
-            id: quoteItems.id,
-            quoteId: quoteItems.quoteId,
-            rfqItemId: quoteItems.rfqItemId,
-            availability: quoteItems.availability,
-            equivalentDescription: quoteItems.equivalentDescription,
-            equivalentBrand: quoteItems.equivalentBrand,
-            packUnit: quoteItems.packUnit,
-            packQuantity: quoteItems.packQuantity,
-            unitPriceCents: quoteItems.unitPriceCents,
-            normalizedUnitPriceCents: quoteItems.normalizedUnitPriceCents,
-            notes: quoteItems.notes,
-          })
-          .from(quoteItems)
-          .where(inArray(quoteItems.quoteId, quoteIds))
-      : Promise.resolve([]),
-    orderIds.length > 0
-      ? db
-          .select({
-            id: purchaseOrderItems.id,
-            purchaseOrderId: purchaseOrderItems.purchaseOrderId,
-            rfqItemId: purchaseOrderItems.rfqItemId,
-            quoteItemId: purchaseOrderItems.quoteItemId,
-            descriptionSnapshot: purchaseOrderItems.descriptionSnapshot,
-            quantity: purchaseOrderItems.quantity,
-            packUnit: purchaseOrderItems.packUnit,
-            packQuantity: purchaseOrderItems.packQuantity,
-            unitPriceCents: purchaseOrderItems.unitPriceCents,
-            totalCents: purchaseOrderItems.totalCents,
-          })
-          .from(purchaseOrderItems)
-          .where(inArray(purchaseOrderItems.purchaseOrderId, orderIds))
-      : Promise.resolve([]),
-  ]);
+  const [orgRfqItems, orgQuoteItems, orgOrderItems, orgOrderAttachments] =
+    await Promise.all([
+      rfqIds.length > 0
+        ? db
+            .select({
+              id: rfqItems.id,
+              rfqId: rfqItems.rfqId,
+              productId: rfqItems.productId,
+              description: rfqItems.description,
+              quantity: rfqItems.quantity,
+              unit: rfqItems.unit,
+              notes: rfqItems.notes,
+              position: rfqItems.position,
+            })
+            .from(rfqItems)
+            .where(inArray(rfqItems.rfqId, rfqIds))
+            .orderBy(asc(rfqItems.position))
+        : Promise.resolve([]),
+      quoteIds.length > 0
+        ? db
+            .select({
+              id: quoteItems.id,
+              quoteId: quoteItems.quoteId,
+              rfqItemId: quoteItems.rfqItemId,
+              availability: quoteItems.availability,
+              equivalentDescription: quoteItems.equivalentDescription,
+              equivalentBrand: quoteItems.equivalentBrand,
+              packUnit: quoteItems.packUnit,
+              packQuantity: quoteItems.packQuantity,
+              unitPriceCents: quoteItems.unitPriceCents,
+              normalizedUnitPriceCents: quoteItems.normalizedUnitPriceCents,
+              notes: quoteItems.notes,
+            })
+            .from(quoteItems)
+            .where(inArray(quoteItems.quoteId, quoteIds))
+        : Promise.resolve([]),
+      orderIds.length > 0
+        ? db
+            .select({
+              id: purchaseOrderItems.id,
+              purchaseOrderId: purchaseOrderItems.purchaseOrderId,
+              rfqItemId: purchaseOrderItems.rfqItemId,
+              quoteItemId: purchaseOrderItems.quoteItemId,
+              descriptionSnapshot: purchaseOrderItems.descriptionSnapshot,
+              quantity: purchaseOrderItems.quantity,
+              packUnit: purchaseOrderItems.packUnit,
+              packQuantity: purchaseOrderItems.packQuantity,
+              unitPriceCents: purchaseOrderItems.unitPriceCents,
+              totalCents: purchaseOrderItems.totalCents,
+            })
+            .from(purchaseOrderItems)
+            .where(inArray(purchaseOrderItems.purchaseOrderId, orderIds))
+        : Promise.resolve([]),
+      orderIds.length > 0
+        ? db
+            .select({
+              purchaseOrderId: purchaseOrderAttachments.purchaseOrderId,
+              kind: purchaseOrderAttachments.kind,
+            })
+            .from(purchaseOrderAttachments)
+            .where(
+              and(
+                inArray(purchaseOrderAttachments.purchaseOrderId, orderIds),
+                inArray(purchaseOrderAttachments.kind, ["INVOICE", "BOLETO"]),
+              ),
+            )
+        : Promise.resolve([]),
+    ]);
 
   const rfqItemsByRfq = new Map<string, typeof orgRfqItems>();
   for (const item of orgRfqItems) {
@@ -488,6 +504,15 @@ export async function buildOrganizationExportPayload(
     const list = orderItemsByOrder.get(item.purchaseOrderId) ?? [];
     list.push(item);
     orderItemsByOrder.set(item.purchaseOrderId, list);
+  }
+
+  const orderAttachmentKindsByOrder = new Map<string, Set<string>>();
+  for (const attachment of orgOrderAttachments) {
+    const kinds =
+      orderAttachmentKindsByOrder.get(attachment.purchaseOrderId) ??
+      new Set<string>();
+    kinds.add(attachment.kind);
+    orderAttachmentKindsByOrder.set(attachment.purchaseOrderId, kinds);
   }
 
   return {
@@ -514,12 +539,17 @@ export async function buildOrganizationExportPayload(
         items: quoteItemsByQuote.get(quote.id) ?? [],
       })),
       purchaseOrders: orgOrders.map(
-        ({ hasInvoiceFile, hasBoletoFile, ...order }) => ({
-          ...order,
-          hasInvoiceFile: Boolean(hasInvoiceFile),
-          hasBoletoFile: Boolean(hasBoletoFile),
-          items: orderItemsByOrder.get(order.id) ?? [],
-        }),
+        ({ hasInvoiceFile, hasBoletoFile, ...order }) => {
+          const attachedKinds = orderAttachmentKindsByOrder.get(order.id);
+          return {
+            ...order,
+            hasInvoiceFile:
+              Boolean(hasInvoiceFile) || Boolean(attachedKinds?.has("INVOICE")),
+            hasBoletoFile:
+              Boolean(hasBoletoFile) || Boolean(attachedKinds?.has("BOLETO")),
+            items: orderItemsByOrder.get(order.id) ?? [],
+          };
+        },
       ),
       lgpdRequests: orgRequests,
       auditTrail: orgAuditTrail,
