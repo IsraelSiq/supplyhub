@@ -4,11 +4,16 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import {
   organizations,
+  purchaseOrderDivergences,
+  purchaseOrderEvents,
   purchaseOrderItems,
+  purchaseOrderReceiptItems,
+  purchaseOrderReceipts,
   purchaseOrders,
   quotes,
   rfqItems,
   rfqs,
+  users,
 } from "@/db/schema";
 import { recordAuditEvent } from "@/modules/audit";
 import { AuthError } from "@/modules/auth-orgs/errors";
@@ -28,6 +33,9 @@ import {
   enqueueEmail,
   listRfqInviteDeliveries,
 } from "@/modules/rfq/notifications";
+import type { OrderTransitionStatus } from "./input";
+import { orderStatus } from "./labels";
+import { buildItemReceiptSummary } from "./receipts";
 
 type Mode = "single" | "split";
 type Side = "buyer" | "supplier";
@@ -208,6 +216,15 @@ export async function checkout(
           };
         }),
       );
+      await tx.insert(purchaseOrderEvents).values({
+        purchaseOrderId: order.id,
+        actorOrganizationId: buyer.id,
+        actorUserId: identity.userId,
+        fromStatus: null,
+        toStatus: "PENDING_CONFIRMATION",
+        idempotencyKey: "order-created",
+        metadata: { rfqId: rfq.id, quoteId: offer.id, mode },
+      });
       await recordPurchaseOrderPriceSnapshots(tx, {
         purchaseOrderId: order.id,
         quoteId: offer.id,
@@ -349,72 +366,308 @@ export async function readOrders(
   });
 }
 
-const nextStatus = {
-  PENDING_CONFIRMATION: "CONFIRMED",
-  CONFIRMED: "INVOICED",
-  INVOICED: "SHIPPED",
-  SHIPPED: "DELIVERED",
-} as const;
+type OrderStatus = keyof typeof orderStatus;
+
+const allowedTransitions: Record<
+  Side,
+  Partial<Record<OrderStatus, readonly OrderTransitionStatus[]>>
+> = {
+  supplier: {
+    PENDING_CONFIRMATION: ["CONFIRMED", "CANCELLED"],
+    CONFIRMED: ["INVOICED", "CANCELLED"],
+    INVOICED: ["SHIPPED"],
+    SHIPPED: ["DELIVERED"],
+  },
+  buyer: {
+    PENDING_CONFIRMATION: ["CANCELLED"],
+    CONFIRMED: ["CANCELLED"],
+    SHIPPED: ["DELIVERED"],
+    PARTIALLY_RECEIVED: ["DELIVERED"],
+  },
+};
+
+export type UpdateOrderStatusOptions = {
+  side?: Side;
+  reason?: string;
+  idempotencyKey?: string;
+};
 
 export async function updateOrderStatus(
   identity: TenantIdentity,
   id: string,
-  status: (typeof nextStatus)[keyof typeof nextStatus],
+  status: OrderTransitionStatus,
   correlationId?: string,
+  options?: UpdateOrderStatusOptions,
 ) {
+  const side: Side = options?.side ?? "supplier";
   return getDb().transaction(async (tx) => {
-    const supplier = await workflowActor(tx, identity, "supplier", true);
+    const actor = await workflowActor(tx, identity, side, true);
     const [order] = await tx
       .select()
       .from(purchaseOrders)
       .where(
         and(
           eq(purchaseOrders.id, id),
-          eq(purchaseOrders.supplierOrganizationId, supplier.id),
+          eq(
+            side === "buyer"
+              ? purchaseOrders.buyerOrganizationId
+              : purchaseOrders.supplierOrganizationId,
+            actor.id,
+          ),
         ),
       )
       .for("update");
     if (!order) notFound();
-    if (
-      !(order.status in nextStatus) ||
-      nextStatus[order.status as keyof typeof nextStatus] !== status
-    )
+
+    if (options?.idempotencyKey) {
+      const [existingEvent] = await tx
+        .select()
+        .from(purchaseOrderEvents)
+        .where(
+          and(
+            eq(purchaseOrderEvents.purchaseOrderId, order.id),
+            eq(purchaseOrderEvents.idempotencyKey, options.idempotencyKey),
+          ),
+        );
+      if (existingEvent) {
+        if (existingEvent.toStatus === status) {
+          return {
+            id: order.id,
+            status: existingEvent.toStatus,
+            eventId: existingEvent.id,
+            replayed: true,
+          };
+        }
+        throw new AuthError(
+          409,
+          "Chave de idempotência já utilizada para outra transição.",
+        );
+      }
+    }
+
+    const allowed = allowedTransitions[side][order.status] ?? [];
+    if (!allowed.includes(status)) {
       throw new AuthError(409, "Esta transição de status não é permitida.");
+    }
+
+    const reason = options?.reason?.trim();
+    if (status === "CANCELLED" && (!reason || reason.length < 3)) {
+      throw new AuthError(422, "Informe o motivo do cancelamento.");
+    }
+
+    if (
+      side === "buyer" &&
+      (order.status === "PARTIALLY_RECEIVED" || order.status === "SHIPPED") &&
+      status === "DELIVERED"
+    ) {
+      const [orderItems, receipts, openDivergences] = await Promise.all([
+        tx
+          .select({
+            id: purchaseOrderItems.id,
+            descriptionSnapshot: purchaseOrderItems.descriptionSnapshot,
+            quantity: purchaseOrderItems.quantity,
+            packUnit: purchaseOrderItems.packUnit,
+          })
+          .from(purchaseOrderItems)
+          .where(eq(purchaseOrderItems.purchaseOrderId, order.id)),
+        tx
+          .select({
+            id: purchaseOrderReceipts.id,
+            correctsReceiptId: purchaseOrderReceipts.correctsReceiptId,
+          })
+          .from(purchaseOrderReceipts)
+          .where(eq(purchaseOrderReceipts.purchaseOrderId, order.id)),
+        tx
+          .select({ id: purchaseOrderDivergences.id })
+          .from(purchaseOrderDivergences)
+          .where(
+            and(
+              eq(purchaseOrderDivergences.purchaseOrderId, order.id),
+              eq(purchaseOrderDivergences.status, "OPEN"),
+            ),
+          ),
+      ]);
+      const receiptItems = receipts.length
+        ? await tx
+            .select({
+              receiptId: purchaseOrderReceiptItems.receiptId,
+              purchaseOrderItemId:
+                purchaseOrderReceiptItems.purchaseOrderItemId,
+              acceptedQuantity: purchaseOrderReceiptItems.acceptedQuantity,
+              rejectedQuantity: purchaseOrderReceiptItems.rejectedQuantity,
+            })
+            .from(purchaseOrderReceiptItems)
+            .where(
+              inArray(
+                purchaseOrderReceiptItems.receiptId,
+                receipts.map((receipt) => receipt.id),
+              ),
+            )
+        : [];
+      const summary = buildItemReceiptSummary(
+        orderItems,
+        receipts,
+        receiptItems,
+      );
+      const hasRemaining =
+        order.status === "PARTIALLY_RECEIVED" &&
+        summary.some(
+          (row) => Math.round(Number(row.remainingQuantity) * 1000) > 0,
+        );
+      if (
+        (hasRemaining || openDivergences.length > 0) &&
+        (!reason || reason.length < 3)
+      ) {
+        throw new AuthError(
+          422,
+          "Informe uma justificativa para concluir o pedido com pendências ou divergências abertas.",
+        );
+      }
+    }
+
+    const now = new Date();
     await tx
       .update(purchaseOrders)
-      .set({ status, updatedAt: new Date() })
+      .set({ status, updatedAt: now })
       .where(eq(purchaseOrders.id, order.id));
+
+    const [event] = await tx
+      .insert(purchaseOrderEvents)
+      .values({
+        purchaseOrderId: order.id,
+        actorOrganizationId: actor.id,
+        actorUserId: identity.userId,
+        fromStatus: order.status,
+        toStatus: status,
+        reason: reason ?? null,
+        idempotencyKey: options?.idempotencyKey ?? null,
+        metadata: { side },
+      })
+      .returning({ id: purchaseOrderEvents.id });
+
     await recordAuditEvent(tx, {
-      organizationId: supplier.id,
+      organizationId: actor.id,
       actorUserId: identity.userId,
-      action: "order.status_changed",
+      action:
+        status === "CANCELLED" ? "order.cancelled" : "order.status_changed",
       entityType: "purchase_order",
       entityId: order.id,
       outcome: "SUCCESS",
       source: "API",
       correlationId,
-      metadata: { from: order.status, to: status },
+      metadata: {
+        from: order.status,
+        to: status,
+        side,
+        reason: reason ?? null,
+        eventId: event.id,
+      },
     });
-    if (status === "CONFIRMED") {
-      const [buyer] = await tx
-        .select()
-        .from(organizations)
-        .where(eq(organizations.id, order.buyerOrganizationId));
-      await enqueueEmail(tx, buyer.email, {
-        type: "ORDER_CONFIRMED",
-        channel: "EMAIL",
-        aggregateType: "purchase_order",
-        aggregateId: id,
-        idempotencyKey: `order-confirmed:${id}`,
-        correlationId,
-        payload: {
-          recipientName: companyName(buyer),
-          orderReference: id.slice(0, 8).toUpperCase(),
-          link: appLink(`/pedidos#${id}`),
-        },
-      });
+
+    const counterpartyId =
+      side === "supplier"
+        ? order.buyerOrganizationId
+        : order.supplierOrganizationId;
+    const [counterparty] = await tx
+      .select()
+      .from(organizations)
+      .where(eq(organizations.id, counterpartyId));
+    if (counterparty) {
+      const linkPath =
+        side === "supplier"
+          ? `/pedidos/${order.id}`
+          : `/fornecedores/pedidos/${order.id}`;
+      if (status === "CONFIRMED") {
+        await enqueueEmail(tx, counterparty.email, {
+          type: "ORDER_CONFIRMED",
+          channel: "EMAIL",
+          aggregateType: "purchase_order",
+          aggregateId: id,
+          idempotencyKey: `order-confirmed:${id}`,
+          correlationId,
+          payload: {
+            recipientName: companyName(counterparty),
+            orderReference: id.slice(0, 8).toUpperCase(),
+            link: appLink(`/pedidos#${id}`),
+          },
+        });
+      } else {
+        await enqueueEmail(tx, counterparty.email, {
+          type: "ORDER_STATUS_UPDATED",
+          channel: "EMAIL",
+          aggregateType: "purchase_order",
+          aggregateId: id,
+          idempotencyKey: `order-status:${id}:${event.id}`,
+          correlationId,
+          payload: {
+            recipientName: companyName(counterparty),
+            orderReference: id.slice(0, 8).toUpperCase(),
+            statusLabel: orderStatus[status],
+            ...(reason ? { reason } : {}),
+            link: appLink(linkPath),
+          },
+        });
+      }
     }
-    return { id, status };
+
+    return { id, status, eventId: event.id, replayed: false };
+  });
+}
+
+export async function listOrderEvents(
+  identity: TenantIdentity,
+  side: Side,
+  id: string,
+) {
+  return getDb().transaction(async (tx) => {
+    const actor = await workflowActor(tx, identity, side, false);
+    const [order] = await tx
+      .select({ id: purchaseOrders.id })
+      .from(purchaseOrders)
+      .where(
+        and(
+          eq(purchaseOrders.id, id),
+          eq(
+            side === "buyer"
+              ? purchaseOrders.buyerOrganizationId
+              : purchaseOrders.supplierOrganizationId,
+            actor.id,
+          ),
+        ),
+      );
+    if (!order) notFound();
+
+    const rows = await tx
+      .select({
+        id: purchaseOrderEvents.id,
+        purchaseOrderId: purchaseOrderEvents.purchaseOrderId,
+        actorOrganizationId: purchaseOrderEvents.actorOrganizationId,
+        actorOrganizationName: organizations.tradeName,
+        actorOrganizationLegalName: organizations.legalName,
+        actorUserId: purchaseOrderEvents.actorUserId,
+        actorUserName: users.name,
+        fromStatus: purchaseOrderEvents.fromStatus,
+        toStatus: purchaseOrderEvents.toStatus,
+        reason: purchaseOrderEvents.reason,
+        metadata: purchaseOrderEvents.metadata,
+        createdAt: purchaseOrderEvents.createdAt,
+      })
+      .from(purchaseOrderEvents)
+      .innerJoin(
+        organizations,
+        eq(organizations.id, purchaseOrderEvents.actorOrganizationId),
+      )
+      .innerJoin(users, eq(users.id, purchaseOrderEvents.actorUserId))
+      .where(eq(purchaseOrderEvents.purchaseOrderId, order.id))
+      .orderBy(asc(purchaseOrderEvents.createdAt), asc(purchaseOrderEvents.id));
+
+    return rows.map(
+      ({ actorOrganizationName, actorOrganizationLegalName, ...row }) => ({
+        ...row,
+        actorOrganizationName:
+          actorOrganizationName || actorOrganizationLegalName,
+      }),
+    );
   });
 }
 

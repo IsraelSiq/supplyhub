@@ -102,6 +102,36 @@ export const RATE_LIMIT_POLICIES = {
     windowSeconds: 60,
     scope: "session",
   },
+  "PATCH /api/orders/[id]": {
+    limit: 20,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "POST /api/orders/[id]/attachments": {
+    limit: 10,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "GET /api/orders/[id]/attachments/[attachmentId]": {
+    limit: 30,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "POST /api/orders/[id]/divergences": {
+    limit: 20,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "PATCH /api/orders/[id]/divergences/[divergenceId]": {
+    limit: 20,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "POST /api/orders/[id]/receipts": {
+    limit: 20,
+    windowSeconds: 60,
+    scope: "session",
+  },
   "POST /api/orders/[id]/requote": {
     limit: 10,
     windowSeconds: 60,

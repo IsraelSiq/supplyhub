@@ -39,6 +39,28 @@ export const orderConfirmedSchema = z.object({
   }),
 });
 
+export const orderStatusUpdatedSchema = z.object({
+  type: z.literal("ORDER_STATUS_UPDATED"),
+  payload: z.object({
+    recipientName: z.string().trim().min(1),
+    orderReference: z.string().trim().min(1),
+    statusLabel: z.string().trim().min(1),
+    reason: z.string().trim().min(1).optional(),
+    link: notificationLinkSchema,
+  }),
+});
+
+export const orderReceiptRecordedSchema = z.object({
+  type: z.literal("ORDER_RECEIPT_RECORDED"),
+  payload: z.object({
+    recipientName: z.string().trim().min(1),
+    orderReference: z.string().trim().min(1),
+    location: z.string().trim().min(1),
+    hasDivergences: z.boolean(),
+    link: notificationLinkSchema,
+  }),
+});
+
 const rfqNegotiationUpdatedSchema = z.object({
   type: z.literal("RFQ_NEGOTIATION_UPDATED"),
   payload: z.object({
@@ -81,6 +103,8 @@ export const notificationEventSchema = z.discriminatedUnion("type", [
   rfqInviteSentSchema,
   quoteSubmittedSchema,
   orderConfirmedSchema,
+  orderStatusUpdatedSchema,
+  orderReceiptRecordedSchema,
   rfqNegotiationUpdatedSchema,
   requisitionApprovedSchema,
   requisitionRejectedSchema,
@@ -90,6 +114,8 @@ export const notificationEventSchema = z.discriminatedUnion("type", [
 export type RfqInviteSent = z.infer<typeof rfqInviteSentSchema>;
 export type QuoteSubmitted = z.infer<typeof quoteSubmittedSchema>;
 export type OrderConfirmed = z.infer<typeof orderConfirmedSchema>;
+export type OrderStatusUpdated = z.infer<typeof orderStatusUpdatedSchema>;
+export type OrderReceiptRecorded = z.infer<typeof orderReceiptRecordedSchema>;
 export type RequisitionApproved = z.infer<typeof requisitionApprovedSchema>;
 export type RequisitionRejected = z.infer<typeof requisitionRejectedSchema>;
 export type NotificationEvent = z.infer<typeof notificationEventSchema>;
@@ -100,6 +126,8 @@ export const queuedEventSchema = z.discriminatedUnion("type", [
   }),
   quoteSubmittedSchema,
   orderConfirmedSchema,
+  orderStatusUpdatedSchema,
+  orderReceiptRecordedSchema,
   rfqNegotiationUpdatedSchema,
   requisitionApprovedSchema,
   requisitionRejectedSchema,

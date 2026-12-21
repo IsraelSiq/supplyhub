@@ -66,6 +66,34 @@ export function renderNotificationEmail(
         link,
       );
     }
+    case "ORDER_STATUS_UPDATED": {
+      const { recipientName, orderReference, statusLabel, reason, link } =
+        event.payload;
+      const body = reason
+        ? `O pedido ${orderReference} mudou para "${statusLabel}". Motivo: ${reason}`
+        : `O pedido ${orderReference} mudou para "${statusLabel}".`;
+      return template(
+        `Atualização do pedido ${orderReference} no SupplyHub`,
+        `Olá, ${recipientName}!`,
+        body,
+        "Acompanhar pedido",
+        link,
+      );
+    }
+    case "ORDER_RECEIPT_RECORDED": {
+      const { recipientName, orderReference, location, hasDivergences, link } =
+        event.payload;
+      const body = hasDivergences
+        ? `Um recebimento com divergências foi registrado para o pedido ${orderReference} em ${location}.`
+        : `Um recebimento foi registrado para o pedido ${orderReference} em ${location}.`;
+      return template(
+        `Recebimento registrado no pedido ${orderReference}`,
+        `Olá, ${recipientName}!`,
+        body,
+        "Ver recebimento",
+        link,
+      );
+    }
     case "RFQ_NEGOTIATION_UPDATED":
       return template(
         "Atualização na negociação de cotação no SupplyHub",
