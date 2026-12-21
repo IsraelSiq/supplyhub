@@ -205,6 +205,19 @@ export function OrderDetailPanel({
       });
       setLocation("");
       setReceiptNotes("");
+      setQuantities(
+        Object.fromEntries(
+          itemsSummary.map((item) => [
+            item.purchaseOrderItemId,
+            {
+              accepted: "0",
+              rejected: "0",
+              rejectionReason: "DAMAGED" as const,
+              excessJustification: "",
+            },
+          ]),
+        ),
+      );
       router.refresh();
     } catch (err) {
       setError(errorText(err));
