@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq, inArray, lte } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lte, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   lgpdRequests,
@@ -502,10 +502,14 @@ export type AdminLgpdRequestRow = LgpdRequestSummary & {
 
 export async function listAllLgpdRequests(
   adminViewer: Viewer,
+  options?: {
+    status?: (typeof lgpdRequests.$inferSelect)["status"];
+  },
 ): Promise<AdminLgpdRequestRow[]> {
   if (!adminViewer.isPlatformAdmin) {
     throw new AuthError(403, "Acesso restrito à administração da plataforma.");
   }
+  const openPriority = sql<number>`case when ${lgpdRequests.status} in ('OPEN', 'IN_PROGRESS') then 0 else 1 end`;
   const rows = await getDb()
     .select({
       request: lgpdRequests,
@@ -516,7 +520,12 @@ export async function listAllLgpdRequests(
     .from(lgpdRequests)
     .innerJoin(organizations, eq(organizations.id, lgpdRequests.organizationId))
     .innerJoin(users, eq(users.id, lgpdRequests.requesterUserId))
-    .orderBy(desc(lgpdRequests.createdAt))
+    .where(options?.status ? eq(lgpdRequests.status, options.status) : undefined)
+    .orderBy(
+      asc(openPriority),
+      asc(lgpdRequests.dueAt),
+      desc(lgpdRequests.createdAt),
+    )
     .limit(200);
 
   const now = new Date();
@@ -550,6 +559,15 @@ export async function updateLgpdRequestStatus(
     .where(eq(lgpdRequests.id, requestId));
   if (!existing) {
     throw new AuthError(404, "Solicitação LGPD não encontrada.");
+  }
+  if (existing.status === "COMPLETED" || existing.status === "REJECTED") {
+    throw new AuthError(409, "Esta solicitação LGPD já foi encerrada.");
+  }
+  if (existing.type === "ANONYMIZATION" && input.status === "COMPLETED") {
+    throw new AuthError(
+      409,
+      "Solicitações de anonimização só podem ser concluídas executando a anonimização explícita.",
+    );
   }
 
   const now = new Date();

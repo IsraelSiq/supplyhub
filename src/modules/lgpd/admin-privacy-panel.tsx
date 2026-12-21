@@ -51,6 +51,35 @@ export function AdminPrivacyPanel({ initialRequests }: Props) {
     }
   }
 
+  async function executeAnonymization(id: string) {
+    setBusyId(id);
+    setError(null);
+    try {
+      const response = await fetch(`/api/lgpd/requests/${id}/anonymize`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: true }),
+      });
+      const data = (await response.json()) as {
+        request?: AdminLgpdRequestRow;
+        error?: string;
+      };
+      if (!response.ok || !data.request) {
+        setError(data.error ?? "Não foi possível executar a anonimização.");
+        return;
+      }
+      setRequests((prev) =>
+        prev.map((item) =>
+          item.id === id ? { ...item, ...data.request!, overdue: false } : item,
+        ),
+      );
+    } catch {
+      setError("Falha de comunicação ao executar a anonimização.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-8">
       <div>
@@ -132,14 +161,25 @@ export function AdminPrivacyPanel({ initialRequests }: Props) {
                     >
                       Em análise
                     </button>
-                    <button
-                      type="button"
-                      disabled={busyId === item.id}
-                      onClick={() => updateStatus(item.id, "COMPLETED")}
-                      className="bg-primary text-primary-foreground rounded-lg px-3 py-1 text-xs"
-                    >
-                      Concluir
-                    </button>
+                    {item.type === "ANONYMIZATION" ? (
+                      <button
+                        type="button"
+                        disabled={busyId === item.id}
+                        onClick={() => executeAnonymization(item.id)}
+                        className="bg-primary text-primary-foreground rounded-lg px-3 py-1 text-xs"
+                      >
+                        Executar anonimização
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busyId === item.id}
+                        onClick={() => updateStatus(item.id, "COMPLETED")}
+                        className="bg-primary text-primary-foreground rounded-lg px-3 py-1 text-xs"
+                      >
+                        Concluir
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={busyId === item.id}
