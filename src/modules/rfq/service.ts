@@ -83,14 +83,17 @@ export async function sendRfq(
     if (input.draftId)
       await tx.delete(rfqItems).where(eq(rfqItems.rfqId, rfq.id));
     await tx.insert(rfqItems).values(
-      items.map(({ productId, description, quantity, unit, position }) => ({
-        productId,
-        description,
-        quantity,
-        unit,
-        position,
-        rfqId: rfq.id,
-      })),
+      items.map(
+        ({ productId, description, notes, quantity, unit, position }) => ({
+          productId,
+          description,
+          notes,
+          quantity,
+          unit,
+          position,
+          rfqId: rfq.id,
+        }),
+      ),
     );
     const tokens = new MagicTokenService(
       createDrizzleMagicTokenStore(tx, correlationId),
