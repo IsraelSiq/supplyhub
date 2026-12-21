@@ -10,7 +10,7 @@ import {
 import {
   enqueueSupplierDocumentReminders,
   purgeSupplierDocumentFiles,
-  supplierDocumentReminderIsCurrent,
+  resolveSupplierDocumentReminderRecipient,
 } from "@/modules/compliance/supplier-document-reminders";
 import {
   createDrizzleMagicTokenStore,
@@ -75,8 +75,8 @@ export async function POST(request: Request) {
         let email: EmailAdapter | undefined;
         const dispatcher = new OutboxDispatcher(createDrizzleOutboxStore(db), {
           logger,
-          supplierDocumentReminderIsCurrent: (id, email, threshold) =>
-            supplierDocumentReminderIsCurrent(db, id, email, threshold),
+          resolveSupplierDocumentReminderRecipient: (id, threshold) =>
+            resolveSupplierDocumentReminderRecipient(db, id, threshold),
           email: {
             send(message) {
               email ??= createEmailAdapter();

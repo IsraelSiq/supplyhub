@@ -28,7 +28,7 @@ import { sessionCookie } from "@/modules/auth-orgs/session";
 import {
   enqueueSupplierDocumentReminders,
   purgeSupplierDocumentFiles,
-  supplierDocumentReminderIsCurrent,
+  resolveSupplierDocumentReminderRecipient,
 } from "@/modules/compliance/supplier-document-reminders";
 import {
   createDrizzleOutboxStore,
@@ -309,18 +309,22 @@ describe.skipIf(!managementUrl)("supplier compliance documents", () => {
       clock: () => workerNow,
       email: { send },
       makeInviteLink: vi.fn(),
-      supplierDocumentReminderIsCurrent: (id, recipient, days) =>
-        supplierDocumentReminderIsCurrent(db, id, recipient, days, workerNow),
+      resolveSupplierDocumentReminderRecipient: (id, days) =>
+        resolveSupplierDocumentReminderRecipient(db, id, days, workerNow),
     });
     await enqueueSupplierDocumentReminders(db, now);
     expect(await db.select().from(outboxEvents)).toEqual([]);
     await enqueueSupplierDocumentReminders(db, workerNow);
     await enqueueSupplierDocumentReminders(db, workerNow);
+    await db
+      .update(organizations)
+      .set({ email: "novo-email@example.com" })
+      .where(eq(organizations.id, owner.organizationId));
     await dispatcher.processPending();
     expect(send).toHaveBeenCalledOnce();
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({
-        to: "empresa8104@example.com",
+        to: "novo-email@example.com",
         text: expect.stringContaining("Registro no CRMV"),
       }),
     );

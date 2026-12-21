@@ -253,11 +253,10 @@ export type DispatchResult = {
 type DispatcherOptions = {
   email: EmailAdapter;
   makeInviteLink: (inviteId: string) => Promise<string>;
-  supplierDocumentReminderIsCurrent?: (
+  resolveSupplierDocumentReminderRecipient?: (
     id: string,
-    recipient: string,
     threshold: number,
-  ) => Promise<boolean>;
+  ) => Promise<string | undefined>;
   workerId?: string;
   maxAttempts?: number;
   baseDelayMs?: number;
@@ -350,19 +349,18 @@ export class OutboxDispatcher {
       recipientEmail: row.payload.recipientEmail,
     });
     if (input.channel === "IN_APP") return;
+    let recipientEmail = input.recipientEmail;
     if (input.type === "SUPPLIER_DOCUMENT_EXPIRING") {
-      if (input.channel !== "EMAIL" || !input.recipientEmail) return;
-      const isCurrent = this.options.supplierDocumentReminderIsCurrent;
-      if (!isCurrent)
+      if (input.channel !== "EMAIL") return;
+      const resolveRecipient =
+        this.options.resolveSupplierDocumentReminderRecipient;
+      if (!resolveRecipient)
         throw new Error("Verificação do documento não configurada.");
-      if (
-        !(await isCurrent(
-          input.aggregateId,
-          input.recipientEmail,
-          input.payload.threshold,
-        ))
-      )
-        return;
+      recipientEmail = await resolveRecipient(
+        input.aggregateId,
+        input.payload.threshold,
+      );
+      if (!recipientEmail) return;
     }
 
     let event: NotificationEvent;
@@ -379,11 +377,11 @@ export class OutboxDispatcher {
     }
     if (input.channel === "WHATSAPP_LINK")
       return buildEventWhatsAppLink(event, input.phone);
-    if (!input.recipientEmail) throw new Error("Destinatário não informado.");
+    if (!recipientEmail) throw new Error("Destinatário não informado.");
     assertNotAborted();
     await this.options.email.send({
       ...renderNotificationEmail(event),
-      to: input.recipientEmail,
+      to: recipientEmail,
       idempotencyKey: `supplyhub-outbox/${row.id}`,
     });
   }

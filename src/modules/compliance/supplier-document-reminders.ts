@@ -97,27 +97,19 @@ export async function enqueueSupplierDocumentReminders(
     await db.insert(outboxEvents).values(rows).onConflictDoNothing();
 }
 
-export async function supplierDocumentReminderIsCurrent(
+export async function resolveSupplierDocumentReminderRecipient(
   db: Database,
   id: string,
-  recipient: string,
   days: number,
   now = new Date(),
 ) {
   const { filters, threshold } = eligible(now);
   const [row] = await db
-    .select({ id: documents.id })
+    .select({ email: organizations.email })
     .from(documents)
     .innerJoin(organizations, eq(organizations.id, documents.organizationId))
-    .where(
-      and(
-        ...filters,
-        eq(documents.id, id),
-        eq(organizations.email, recipient),
-        sql`${threshold} = ${days}`,
-      ),
-    );
-  return !!row;
+    .where(and(...filters, eq(documents.id, id), sql`${threshold} = ${days}`));
+  return email.safeParse(row?.email).data;
 }
 
 export async function purgeSupplierDocumentFiles(
