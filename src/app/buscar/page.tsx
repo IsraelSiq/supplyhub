@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
-import { MapPin, Search, SlidersHorizontal, Store } from "lucide-react";
+import { MapPin, Search, SlidersHorizontal, Store, Tag } from "lucide-react";
 import { CatalogQuoteLink } from "@/components/catalog-quote-link";
 import { RestrictedBadge } from "@/components/restricted-badge";
 import { Badge } from "@/components/ui/badge";
@@ -22,17 +22,19 @@ import {
   searchCatalog,
   type CatalogSearchResult,
 } from "@/modules/catalog";
+import { canManageSupplierCatalog } from "@/modules/catalog/access";
 import { canRequestQuote } from "@/modules/rfq/access";
+import {
+  buildBuscarHref,
+  buildProductDetailHref,
+  parseBuscarSearchParams,
+  type RawSearchParams,
+} from "./search-params";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Buscar produtos · SupplyHub" };
 
-type RawSearchParams = Record<string, string | string[] | undefined>;
-
-function firstParam(value: string | string[] | undefined): string {
-  if (Array.isArray(value)) return value[0] ?? "";
-  return value ?? "";
-}
+const PAGE_SIZE = 50;
 
 function formatNormalizedUnitPrice(
   normalizedCents: number,
@@ -73,73 +75,90 @@ function flattenTreeOptions<
   return out;
 }
 
+async function loadViewer(): Promise<Viewer | null> {
+  try {
+    return await currentViewer();
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("[buscar:viewer]", error);
+    return null;
+  }
+}
+
 export default async function BuscarPage({
   searchParams,
 }: {
   searchParams: Promise<RawSearchParams>;
 }) {
   const params = await searchParams;
-  const q = firstParam(params.q).trim();
-  const segmento = firstParam(params.segmento || params.segment).trim();
-  const categoria = firstParam(params.categoria || params.category).trim();
-  const ean = firstParam(params.ean).trim();
-  const uf = firstParam(params.uf || params.state)
-    .trim()
-    .toUpperCase();
-  const cep = firstParam(params.cep).trim();
-  const cidade = firstParam(params.cidade).trim();
-  const restricaoRaw = firstParam(params.restricao || params.restricted).trim();
-  const restricted =
-    restricaoRaw === "restricted" || restricaoRaw === "unrestricted"
-      ? restricaoRaw
-      : "all";
+  const filters = parseBuscarSearchParams(params);
+  const {
+    q,
+    segmento,
+    categoria,
+    ean,
+    uf,
+    cidade,
+    cep,
+    restricted,
+    precoMin,
+    precoMax,
+    minPriceCents,
+    maxPriceCents,
+    includeOnQuote,
+    page,
+    attributes,
+  } = filters;
 
-  const attributes: Record<string, string> = {};
-  for (const [key, value] of Object.entries(params)) {
-    if (key.startsWith("attr.")) {
-      const v = firstParam(value).trim();
-      if (v) attributes[key.slice(5)] = v;
-    }
-  }
+  const hasPriceFilter =
+    minPriceCents !== undefined || maxPriceCents !== undefined;
+  const hasInvalidPriceRange =
+    minPriceCents !== undefined &&
+    maxPriceCents !== undefined &&
+    minPriceCents > maxPriceCents;
+  const offset = (page - 1) * PAGE_SIZE;
 
   let result: CatalogSearchResult | null = null;
   let dbError: string | null = null;
 
-  try {
-    result = await searchCatalog(getDb(), {
-      q: q || undefined,
-      segmentSlug: segmento || undefined,
-      categorySlug: categoria || undefined,
-      ean: ean || undefined,
-      state: uf || undefined,
-      city: cidade || undefined,
-      cep: cep || undefined,
-      restricted,
-      attributes,
-      limit: 50,
-    });
-  } catch (error) {
-    console.error("[buscar]", error);
+  const [searchOutcome, viewer] = await Promise.all([
+    (async () => {
+      try {
+        const data = await searchCatalog(getDb(), {
+          q: q || undefined,
+          segmentSlug: segmento || undefined,
+          categorySlug: categoria || undefined,
+          ean: ean || undefined,
+          state: uf || undefined,
+          city: cidade || undefined,
+          cep: cep || undefined,
+          restricted,
+          attributes,
+          minPriceCents,
+          maxPriceCents,
+          includeOnQuote: hasPriceFilter ? includeOnQuote : undefined,
+          limit: PAGE_SIZE,
+          offset,
+        });
+        return { data, error: null as unknown };
+      } catch (error) {
+        return { data: null, error };
+      }
+    })(),
+    loadViewer(),
+  ]);
+
+  if (searchOutcome.error) {
+    console.error("[buscar]", searchOutcome.error);
     dbError =
       "Não foi possível carregar os resultados. Tente novamente em instantes.";
+  } else {
+    result = searchOutcome.data;
   }
 
-  let quoteBuyer: Viewer | null = null;
-  if (result?.items.length) {
-    try {
-      const viewer = await currentViewer();
-      if (canRequestQuote(viewer)) quoteBuyer = viewer;
-    } catch (error) {
-      unstable_rethrow(error);
-      console.error("[buscar:viewer]", error);
-    }
-  }
-
-  const detailLocation = new URLSearchParams();
-  if (uf) detailLocation.set("uf", uf);
-  if (cidade) detailLocation.set("cidade", cidade);
-  if (cep) detailLocation.set("cep", cep);
-  const detailQuery = detailLocation.size ? `?${detailLocation}` : "";
+  const quoteBuyer = canRequestQuote(viewer) ? viewer : null;
+  const showSupplierCatalogShortcut = canManageSupplierCatalog(viewer);
+  const showAdminCategoriesShortcut = Boolean(viewer?.isPlatformAdmin);
 
   const categoryTree = result
     ? buildCategoryTree(result.facets.categories)
@@ -149,18 +168,17 @@ export default async function BuscarPage({
     ? Object.entries(result.facets.activeCategorySchema)
     : [];
 
-  const buildSegmentHref = (nextSegment?: string) => {
-    const sp = new URLSearchParams();
-    if (q) sp.set("q", q);
-    if (nextSegment) sp.set("segmento", nextSegment);
-    if (ean) sp.set("ean", ean);
-    if (uf) sp.set("uf", uf);
-    if (cidade) sp.set("cidade", cidade);
-    if (cep) sp.set("cep", cep);
-    if (restricted !== "all") sp.set("restricao", restricted);
-    const qs = sp.toString();
-    return qs ? `/buscar?${qs}` : "/buscar";
-  };
+  const buildSegmentHref = (nextSegment?: string) =>
+    buildBuscarHref(filters, {
+      segmento: nextSegment ?? "",
+      categoria: "",
+      attributes: {},
+      page: 1,
+    });
+
+  const totalPages = result
+    ? Math.max(1, Math.ceil(result.total / PAGE_SIZE))
+    : 1;
 
   const formKey = JSON.stringify({
     q,
@@ -171,6 +189,9 @@ export default async function BuscarPage({
     cidade,
     cep,
     restricted,
+    precoMin,
+    precoMax,
+    includeOnQuote,
     attributes,
   });
 
@@ -184,20 +205,26 @@ export default async function BuscarPage({
             região de entrega.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Link
-            href="/fornecedores/catalogo"
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-          >
-            Catálogo do fornecedor
-          </Link>
-          <Link
-            href="/admin/categorias"
-            className={buttonVariants({ variant: "ghost", size: "sm" })}
-          >
-            Gerenciar categorias
-          </Link>
-        </div>
+        {(showSupplierCatalogShortcut || showAdminCategoriesShortcut) && (
+          <div className="flex flex-wrap gap-2">
+            {showSupplierCatalogShortcut && (
+              <Link
+                href="/fornecedores/catalogo"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                Catálogo do fornecedor
+              </Link>
+            )}
+            {showAdminCategoriesShortcut && (
+              <Link
+                href="/admin/categorias"
+                className={buttonVariants({ variant: "ghost", size: "sm" })}
+              >
+                Gerenciar categorias
+              </Link>
+            )}
+          </div>
+        )}
       </div>
 
       <form
@@ -323,10 +350,66 @@ export default async function BuscarPage({
             </select>
           </div>
 
+          <div className="md:col-span-2">
+            <label
+              htmlFor="buscar-preco-min"
+              className="mb-1 block text-xs font-medium text-muted-foreground"
+            >
+              Preço mín. (R$)
+            </label>
+            <Input
+              id="buscar-preco-min"
+              name="precoMin"
+              type="text"
+              inputMode="decimal"
+              defaultValue={precoMin}
+              placeholder="0,00"
+              className="h-9"
+            />
+          </div>
+
+          <div className="md:col-span-3">
+            <label
+              htmlFor="buscar-preco-max"
+              className="mb-1 block text-xs font-medium text-muted-foreground"
+            >
+              Preço máx. (R$)
+            </label>
+            <Input
+              id="buscar-preco-max"
+              name="precoMax"
+              type="text"
+              inputMode="decimal"
+              defaultValue={precoMax}
+              placeholder="500,00"
+              className="h-9"
+            />
+          </div>
+
           {segmento && <input type="hidden" name="segmento" value={segmento} />}
           {cidade && <input type="hidden" name="cidade" value={cidade} />}
+        </div>
 
-          <div className="flex items-end gap-2 md:col-span-5 md:justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <label
+            htmlFor="buscar-incluir-sob-cotacao"
+            className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted-foreground"
+          >
+            <input
+              id="buscar-incluir-sob-cotacao"
+              name="incluirSobCotacao"
+              type="checkbox"
+              value="1"
+              defaultChecked={includeOnQuote}
+              className="size-4 rounded border-input accent-primary"
+            />
+            <span>
+              Incluir ofertas sob cotação ao filtrar por preço (por padrão,
+              ofertas sob cotação ficam ocultas na faixa de preço)
+            </span>
+          </label>
+
+          <div className="flex items-center gap-2">
             <button type="submit" className={buttonVariants() + " h-9 px-4"}>
               Aplicar filtros
             </button>
@@ -441,19 +524,47 @@ export default async function BuscarPage({
               <strong className="text-foreground">{result.total}</strong>{" "}
               produto(s) encontrado(s)
             </span>
-            {(result.appliedLocation.state || result.appliedLocation.cep) && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1 text-xs font-medium text-secondary-foreground">
-                <MapPin className="size-3.5" />
-                Cobertura aplicada:
-                {result.appliedLocation.state
-                  ? ` UF ${result.appliedLocation.state}`
-                  : ""}
-                {result.appliedLocation.cep
-                  ? ` · CEP ${result.appliedLocation.cep}`
-                  : ""}
-              </span>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {hasPriceFilter && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1 text-xs font-medium text-secondary-foreground">
+                  <Tag className="size-3.5" />
+                  Preço:
+                  {minPriceCents !== undefined
+                    ? ` a partir de ${formatCents(minPriceCents)}`
+                    : ""}
+                  {maxPriceCents !== undefined
+                    ? ` até ${formatCents(maxPriceCents)}`
+                    : ""}
+                  {includeOnQuote
+                    ? " · incluindo sob cotação"
+                    : " · ocultando sob cotação"}
+                </span>
+              )}
+              {(result.appliedLocation.state || result.appliedLocation.cep) && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1 text-xs font-medium text-secondary-foreground">
+                  <MapPin className="size-3.5" />
+                  Cobertura aplicada:
+                  {result.appliedLocation.state
+                    ? ` UF ${result.appliedLocation.state}`
+                    : ""}
+                  {result.appliedLocation.cep
+                    ? ` · CEP ${result.appliedLocation.cep}`
+                    : ""}
+                </span>
+              )}
+            </div>
           </div>
+
+          {hasInvalidPriceRange && (
+            <p
+              role="status"
+              className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-foreground"
+            >
+              O preço mínimo ({formatCents(minPriceCents)}) é maior que o preço
+              máximo ({formatCents(maxPriceCents)}). Ajuste a faixa para ver
+              ofertas com preço público.
+            </p>
+          )}
 
           {result.appliedLocation.conflictingState &&
             result.appliedLocation.state &&
@@ -499,7 +610,7 @@ export default async function BuscarPage({
                       <div>
                         <CardTitle className="text-base leading-snug">
                           <Link
-                            href={`/produtos/${product.id}${detailQuery}`}
+                            href={buildProductDetailHref(product.id, filters)}
                             prefetch={false}
                             className="after:absolute after:inset-0 after:content-[''] hover:underline"
                           >
@@ -636,6 +747,41 @@ export default async function BuscarPage({
                 </Card>
               ))}
             </div>
+          )}
+
+          {totalPages > 1 && (
+            <nav
+              aria-label="Paginação dos resultados"
+              className="flex items-center justify-between border-t pt-4 text-sm"
+            >
+              <span className="text-muted-foreground">
+                Página {page} de {totalPages}
+              </span>
+              <div className="flex items-center gap-2">
+                {page > 1 && (
+                  <Link
+                    href={buildBuscarHref(filters, { page: page - 1 })}
+                    className={buttonVariants({
+                      variant: "outline",
+                      size: "sm",
+                    })}
+                  >
+                    Anterior
+                  </Link>
+                )}
+                {page < totalPages && (
+                  <Link
+                    href={buildBuscarHref(filters, { page: page + 1 })}
+                    className={buttonVariants({
+                      variant: "outline",
+                      size: "sm",
+                    })}
+                  >
+                    Próxima
+                  </Link>
+                )}
+              </div>
+            </nav>
           )}
         </>
       ) : null}
