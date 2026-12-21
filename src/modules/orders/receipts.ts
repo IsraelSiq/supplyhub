@@ -491,6 +491,25 @@ export async function recordOrderReceipt(
           .returning()
       : [];
 
+    if (input.correctsReceiptId) {
+      await tx
+        .update(purchaseOrderDivergences)
+        .set({
+          status: "WAIVED",
+          resolvedByUserId: identity.userId,
+          resolvedAt: new Date(),
+          resolutionNotes: `Substituída pela correção do recebimento (${input.correctionReason ?? "correção autorizada"}).`,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(purchaseOrderDivergences.purchaseOrderId, order.id),
+            eq(purchaseOrderDivergences.receiptId, input.correctsReceiptId),
+            eq(purchaseOrderDivergences.status, "OPEN"),
+          ),
+        );
+    }
+
     const allReceipts = [
       ...existingReceipts,
       { id: receipt.id, correctsReceiptId: receipt.correctsReceiptId },
