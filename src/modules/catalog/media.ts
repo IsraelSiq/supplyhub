@@ -677,6 +677,29 @@ async function purgeStorageObject(
     .where(eq(privateStorageObjects.id, obj.id));
 }
 
+export async function listProductMediaStorageIds(
+  db: Pick<Database, "select">,
+  productId: string,
+): Promise<string[]> {
+  const validProductId = assertUuid(productId, "Identificador do produto");
+  const rows = await db
+    .select({ storageObjectId: productMedia.storageObjectId })
+    .from(productMedia)
+    .where(eq(productMedia.productId, validProductId));
+  return rows
+    .map((row) => row.storageObjectId)
+    .filter((id): id is string => typeof id === "string");
+}
+
+export async function purgeProductMediaStorageIds(
+  db: Pick<Database, "select" | "delete">,
+  storageObjectIds: readonly string[],
+): Promise<void> {
+  for (const storageObjectId of storageObjectIds) {
+    await purgeStorageObject(db, storageObjectId);
+  }
+}
+
 export async function deleteProductMedia(
   db: Database,
   viewer: Viewer,
