@@ -45,6 +45,12 @@ const defaultSink: LogSink = (entry, serialized) => {
   }
 };
 
+const UNFORMATTED_PII_DIGIT_PATTERNS: readonly RegExp[] = [
+  /(?<![A-Za-z0-9-])\d{14}(?![A-Za-z0-9-])/g,
+  /(?<![A-Za-z0-9-])\+?55\d{10,11}(?![A-Za-z0-9-])/g,
+  /(?<![A-Za-z0-9-])\d{10,11}(?![A-Za-z0-9-])/g,
+];
+
 export function sanitizeOperationalError(
   error: unknown,
   fallback = "Falha operacional ao processar o job.",
@@ -57,9 +63,14 @@ export function sanitizeOperationalError(
         : "";
   if (!raw.trim()) return fallback;
   const sanitized = sanitizeAuditMetadata({ message: raw }).message;
-  return typeof sanitized === "string" && sanitized.trim()
-    ? sanitized
-    : fallback;
+  if (typeof sanitized !== "string" || !sanitized.trim()) {
+    return fallback;
+  }
+  let redacted = sanitized;
+  for (const pattern of UNFORMATTED_PII_DIGIT_PATTERNS) {
+    redacted = redacted.replace(pattern, "[REDACTED]");
+  }
+  return redacted.trim() ? redacted : fallback;
 }
 
 export function createStructuredLogger(options: {
