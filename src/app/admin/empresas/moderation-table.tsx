@@ -117,6 +117,7 @@ export function ModerationTable({
           type: "error",
           message: data?.error ?? "Não foi possível moderar a vitrine.",
         });
+        if (response.status === 409) router.refresh();
         return;
       }
       setFeedback({

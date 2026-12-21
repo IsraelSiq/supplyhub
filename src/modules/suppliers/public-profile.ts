@@ -303,13 +303,16 @@ export async function moderateSupplierPublicProfile(
       .where(eq(supplierPublicProfiles.organizationId, organizationId))
       .for("update");
     if (!current) throw new AuthError(404, "Vitrine não encontrada.");
-    if (current.reviewStatus === input.status) {
-      return { ...current, changed: false };
-    }
     if (current.updatedAt.getTime() !== input.expectedUpdatedAt.getTime()) {
       throw new AuthError(
         409,
         "A vitrine foi alterada após a prévia carregada. Atualize a moderação antes de decidir.",
+      );
+    }
+    if (current.reviewStatus === input.status) {
+      throw new AuthError(
+        409,
+        "Esta versão da vitrine já foi moderada. Atualize a fila antes de decidir novamente.",
       );
     }
     const [profile] = await tx

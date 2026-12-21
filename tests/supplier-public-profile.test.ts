@@ -223,6 +223,10 @@ describe.skipIf(!managementUrl)("supplier public showcase", () => {
     ).toBe(403);
 
     cookie.value = platformAdmin.token;
+    await upsertMySupplierPublicProfile(supplier, {
+      ...input(slug),
+      headline: "Versão pendente para a rota de moderação",
+    });
     const expectedUpdatedAt = await currentProfileUpdatedAt(
       supplier.organizationId,
     );
@@ -238,6 +242,39 @@ describe.skipIf(!managementUrl)("supplier public showcase", () => {
       },
     );
     expect(moderated.status, await moderated.clone().text()).toBe(200);
+
+    const replacement = await upsertMySupplierPublicProfile(supplier, {
+      ...input(slug),
+      headline: "Versão substituída antes da decisão da fila antiga",
+    });
+    const currentModeration = await moderateProfileRoute(
+      request("PATCH", "/api/admin/supplier-profiles/x", {
+        status: "APPROVED",
+        expectedUpdatedAt: replacement.updatedAt.toISOString(),
+      }),
+      {
+        params: Promise.resolve({
+          organizationId: supplier.organizationId,
+        }),
+      },
+    );
+    expect(currentModeration.status).toBe(200);
+
+    const staleModeration = await moderateProfileRoute(
+      request("PATCH", "/api/admin/supplier-profiles/x", {
+        status: "APPROVED",
+        expectedUpdatedAt: expectedUpdatedAt.toISOString(),
+      }),
+      {
+        params: Promise.resolve({
+          organizationId: supplier.organizationId,
+        }),
+      },
+    );
+    expect(staleModeration.status).toBe(409);
+    await expect(staleModeration.json()).resolves.toMatchObject({
+      error: expect.stringContaining("foi alterada após a prévia"),
+    });
   });
 
   it("forces tenant inserts back to pending even with spoofed moderation fields", async () => {
@@ -302,6 +339,37 @@ describe.skipIf(!managementUrl)("supplier public showcase", () => {
       { status: "APPROVED", expectedUpdatedAt: reviewed.updatedAt },
     );
     expect(await getPublicSupplierShowcase(getDb(), slug)).not.toBeNull();
+
+    await expect(
+      moderateSupplierPublicProfile(
+        getDb(),
+        platformAdminViewer(supplier.userId),
+        supplier.organizationId,
+        { status: "APPROVED", expectedUpdatedAt: reviewed.updatedAt },
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+
+    const replacement = await upsertMySupplierPublicProfile(supplier, {
+      ...input(slug),
+      headline: "Versão nova aprovada em outra fila",
+    });
+    await moderateSupplierPublicProfile(
+      getDb(),
+      platformAdminViewer(supplier.userId),
+      supplier.organizationId,
+      { status: "APPROVED", expectedUpdatedAt: replacement.updatedAt },
+    );
+    await expect(
+      moderateSupplierPublicProfile(
+        getDb(),
+        platformAdminViewer(supplier.userId),
+        supplier.organizationId,
+        { status: "APPROVED", expectedUpdatedAt: reviewed.updatedAt },
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringContaining("foi alterada após a prévia"),
+    });
   });
 
   it("keeps the approved public name immutable when the organization is renamed", async () => {
