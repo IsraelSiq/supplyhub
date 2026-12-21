@@ -2,6 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { currentViewer, type Viewer } from "@/modules/auth-orgs/viewer";
+import { resolveOfferAvailability } from "@/modules/catalog/availability";
 import { searchCatalog } from "@/modules/catalog";
 import ProductPage from "./page";
 
@@ -31,6 +32,8 @@ function mockProductResult() {
         gtinEan: "7899990005678",
         baseUnit: "UN",
         attributes: {},
+        attributeSchemaIssues: [],
+        hasIncompatibleAttributes: false,
         aliases: [],
         categoryId: "paper",
         categorySlug: "papel",
@@ -54,6 +57,12 @@ function mockProductResult() {
             packQuantity: 500,
             packLabel: "1 resma",
             minOrderQuantity: 1,
+            availability: resolveOfferAvailability({
+              status: "AVAILABLE",
+              quantity: 25,
+              updatedAt: new Date(),
+              source: "MANUAL",
+            }),
             tiers: [],
             referencePriceCents: 2500,
             normalizedUnitPriceCents: 5,

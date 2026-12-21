@@ -7,6 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { resolveOfferAvailability } from "@/modules/catalog/availability";
 import type { SupplierOfferRecord } from "@/modules/catalog/offers";
 import { SupplierCatalogClient } from "./supplier-catalog-client";
 
@@ -33,6 +34,12 @@ const offer: SupplierOfferRecord = {
   normalizedUnitPriceCents: null,
   minOrderQuantity: 1,
   isActive: true,
+  availability: resolveOfferAvailability({
+    status: "UNKNOWN",
+    quantity: null,
+    updatedAt: null,
+    source: "MANUAL",
+  }),
   tiers: [],
   createdAt: new Date(),
   updatedAt: new Date(),

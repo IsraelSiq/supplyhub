@@ -27,6 +27,8 @@ export const ROUTE_AUTHORIZATION = {
   "POST /api/notifications/magic-links/verify": "magic-token",
   "POST /api/notifications/process": "worker-secret",
   "POST /api/notifications/whatsapp-link": "public",
+  "GET /api/offers/[id]/availability": "supplier",
+  "PATCH /api/offers/[id]/availability": "supplier",
   "GET /api/offers/[id]": "catalog-read",
   "PATCH /api/offers/[id]": "supplier",
   "DELETE /api/offers/[id]": "supplier",

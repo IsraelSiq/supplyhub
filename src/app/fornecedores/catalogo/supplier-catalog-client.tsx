@@ -12,6 +12,7 @@ import {
   Upload,
   XCircle,
 } from "lucide-react";
+import { OfferAvailabilityBadge } from "@/components/offer-availability-badge";
 import { RestrictedBadge } from "@/components/restricted-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -24,6 +25,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { formatCents } from "@/lib/format";
+import type { OfferAvailabilityStatus } from "@/modules/catalog/availability";
 import type { CategoryRecord } from "@/modules/catalog/categories";
 import type { CsvImportReport } from "@/modules/catalog/csv-import";
 import type { SupplierOfferRecord } from "@/modules/catalog/offers";
@@ -114,6 +116,9 @@ export function SupplierCatalogClient({
   const [packUnit, setPackUnit] = useState("CX");
   const [packQuantity, setPackQuantity] = useState("1");
   const [minOrderQuantity, setMinOrderQuantity] = useState("1");
+  const [availabilityStatus, setAvailabilityStatus] =
+    useState<OfferAvailabilityStatus>("UNKNOWN");
+  const [availabilityQuantity, setAvailabilityQuantity] = useState("");
   const [tiers, setTiers] = useState<TierDraft[]>([]);
   const [offerSaving, setOfferSaving] = useState(false);
   const [offerActionPending, setOfferActionPending] = useState(false);
@@ -215,6 +220,8 @@ export function SupplierCatalogClient({
     setPackUnit("CX");
     setPackQuantity("1");
     setMinOrderQuantity("1");
+    setAvailabilityStatus("UNKNOWN");
+    setAvailabilityQuantity("");
     setTiers([]);
   };
 
@@ -231,6 +238,12 @@ export function SupplierCatalogClient({
     setPackUnit(offer.packUnit);
     setPackQuantity(String(offer.packQuantity));
     setMinOrderQuantity(String(offer.minOrderQuantity));
+    setAvailabilityStatus(offer.availability.status);
+    setAvailabilityQuantity(
+      offer.availability.reportedQuantity !== null
+        ? String(offer.availability.reportedQuantity)
+        : "",
+    );
     setTiers(
       offer.tiers.map((t) => ({
         minQuantity: String(t.minQuantity),
@@ -304,6 +317,24 @@ export function SupplierCatalogClient({
         return;
       }
 
+      const trimmedAvailabilityQuantity = availabilityQuantity.trim();
+      const parsedAvailabilityQuantity = trimmedAvailabilityQuantity
+        ? Number(trimmedAvailabilityQuantity)
+        : null;
+      if (
+        parsedAvailabilityQuantity !== null &&
+        (!Number.isInteger(parsedAvailabilityQuantity) ||
+          parsedAvailabilityQuantity < 0 ||
+          parsedAvailabilityQuantity > MAX_PG_INT32)
+      ) {
+        setOfferFeedback({
+          type: "error",
+          message: `Quantidade disponível deve ser um inteiro entre 0 e ${MAX_PG_INT32}.`,
+        });
+        setOfferSaving(false);
+        return;
+      }
+
       const payload = {
         supplierOrganizationId: supplierId,
         productId: offerProductId,
@@ -313,6 +344,11 @@ export function SupplierCatalogClient({
         packUnit: packUnit.trim().toUpperCase() || "UN",
         packQuantity: Number(packQuantity.replace(",", ".")),
         minOrderQuantity: parsedMinOrderQuantity,
+        availabilityStatus,
+        availabilityQuantity:
+          availabilityStatus === "AVAILABLE" || availabilityStatus === "LIMITED"
+            ? parsedAvailabilityQuantity
+            : null,
         tiers: parsedTiers,
       };
 
@@ -632,6 +668,9 @@ export function SupplierCatalogClient({
                           {offer.categoryName} · {offer.packLabel} · Pedido
                           mín.: {offer.minOrderQuantity}
                         </p>
+                        <OfferAvailabilityBadge
+                          availability={offer.availability}
+                        />
                         {offer.priceMode === "PUBLIC_PRICE" &&
                           offer.referencePriceCents !== null && (
                             <p className="text-sm font-medium text-primary">
@@ -929,6 +968,47 @@ export function SupplierCatalogClient({
                     </div>
                   )}
 
+                  <div className="grid grid-cols-2 gap-2 rounded-lg border p-2.5">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                        Disponibilidade (indicativa)
+                      </label>
+                      <select
+                        value={availabilityStatus}
+                        onChange={(e) =>
+                          setAvailabilityStatus(
+                            e.target.value as OfferAvailabilityStatus,
+                          )
+                        }
+                        className="h-8 w-full rounded-lg border border-input bg-background px-2 text-xs"
+                      >
+                        <option value="UNKNOWN">Desconhecida</option>
+                        <option value="AVAILABLE">Disponível</option>
+                        <option value="LIMITED">Estoque limitado</option>
+                        <option value="UNAVAILABLE">Indisponível</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                        Qtd. estimada (opcional)
+                      </label>
+                      <Input
+                        type="text"
+                        inputMode="numeric"
+                        disabled={
+                          availabilityStatus !== "AVAILABLE" &&
+                          availabilityStatus !== "LIMITED"
+                        }
+                        value={availabilityQuantity}
+                        onChange={(e) =>
+                          setAvailabilityQuantity(e.target.value)
+                        }
+                        placeholder="Sem reserva"
+                        className="h-8 text-xs"
+                      />
+                    </div>
+                  </div>
+
                   <div className="flex gap-2">
                     <Button
                       type="submit"
@@ -974,6 +1054,14 @@ export function SupplierCatalogClient({
                       <span className="font-semibold">{prod.name}</span>
                       <Badge variant="secondary">{prod.segmentName}</Badge>
                       <Badge variant="outline">{prod.baseUnit}</Badge>
+                      {prod.hasIncompatibleAttributes && (
+                        <Badge
+                          variant="outline"
+                          className="border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-200"
+                        >
+                          Atributos pendentes
+                        </Badge>
+                      )}
                       {prod.restriction.restricted && (
                         <RestrictedBadge
                           requiredDocs={prod.restriction.requiredDocs}
@@ -1125,6 +1213,7 @@ export function SupplierCatalogClient({
                             <label className="mb-1 block text-xs text-muted-foreground">
                               {def.label}
                               {def.unit ? ` (${def.unit})` : ""}
+                              {def.required ? " *" : ""}
                             </label>
                             {def.type === "select" && def.options ? (
                               <select

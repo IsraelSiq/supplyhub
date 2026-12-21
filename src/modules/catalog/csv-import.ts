@@ -6,9 +6,21 @@ import {
   canonicalProducts,
   categories,
   segments,
+  supplierOfferAvailabilityHistory,
   supplierOfferPriceTiers,
   supplierOffers,
+  type AttributeSchema,
 } from "@/db/schema/catalog";
+import {
+  coerceAndValidateCsvAttributes,
+  validateProductAttributesDetailed,
+  type ProductAttributes,
+} from "./attribute-validation";
+import {
+  normalizeAvailabilityQuantity,
+  OFFER_AVAILABILITY_STATUSES,
+  type OfferAvailabilityStatus,
+} from "./availability";
 import { CatalogError } from "./errors";
 import { validatePriceTiers, type PriceTier } from "./price-tiers";
 import { MAX_PG_INT32 } from "./schemas";
@@ -50,6 +62,10 @@ export type CsvParsedOfferRow = {
   tiersProvided: boolean;
   restricted: boolean;
   isActive: boolean | null;
+  rawAttributes: Record<string, string | number | boolean>;
+  availabilityStatus: OfferAvailabilityStatus | null;
+  availabilityQuantity: number | null;
+  availabilityProvided: boolean;
   packLabel: string;
   normalizedUnitPriceCents: number | null;
 };
@@ -128,15 +144,28 @@ const HEADER_ALIASES: Record<string, string> = {
   active: "is_active",
   ativa: "is_active",
   ativo: "is_active",
+  attributes: "attributes",
+  atributos: "attributes",
+  availability_status: "availability_status",
+  disponibilidade: "availability_status",
+  status_disponibilidade: "availability_status",
+  availability_quantity: "availability_quantity",
+  quantidade_disponivel: "availability_quantity",
+  qtd_disponivel: "availability_quantity",
 };
 
+const AVAILABILITY_STATUS_SET = new Set<string>(OFFER_AVAILABILITY_STATUSES);
+
 function normalizeHeaderKey(raw: string): string {
-  const clean = raw
-    .replace(/^\uFEFF/, "")
+  const trimmed = raw.replace(/^\uFEFF/, "").trim();
+  const attrMatch = /^(?:attr[._])([a-zA-Z][a-zA-Z0-9_]*)$/.exec(trimmed);
+  if (attrMatch) {
+    return `attr.${attrMatch[1]}`;
+  }
+  const clean = trimmed
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase()
-    .trim()
     .replace(/[\s-]+/g, "_");
   return HEADER_ALIASES[clean] ?? clean;
 }
@@ -521,6 +550,83 @@ export function validateCatalogCsv(csvText: string): {
     }
 
     const restricted = parseBooleanFlag(record.restricted || "");
+
+    const rawAttributes: Record<string, string | number | boolean> = {};
+    if (record.attributes?.trim()) {
+      try {
+        const parsedAttrs = JSON.parse(record.attributes);
+        if (
+          parsedAttrs &&
+          typeof parsedAttrs === "object" &&
+          !Array.isArray(parsedAttrs)
+        ) {
+          for (const [k, v] of Object.entries(parsedAttrs)) {
+            if (
+              typeof v === "string" ||
+              (typeof v === "number" && Number.isFinite(v)) ||
+              typeof v === "boolean"
+            ) {
+              rawAttributes[k] = v;
+            }
+          }
+        } else {
+          errors.push("attributes deve ser um objeto JSON válido.");
+        }
+      } catch {
+        errors.push("attributes contém JSON inválido.");
+      }
+    }
+    for (const [headerKey, val] of Object.entries(record)) {
+      if (headerKey.startsWith("attr.") && val.trim().length > 0) {
+        rawAttributes[headerKey.slice("attr.".length)] = val.trim();
+      }
+    }
+
+    const availStatusRaw =
+      record.availability_status?.trim().toUpperCase() || "";
+    const availQtyRaw = record.availability_quantity?.trim() || "";
+    let availabilityStatus: OfferAvailabilityStatus | null = null;
+    let availabilityQuantity: number | null = null;
+    const availabilityProvided = Boolean(availStatusRaw || availQtyRaw);
+    if (availStatusRaw) {
+      if (AVAILABILITY_STATUS_SET.has(availStatusRaw)) {
+        availabilityStatus = availStatusRaw as OfferAvailabilityStatus;
+      } else {
+        errors.push(
+          `availability_status "${availStatusRaw}" inválido. Use: ${OFFER_AVAILABILITY_STATUSES.join(", ")}.`,
+        );
+      }
+    }
+    if (availQtyRaw) {
+      const qtyNum = Number(availQtyRaw);
+      if (!Number.isInteger(qtyNum) || qtyNum < 0) {
+        errors.push("availability_quantity deve ser um inteiro >= 0.");
+      } else if (qtyNum > MAX_PG_INT32) {
+        errors.push(
+          `availability_quantity excede o máximo de ${MAX_PG_INT32}.`,
+        );
+      } else {
+        availabilityQuantity = qtyNum;
+      }
+    }
+    if (
+      availabilityQuantity !== null &&
+      availabilityStatus === null &&
+      !availStatusRaw
+    ) {
+      availabilityStatus =
+        availabilityQuantity > 0 ? "AVAILABLE" : "UNAVAILABLE";
+    }
+    if (
+      (availabilityStatus === "AVAILABLE" ||
+        availabilityStatus === "LIMITED") &&
+      availabilityQuantity === 0
+    ) {
+      errors.push(
+        "availability_quantity deve ser maior que zero para disponibilidade AVAILABLE ou LIMITED.",
+      );
+    }
+
     const safePackQty = packQuantity && packQuantity > 0 ? packQuantity : 1;
     const lookup: CsvOfferLookup = {
       productId,
@@ -577,6 +683,10 @@ export function validateCatalogCsv(csvText: string): {
       tiersProvided: tiersIndex >= 0 && tiersIndex < cells.length,
       restricted,
       isActive,
+      rawAttributes,
+      availabilityStatus,
+      availabilityQuantity,
+      availabilityProvided,
       packLabel,
       normalizedUnitPriceCents,
     };
@@ -608,6 +718,7 @@ export async function importOffersFromCsv(
     supplierOrganizationId: string;
     csv: string;
     dryRun?: boolean;
+    actorUserId?: string | null;
   },
 ): Promise<CsvImportReport> {
   const dryRun = params.dryRun ?? false;
@@ -634,6 +745,7 @@ export async function importOffersFromCsv(
       id: categories.id,
       slug: categories.slug,
       segmentSlug: segments.slug,
+      attributeSchema: categories.attributeSchema,
     })
     .from(categories)
     .innerJoin(segments, eq(categories.segmentId, segments.id));
@@ -642,11 +754,13 @@ export async function importOffersFromCsv(
     string,
     Array<{ id: string; segmentSlug: string }>
   >();
+  const categorySchemaById = new Map<string, AttributeSchema>();
   for (const cat of allCategories) {
     const key = cat.slug.toLowerCase();
     const list = categoriesBySlug.get(key) ?? [];
     list.push({ id: cat.id, segmentSlug: cat.segmentSlug.toLowerCase() });
     categoriesBySlug.set(key, list);
+    categorySchemaById.set(cat.id, cat.attributeSchema);
   }
 
   // Load existing products for matching by GTIN/EAN or normalized name + category.
@@ -658,14 +772,17 @@ export async function importOffersFromCsv(
       categoryId: canonicalProducts.categoryId,
       gtinEan: canonicalProducts.gtinEan,
       baseUnit: canonicalProducts.baseUnit,
+      attributes: canonicalProducts.attributes,
     })
     .from(canonicalProducts);
 
   type IndexedProduct = {
     id: string;
+    categoryId: string;
     brand: string | null;
     gtinEan: string | null;
     baseUnit: BaseUnit;
+    attributes: ProductAttributes;
   };
   const productById = new Map<string, IndexedProduct>();
   const productByEan = new Map<string, IndexedProduct>();
@@ -693,9 +810,11 @@ export async function importOffersFromCsv(
   for (const prod of existingProducts) {
     indexProduct(prod.categoryId, prod.name, {
       id: prod.id,
+      categoryId: prod.categoryId,
       brand: prod.brand,
       gtinEan: prod.gtinEan,
       baseUnit: prod.baseUnit,
+      attributes: prod.attributes,
     });
   }
 
@@ -788,6 +907,8 @@ export async function importOffersFromCsv(
       );
     }
 
+    let resolvedNewProductAttributes: ProductAttributes = {};
+
     if (!matchedProduct) {
       if (productIdNotFound) {
         rowErrors.push(
@@ -810,6 +931,25 @@ export async function importOffersFromCsv(
         rowErrors.push(
           `Categoria "${row.categorySlug}" não encontrada no catálogo.`,
         );
+      } else if (categoryId) {
+        const schema = categorySchemaById.get(categoryId) ?? {};
+        const coerced = coerceAndValidateCsvAttributes(
+          row.rawAttributes,
+          schema,
+        );
+        resolvedNewProductAttributes = coerced.attributes;
+        for (const issue of coerced.issues) {
+          rowErrors.push(issue.message);
+        }
+      }
+    } else if (row.isActive !== false) {
+      const schema = categorySchemaById.get(matchedProduct.categoryId) ?? {};
+      const issues = validateProductAttributesDetailed(
+        matchedProduct.attributes,
+        schema,
+      );
+      for (const issue of issues) {
+        rowErrors.push(issue.message);
       }
     }
 
@@ -833,9 +973,11 @@ export async function importOffersFromCsv(
       if (!matchedProduct && categoryId) {
         indexProduct(categoryId, row.productName, {
           id: `dry-run-${row.rowNumber}`,
+          categoryId,
           brand: row.brand,
           gtinEan: row.gtinEan,
           baseUnit: row.baseUnit,
+          attributes: resolvedNewProductAttributes,
         });
       }
       finalReports.push({
@@ -863,17 +1005,38 @@ export async function importOffersFromCsv(
               baseUnit: row.baseUnit,
               restricted: row.restricted,
               requiredBuyerDocTypes: [],
-              attributes: {},
+              attributes: resolvedNewProductAttributes,
+              attributeSchemaIssues: [],
+              attributeSchemaCheckedAt: new Date(),
             })
             .returning({ id: canonicalProducts.id });
           productId = inserted.id;
           createdProduct = {
             id: inserted.id,
+            categoryId: categoryId!,
             brand: row.brand,
             gtinEan: row.gtinEan,
             baseUnit: row.baseUnit,
+            attributes: resolvedNewProductAttributes,
           };
         }
+
+        const nextAvailabilityStatus: OfferAvailabilityStatus | null =
+          row.availabilityProvided
+            ? (row.availabilityStatus ?? "UNKNOWN")
+            : null;
+        const nextAvailabilityQuantity =
+          nextAvailabilityStatus !== null
+            ? normalizeAvailabilityQuantity(
+                nextAvailabilityStatus,
+                row.availabilityQuantity,
+              )
+            : null;
+        const nextAvailabilityUpdatedAt =
+          nextAvailabilityStatus !== null &&
+          nextAvailabilityStatus !== "UNKNOWN"
+            ? new Date()
+            : null;
 
         const [upsertedOffer] = await tx
           .insert(supplierOffers)
@@ -887,6 +1050,14 @@ export async function importOffersFromCsv(
             packQuantity: String(row.packQuantity),
             minOrderQuantity: row.minOrderQuantity,
             isActive: row.isActive ?? true,
+            ...(nextAvailabilityStatus !== null
+              ? {
+                  availabilityStatus: nextAvailabilityStatus,
+                  availabilityQuantity: nextAvailabilityQuantity,
+                  availabilityUpdatedAt: nextAvailabilityUpdatedAt,
+                  availabilitySource: "CSV_IMPORT" as const,
+                }
+              : {}),
           })
           .onConflictDoUpdate({
             target: [
@@ -901,10 +1072,32 @@ export async function importOffersFromCsv(
               referencePriceCents: row.referencePriceCents,
               minOrderQuantity: row.minOrderQuantity,
               ...(row.isActive !== null ? { isActive: row.isActive } : {}),
+              ...(nextAvailabilityStatus !== null
+                ? {
+                    availabilityStatus: nextAvailabilityStatus,
+                    availabilityQuantity: nextAvailabilityQuantity,
+                    availabilityUpdatedAt: nextAvailabilityUpdatedAt,
+                    availabilitySource: "CSV_IMPORT" as const,
+                  }
+                : {}),
               updatedAt: sql`now()`,
             },
           })
           .returning({ id: supplierOffers.id });
+
+        if (nextAvailabilityStatus !== null) {
+          await tx.insert(supplierOfferAvailabilityHistory).values({
+            offerId: upsertedOffer.id,
+            supplierOrganizationId: params.supplierOrganizationId,
+            actorUserId: params.actorUserId ?? null,
+            previousStatus: null,
+            status: nextAvailabilityStatus,
+            previousQuantity: null,
+            quantity: nextAvailabilityQuantity,
+            source: "CSV_IMPORT",
+            note: null,
+          });
+        }
 
         if (row.priceMode === "ON_QUOTE" || row.tiersProvided) {
           await tx

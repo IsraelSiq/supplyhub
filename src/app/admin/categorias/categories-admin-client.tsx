@@ -38,6 +38,7 @@ type AttributeDraft = {
   key: string;
   label: string;
   type: "text" | "number" | "boolean" | "select";
+  required: boolean;
   optionsText: string;
   unit: string;
 };
@@ -47,6 +48,7 @@ function schemaToDrafts(schema: AttributeSchema): AttributeDraft[] {
     key,
     label: def.label,
     type: def.type,
+    required: Boolean(def.required),
     optionsText: def.options?.join(", ") ?? "",
     unit: def.unit ?? "",
   }));
@@ -79,6 +81,7 @@ function draftsToSchema(
     fields.set(key, {
       label,
       type: draft.type,
+      ...(draft.required ? { required: true } : {}),
       ...(draft.type === "select"
         ? {
             options: draft.optionsText
@@ -199,7 +202,14 @@ export function CategoriesAdminClient({
   const addAttributeRow = () => {
     setAttributes((prev) => [
       ...prev,
-      { key: "", label: "", type: "text", optionsText: "", unit: "" },
+      {
+        key: "",
+        label: "",
+        type: "text",
+        required: false,
+        optionsText: "",
+        unit: "",
+      },
     ]);
   };
 
@@ -258,10 +268,15 @@ export function CategoriesAdminClient({
       }
 
       await refreshCategories();
+      const incompatibleCount = Number(
+        data?.category?.incompatibleProductCount ?? 0,
+      );
       setFeedback({
         type: "success",
         message: editingId
-          ? `Categoria "${data.category.name}" atualizada.`
+          ? incompatibleCount > 0
+            ? `Categoria "${data.category.name}" atualizada. ${incompatibleCount} produto(s) preexistente(s) sinalizado(s) com atributos incompatíveis.`
+            : `Categoria "${data.category.name}" atualizada.`
           : `Categoria "${data.category.name}" criada.`,
       });
       resetForm(segmentId);
@@ -317,7 +332,7 @@ export function CategoriesAdminClient({
                 {Object.keys(node.attributeSchema).length} atributo(s)
                 {Object.keys(node.attributeSchema).length > 0
                   ? `: ${Object.values(node.attributeSchema)
-                      .map((a) => a.label)
+                      .map((a) => (a.required ? `${a.label}*` : a.label))
                       .join(", ")}`
                   : ""}
               </div>
@@ -598,6 +613,18 @@ export function CategoriesAdminClient({
                             <Trash2 className="size-3 text-destructive" />
                           </Button>
                         </div>
+                        <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <input
+                            type="checkbox"
+                            checked={attr.required}
+                            onChange={(e) =>
+                              updateAttributeRow(idx, {
+                                required: e.target.checked,
+                              })
+                            }
+                          />
+                          Campo obrigatório
+                        </label>
                         {attr.type === "select" && (
                           <Input
                             className="h-7 text-xs"

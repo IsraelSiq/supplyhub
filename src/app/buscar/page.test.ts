@@ -2,6 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { currentViewer, type Viewer } from "@/modules/auth-orgs/viewer";
+import { resolveOfferAvailability } from "@/modules/catalog/availability";
 import { searchCatalog } from "@/modules/catalog";
 import BuscarPage from "./page";
 
@@ -55,6 +56,8 @@ it.each([
           gtinEan: null,
           baseUnit: "UN",
           attributes: {},
+          attributeSchemaIssues: [],
+          hasIncompatibleAttributes: false,
           aliases: [],
           categoryId: "paper",
           categorySlug: "papel",
@@ -78,6 +81,12 @@ it.each([
               packQuantity: 1,
               packLabel: "1 un",
               minOrderQuantity: 1,
+              availability: resolveOfferAvailability({
+                status: "UNKNOWN",
+                quantity: null,
+                updatedAt: null,
+                source: "MANUAL",
+              }),
               tiers: [],
               referencePriceCents: null,
               normalizedUnitPriceCents: null,
@@ -229,6 +238,8 @@ it("forwards price filter params and preserves all filters on product and pagina
         gtinEan: null,
         baseUnit: "UN",
         attributes: {},
+        attributeSchemaIssues: [],
+        hasIncompatibleAttributes: false,
         aliases: [],
         categoryId: "paper",
         categorySlug: "papel",

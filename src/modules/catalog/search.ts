@@ -9,12 +9,17 @@ import {
   supplierOfferPriceTiers,
   supplierOffers,
   type AttributeSchema,
+  type AttributeSchemaIssue,
 } from "@/db/schema/catalog";
 import {
   resolveRestriction,
   type DocumentType,
   type RestrictionInfo,
 } from "@/modules/compliance/restriction";
+import {
+  resolveOfferAvailability,
+  type OfferAvailabilityView,
+} from "./availability";
 import {
   collectDescendantCategoryIds,
   listCategories,
@@ -199,6 +204,7 @@ export type SearchOfferSummary = {
   packLabel: string;
   normalizedUnitPriceCents: number | null;
   minOrderQuantity: number;
+  availability: OfferAvailabilityView;
   tiers: NormalizedPriceTier[];
 };
 
@@ -211,6 +217,8 @@ export type CatalogSearchItem = {
   ncm: string | null;
   baseUnit: BaseUnit;
   attributes: Record<string, string | number | boolean>;
+  attributeSchemaIssues: AttributeSchemaIssue[];
+  hasIncompatibleAttributes: boolean;
   aliases: string[];
   categoryId: string;
   categorySlug: string;
@@ -477,6 +485,7 @@ export async function searchCatalog(
       ncm: canonicalProducts.ncm,
       baseUnit: canonicalProducts.baseUnit,
       attributes: canonicalProducts.attributes,
+      attributeSchemaIssues: canonicalProducts.attributeSchemaIssues,
       restricted: canonicalProducts.restricted,
       requiredBuyerDocTypes: canonicalProducts.requiredBuyerDocTypes,
       categoryId: categories.id,
@@ -529,6 +538,10 @@ export async function searchCatalog(
               packUnit: supplierOffers.packUnit,
               packQuantity: supplierOffers.packQuantity,
               minOrderQuantity: supplierOffers.minOrderQuantity,
+              availabilityStatus: supplierOffers.availabilityStatus,
+              availabilityQuantity: supplierOffers.availabilityQuantity,
+              availabilityUpdatedAt: supplierOffers.availabilityUpdatedAt,
+              availabilitySource: supplierOffers.availabilitySource,
             })
             .from(supplierOffers)
             .innerJoin(
@@ -667,6 +680,12 @@ export async function searchCatalog(
       packLabel: pricing.packLabel,
       normalizedUnitPriceCents: pricing.normalizedUnitPriceCents,
       minOrderQuantity: offer.minOrderQuantity,
+      availability: resolveOfferAvailability({
+        status: offer.availabilityStatus,
+        quantity: offer.availabilityQuantity,
+        updatedAt: offer.availabilityUpdatedAt,
+        source: offer.availabilitySource,
+      }),
       tiers: pricing.tiers,
     });
     offersByProduct.set(offer.productId, list);
@@ -709,6 +728,8 @@ export async function searchCatalog(
       ncm: row.ncm ? row.ncm.trim() : null,
       baseUnit: row.baseUnit as BaseUnit,
       attributes: row.attributes,
+      attributeSchemaIssues: row.attributeSchemaIssues,
+      hasIncompatibleAttributes: row.attributeSchemaIssues.length > 0,
       aliases: aliasesByProduct.get(row.id) ?? [],
       categoryId: row.categoryId,
       categorySlug: row.categorySlug,

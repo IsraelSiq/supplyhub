@@ -13,6 +13,7 @@ import {
   buildCoverageAreaMatchSql,
   resolveBuyerLocation,
 } from "@/modules/catalog/coverage";
+import { OFFER_AVAILABILITY_STALE_DAYS } from "@/modules/catalog/availability";
 import { productTextSearch } from "@/modules/catalog/search";
 import { companyName, workflowActor } from "./access";
 import type { BasketInput } from "./input";
@@ -86,6 +87,19 @@ export async function matchSuppliers(
         and ${supplierOffers.productId} = ${item.productId})`
       : sql`false`,
   );
+  // Stale availability (> OFFER_AVAILABILITY_STALE_DAYS) or UNKNOWN is never
+  // treated as available or guaranteed during RFQ matching.
+  const freshAvailable = items.map((item) =>
+    item.productId
+      ? sql`exists (select 1 from ${supplierOffers} where
+        ${supplierOffers.supplierOrganizationId} = ${supplier.id}
+        and ${supplierOffers.isActive}
+        and ${supplierOffers.productId} = ${item.productId}
+        and ${supplierOffers.availabilityStatus} in ('AVAILABLE', 'LIMITED')
+        and ${supplierOffers.availabilityUpdatedAt} is not null
+        and ${supplierOffers.availabilityUpdatedAt} >= now() - make_interval(days => ${OFFER_AVAILABILITY_STALE_DAYS}))`
+      : sql`false`,
+  );
   const score = (branches: ReturnType<typeof sql>[]) =>
     sql<number>`(${sql.join(
       branches.map((branch) => sql`(${branch})::integer`),
@@ -100,6 +114,7 @@ export async function matchSuppliers(
       phone: supplier.whatsapp,
       matched: score(clauses),
       exact: score(exact),
+      freshAvailable: score(freshAvailable),
       needsCity: location.city
         ? sql<boolean>`false`
         : sql<boolean>`not ${covers(sql`sca.type <> 'CITY'`)}`,
@@ -114,7 +129,12 @@ export async function matchSuppliers(
         covers(),
       ),
     )
-    .orderBy(desc(score(exact)), desc(score(clauses)), asc(supplier.id));
+    .orderBy(
+      desc(score(exact)),
+      desc(score(clauses)),
+      desc(score(freshAvailable)),
+      asc(supplier.id),
+    );
   if (rows.some((row) => row.needsCity))
     throw new AuthError(
       400,
@@ -141,6 +161,8 @@ export async function previewSuppliers(
         name: companyName(row),
         matched: row.matched,
         exact: row.exact,
+        freshAvailable: row.freshAvailable,
+        availabilityGuaranteed: false as const,
       })),
     };
   });
