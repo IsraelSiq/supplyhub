@@ -10,6 +10,7 @@ import {
 } from "@/app/buscar/search-params";
 import { CatalogQuoteLink } from "@/components/catalog-quote-link";
 import { OfferAvailabilityBadge } from "@/components/offer-availability-badge";
+import { ProductMediaGallery } from "@/components/product-media-gallery";
 import { RestrictedBadge } from "@/components/restricted-badge";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -19,6 +20,10 @@ import { formatCents } from "@/lib/format";
 import { buildAuthHref } from "@/modules/auth-orgs/redirect";
 import { currentViewer, type Viewer } from "@/modules/auth-orgs/viewer";
 import { searchCatalog } from "@/modules/catalog";
+import {
+  listProductMediaForViewer,
+  type ProductMediaRecord,
+} from "@/modules/catalog/media";
 import { DOCUMENT_TYPE_LABELS } from "@/modules/compliance/restriction";
 import { canRequestQuote } from "@/modules/rfq/access";
 
@@ -32,6 +37,20 @@ async function loadViewer(): Promise<Viewer | null> {
     unstable_rethrow(error);
     console.error("[produto:viewer]", error);
     return null;
+  }
+}
+
+async function loadProductMedia(
+  productId: string,
+  viewer: Viewer | null,
+): Promise<ProductMediaRecord[]> {
+  if (!viewer) return [];
+  try {
+    return await listProductMediaForViewer(getDb(), productId, viewer);
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("[produto:media]", error);
+    return [];
   }
 }
 
@@ -68,6 +87,7 @@ export default async function ProductPage({
   const buyer = canRequestQuote(viewer) ? viewer : null;
   const backToSearchHref = buildBuscarHref(filters);
   const currentProductPath = buildProductDetailHref(product.id, filters);
+  const mediaItems = await loadProductMedia(product.id, viewer);
 
   const specs = [
     ["Unidade base", product.baseUnit],
@@ -113,6 +133,24 @@ export default async function ProductPage({
           </div>
         )}
       </header>
+      <ProductMediaGallery
+        productName={product.name}
+        authenticated={Boolean(viewer)}
+        loginHref={buildAuthHref("/login", currentProductPath)}
+        items={mediaItems.map((item) => ({
+          id: item.id,
+          productId: item.productId,
+          scope: item.scope,
+          mime: item.mime,
+          mediaKind: item.mediaKind,
+          sortOrder: item.sortOrder,
+          altText: item.altText,
+          provenance: item.provenance,
+          license: item.license,
+          reviewStatus: item.reviewStatus,
+          contentUrl: item.contentUrl,
+        }))}
+      />
       <Card>
         <CardHeader>
           <CardTitle>

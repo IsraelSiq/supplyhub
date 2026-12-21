@@ -6,6 +6,7 @@ import { createLocalDriver } from "./local";
 import { storageMetadata } from "./metadata";
 import { createS3Driver } from "./s3";
 import {
+  assertObjectKey,
   createStorageService,
   defaultAllowedMimes,
   defaultMaxBytes,
@@ -17,7 +18,7 @@ import {
   type StorageOperation,
 } from "./service";
 
-export { StorageError } from "./service";
+export { StorageError, defaultAllowedMimes, defaultMaxBytes } from "./service";
 export type { Entity, Scanner, StorageMime, StorageOperation } from "./service";
 
 function required(name: string) {
@@ -61,13 +62,33 @@ function configuredDriver(): StorageDriver {
   return driver;
 }
 
+export async function readStoredObjectKey(
+  key: string,
+): Promise<Uint8Array<ArrayBuffer>> {
+  assertObjectKey(key);
+  return configuredDriver().read(key);
+}
+
 export async function deleteStoredObjectKey(key: string): Promise<boolean> {
   try {
+    assertObjectKey(key);
     await configuredDriver().delete(key);
     return true;
   } catch {
     return false;
   }
+}
+
+export function getConfiguredStorageMaxBytes(): number {
+  const maxBytes = Number(process.env.STORAGE_MAX_BYTES ?? defaultMaxBytes);
+  if (
+    !Number.isSafeInteger(maxBytes) ||
+    maxBytes < 1 ||
+    maxBytes > 2_147_483_647
+  ) {
+    throw new Error("Invalid STORAGE_MAX_BYTES.");
+  }
+  return maxBytes;
 }
 
 export function createPrivateStorage(
@@ -104,14 +125,7 @@ export function createScopedPrivateStorage(
     metadata?: StorageMetadata;
   },
 ) {
-  const maxBytes = Number(process.env.STORAGE_MAX_BYTES ?? defaultMaxBytes);
-  if (
-    !Number.isSafeInteger(maxBytes) ||
-    maxBytes < 1 ||
-    maxBytes > 2_147_483_647
-  ) {
-    throw new Error("Invalid STORAGE_MAX_BYTES.");
-  }
+  const maxBytes = getConfiguredStorageMaxBytes();
   return createStorageService({
     driver: configuredDriver(),
     metadata: options?.metadata ?? storageMetadata,

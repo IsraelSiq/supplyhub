@@ -1,5 +1,7 @@
 import { desc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
 import { PATCH as patchCategory } from "@/app/api/categories/[id]/route";
 import {
   GET as getOfferAvailability,

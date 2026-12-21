@@ -13,6 +13,7 @@ import {
   varchar,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import type { StorageMime } from "@/modules/storage/service";
 import { organizations, users } from "./auth-orgs";
 import { id, timestamps } from "./columns";
 import {
@@ -21,8 +22,12 @@ import {
   offerAvailabilitySource,
   offerAvailabilityStatus,
   priceMode,
+  productMediaReviewStatus,
+  productMediaScope,
+  productMediaSourceType,
   restrictionLevel,
 } from "./enums";
+import { privateStorageObjects } from "./storage";
 
 export type AttributeFieldDefinition = {
   label: string;
@@ -197,6 +202,52 @@ export const supplierOfferPriceTiers = pgTable(
       t.offerId,
       t.minQuantity,
     ),
+  ],
+).enableRLS();
+export const productMedia = pgTable(
+  "product_media",
+  {
+    id: id(),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => canonicalProducts.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "restrict" }),
+    scope: productMediaScope("scope").notNull().default("TENANT"),
+    sourceType: productMediaSourceType("source_type").notNull(),
+    storageObjectId: uuid("storage_object_id").references(
+      () => privateStorageObjects.id,
+      { onDelete: "set null" },
+    ),
+    externalUrl: text("external_url"),
+    mime: varchar("mime", { length: 40 }).$type<StorageMime>().notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    altText: text("alt_text").notNull(),
+    provenance: text("provenance").notNull(),
+    license: text("license").notNull(),
+    reviewStatus: productMediaReviewStatus("review_status")
+      .notNull()
+      .default("PENDING"),
+    reviewNote: text("review_note"),
+    createdByUserId: uuid("created_by_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    reviewedByUserId: uuid("reviewed_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    index("product_media_product_order_idx").on(
+      t.productId,
+      t.sortOrder,
+      t.createdAt,
+    ),
+    index("product_media_org_review_idx").on(t.organizationId, t.reviewStatus),
+    index("product_media_review_status_idx").on(t.reviewStatus, t.createdAt),
+    uniqueIndex("product_media_storage_object_uq").on(t.storageObjectId),
   ],
 ).enableRLS();
 

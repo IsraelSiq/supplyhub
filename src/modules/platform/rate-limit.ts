@@ -127,6 +127,21 @@ export const RATE_LIMIT_POLICIES = {
     windowSeconds: 60,
     scope: "session",
   },
+  "PATCH /api/admin/product-media/[id]": {
+    limit: 30,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "GET /api/products/[id]/media/[mediaId]/file": {
+    limit: 120,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "POST /api/products/[id]/media": {
+    limit: 20,
+    windowSeconds: 60,
+    scope: "session",
+  },
   "GET /api/organizations/me": {
     limit: 60,
     windowSeconds: 60,

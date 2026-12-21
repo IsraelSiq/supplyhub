@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/db";
+import { getDb, type Database } from "@/db";
 import { assertSameOrigin } from "@/modules/auth-orgs/http";
 import {
   deleteProduct,
@@ -8,6 +8,10 @@ import {
 } from "@/modules/catalog";
 import { respondCatalog } from "@/modules/catalog/http";
 import { requireCatalogAdmin } from "@/modules/catalog/access";
+import {
+  listProductMediaStorageIds,
+  purgeProductMediaStorageIds,
+} from "@/modules/catalog/media";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +48,11 @@ export async function DELETE(
     assertSameOrigin(request);
     await requireCatalogAdmin({ request, correlationId });
     const { id } = await context.params;
-    await deleteProduct(getDb(), id);
+    await getDb().transaction(async (tx) => {
+      const storageIds = await listProductMediaStorageIds(tx, id);
+      await deleteProduct(tx as unknown as Database, id);
+      await purgeProductMediaStorageIds(tx, storageIds);
+    });
     return NextResponse.json({ deleted: true });
   }, request);
 }

@@ -45,6 +45,7 @@ import {
 } from "./support/postgres";
 
 const cookie = vi.hoisted(() => ({ value: undefined as string | undefined }));
+vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => ({ value: cookie.value }) }),
 }));
