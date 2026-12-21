@@ -660,6 +660,83 @@ describe.skipIf(!managementUrl)(
         params(editedByAdminId),
       );
       expect(ownerApproveEdited.status).toBe(200);
+
+      // Two-approver org fallback: when OWNER and ADMIN both handled the content,
+      // the OWNER can approve instead of the requisition deadlocking.
+      cookie.value = orgA.token;
+      const ownerDraftRes = await createRequisitionRoute(
+        request("POST", "/api/requisitions", {
+          title: "Compra tratada pelos dois aprovadores",
+          justification: "OWNER abriu e ADMIN ajustou antes do envio.",
+          urgency: "NORMAL",
+          items: [
+            { description: "Cadeira ergonômica operacional", quantity: 3 },
+          ],
+        }),
+      );
+      expect(ownerDraftRes.status).toBe(201);
+      const { id: sharedApprovalReqId } = (await ownerDraftRes.json()) as {
+        id: string;
+      };
+
+      cookie.value = adminA.token;
+      expect(
+        (
+          await patchRequisitionRoute(
+            request("PATCH", `/api/requisitions/${sharedApprovalReqId}`, {
+              title: "Compra tratada pelos dois aprovadores",
+              justification: "OWNER abriu e ADMIN ajustou antes do envio.",
+              urgency: "HIGH",
+              items: [
+                { description: "Cadeira ergonômica operacional", quantity: 4 },
+              ],
+            }),
+            params(sharedApprovalReqId),
+          )
+        ).status,
+      ).toBe(200);
+      expect(
+        (
+          await submitRoute(
+            request("POST", `/api/requisitions/${sharedApprovalReqId}/submit`),
+            params(sharedApprovalReqId),
+          )
+        ).status,
+      ).toBe(200);
+
+      const adminDeadlockedApprove = await decisionRoute(
+        request("POST", `/api/requisitions/${sharedApprovalReqId}/decision`, {
+          decision: "APPROVE",
+        }),
+        params(sharedApprovalReqId),
+      );
+      expect(adminDeadlockedApprove.status).toBe(403);
+
+      cookie.value = orgA.token;
+      const ownerFallbackApprove = await decisionRoute(
+        request("POST", `/api/requisitions/${sharedApprovalReqId}/decision`, {
+          decision: "APPROVE",
+        }),
+        params(sharedApprovalReqId),
+      );
+      expect(ownerFallbackApprove.status).toBe(200);
+      expect(await ownerFallbackApprove.json()).toMatchObject({
+        status: "APPROVED",
+      });
+
+      const fallbackEvents = await getDb()
+        .select()
+        .from(purchaseRequisitionEvents)
+        .where(
+          and(
+            eq(purchaseRequisitionEvents.requisitionId, sharedApprovalReqId),
+            eq(purchaseRequisitionEvents.eventType, "APPROVED"),
+          ),
+        );
+      expect(fallbackEvents).toHaveLength(1);
+      expect(fallbackEvents[0].metadata).toMatchObject({
+        soloOwnerOverride: true,
+      });
     });
   },
 );
