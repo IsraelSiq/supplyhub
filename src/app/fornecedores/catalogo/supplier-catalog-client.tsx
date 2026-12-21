@@ -287,7 +287,10 @@ export function SupplierCatalogClient({
         }
       }
 
-      const parsedMinOrderQuantity = Number(minOrderQuantity);
+      const trimmedMinOrderQuantity = minOrderQuantity.trim();
+      const parsedMinOrderQuantity = trimmedMinOrderQuantity
+        ? Number(trimmedMinOrderQuantity)
+        : 1;
       if (
         !Number.isInteger(parsedMinOrderQuantity) ||
         parsedMinOrderQuantity < 1 ||

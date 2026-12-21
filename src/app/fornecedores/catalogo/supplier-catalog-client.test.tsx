@@ -161,4 +161,18 @@ it("caps minOrderQuantity at MAX_PG_INT32 and blocks overflow before submitting"
     ),
   ).toBeVisible();
   expect(fetchMock).not.toHaveBeenCalled();
+
+  fetchMock.mockResolvedValue(Response.json({ offers: [offer] }));
+  fireEvent.change(minOrderInput, { target: { value: "" } });
+  fireEvent.submit(minOrderInput.closest("form")!);
+
+  await waitFor(() =>
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/offers",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.stringContaining('"minOrderQuantity":1'),
+      }),
+    ),
+  );
 });
