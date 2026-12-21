@@ -775,6 +775,36 @@ describe.skipIf(!hasDb)(
       });
       expect(reachableTier.items).toHaveLength(1);
     });
+
+    it("paginates deterministically without duplicates or gaps when product names tie", async () => {
+      const db = getDb();
+      const tiedName = `EmpateDeterministic${Date.now().toString(36)}`;
+      const inserted = await db
+        .insert(canonicalProducts)
+        .values([
+          { name: tiedName, categoryId: officeCatId },
+          { name: tiedName, categoryId: officeCatId },
+          { name: tiedName, categoryId: officeCatId },
+        ])
+        .returning({ id: canonicalProducts.id });
+
+      const expectedIds = inserted.map((p) => p.id).sort();
+      const page1 = await searchCatalog(db, {
+        q: tiedName,
+        categoryId: officeCatId,
+        limit: 2,
+        offset: 0,
+      });
+      const page2 = await searchCatalog(db, {
+        q: tiedName,
+        categoryId: officeCatId,
+        limit: 2,
+        offset: 2,
+      });
+
+      const combinedIds = [...page1.items, ...page2.items].map((i) => i.id);
+      expect(combinedIds).toEqual(expectedIds);
+    });
   },
 );
 

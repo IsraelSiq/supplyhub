@@ -492,6 +492,7 @@ export async function searchCatalog(
     .orderBy(
       q ? sql`${relevanceExpr} DESC` : asc(canonicalProducts.name),
       asc(canonicalProducts.name),
+      asc(canonicalProducts.id),
     )
     .limit(limit)
     .offset(offset);
