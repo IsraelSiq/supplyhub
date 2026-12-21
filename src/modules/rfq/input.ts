@@ -19,6 +19,7 @@ const item = z
     productId: z.uuid().optional(),
     categoryId: z.uuid().optional(),
     description: z.string().trim().min(1).max(240).optional(),
+    notes: z.string().trim().max(1000).optional(),
     quantity,
     unit: z.enum(BASE_UNITS).optional(),
   })

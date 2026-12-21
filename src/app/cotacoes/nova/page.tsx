@@ -141,9 +141,10 @@ export default async function Page({
             ...delivery,
             items:
               draft?.items.map(
-                ({ productId, description, unit, quantity }) => ({
+                ({ productId, description, notes, unit, quantity }) => ({
                   productId: productId ?? undefined,
                   description,
+                  notes: notes ?? undefined,
                   unit,
                   quantity: Number(quantity),
                 }),
