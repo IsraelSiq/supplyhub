@@ -10,6 +10,7 @@ import { control, errorText, panel, requestJson } from "./client";
 type BasketRow = {
   productId?: string;
   description: string;
+  notes?: string;
   unit: BaseUnit;
   quantity: number;
 };

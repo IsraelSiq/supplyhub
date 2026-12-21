@@ -48,16 +48,41 @@ const supplierDocumentExpiringSchema = z.object({
   }),
 });
 
+export const requisitionApprovedSchema = z.object({
+  type: z.literal("REQUISITION_APPROVED"),
+  payload: z.object({
+    requesterName: z.string().trim().min(1),
+    approverName: z.string().trim().min(1),
+    requisitionTitle: z.string().trim().min(1),
+    link: notificationLinkSchema,
+  }),
+});
+
+export const requisitionRejectedSchema = z.object({
+  type: z.literal("REQUISITION_REJECTED"),
+  payload: z.object({
+    requesterName: z.string().trim().min(1),
+    approverName: z.string().trim().min(1),
+    requisitionTitle: z.string().trim().min(1),
+    reason: z.string().trim().min(1),
+    link: notificationLinkSchema,
+  }),
+});
+
 export const notificationEventSchema = z.discriminatedUnion("type", [
   rfqInviteSentSchema,
   quoteSubmittedSchema,
   orderConfirmedSchema,
+  requisitionApprovedSchema,
+  requisitionRejectedSchema,
   supplierDocumentExpiringSchema,
 ]);
 
 export type RfqInviteSent = z.infer<typeof rfqInviteSentSchema>;
 export type QuoteSubmitted = z.infer<typeof quoteSubmittedSchema>;
 export type OrderConfirmed = z.infer<typeof orderConfirmedSchema>;
+export type RequisitionApproved = z.infer<typeof requisitionApprovedSchema>;
+export type RequisitionRejected = z.infer<typeof requisitionRejectedSchema>;
 export type NotificationEvent = z.infer<typeof notificationEventSchema>;
 
 export const queuedEventSchema = z.discriminatedUnion("type", [
@@ -66,6 +91,8 @@ export const queuedEventSchema = z.discriminatedUnion("type", [
   }),
   quoteSubmittedSchema,
   orderConfirmedSchema,
+  requisitionApprovedSchema,
+  requisitionRejectedSchema,
   supplierDocumentExpiringSchema,
 ]);
 

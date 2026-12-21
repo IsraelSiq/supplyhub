@@ -53,6 +53,7 @@ export async function resolveBasket(tx: Transaction, basket: BasketInput) {
       productId: product?.id,
       categoryId: product?.categoryId ?? item.categoryId,
       description: product?.name ?? item.description!,
+      notes: item.notes || null,
       unit: product?.unit ?? item.unit ?? "UN",
       quantity: String(item.quantity),
       position,

@@ -3,6 +3,8 @@ import type {
   NotificationEvent,
   OrderConfirmed,
   QuoteSubmitted,
+  RequisitionApproved,
+  RequisitionRejected,
 } from "./events";
 
 /**
@@ -64,6 +66,27 @@ export function orderConfirmedWhatsAppMessage(
   ].join("\n");
 }
 
+export function requisitionApprovedWhatsAppMessage(
+  params: RequisitionApproved["payload"],
+): string {
+  return [
+    `Olá, ${params.requesterName}!`,
+    `${params.approverName} aprovou a requisição "${params.requisitionTitle}" no SupplyHub.`,
+    `Abrir requisição: ${params.link}`,
+  ].join("\n");
+}
+
+export function requisitionRejectedWhatsAppMessage(
+  params: RequisitionRejected["payload"],
+): string {
+  return [
+    `Olá, ${params.requesterName}!`,
+    `${params.approverName} rejeitou a requisição "${params.requisitionTitle}" no SupplyHub.`,
+    `Motivo: ${params.reason}`,
+    `Revisar requisição: ${params.link}`,
+  ].join("\n");
+}
+
 export function eventWhatsAppMessage(event: NotificationEvent): string {
   switch (event.type) {
     case "RFQ_INVITE_SENT":
@@ -74,6 +97,10 @@ export function eventWhatsAppMessage(event: NotificationEvent): string {
       return orderConfirmedWhatsAppMessage(event.payload);
     case "SUPPLIER_DOCUMENT_EXPIRING":
       return `${DOCUMENT_TYPE_LABELS[event.payload.documentType]} vence em ${event.payload.validUntil}.`;
+    case "REQUISITION_APPROVED":
+      return requisitionApprovedWhatsAppMessage(event.payload);
+    case "REQUISITION_REJECTED":
+      return requisitionRejectedWhatsAppMessage(event.payload);
   }
 }
 
