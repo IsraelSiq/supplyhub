@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Transaction } from "@/modules/auth-orgs/session";
 import type { Database } from "@/db";
 import { organizations } from "@/db/schema/auth-orgs";
@@ -1038,6 +1038,33 @@ export async function importOffersFromCsv(
             ? new Date()
             : null;
 
+        let previousAvailabilityStatus: OfferAvailabilityStatus | null = null;
+        let previousAvailabilityQuantity: number | null = null;
+        if (nextAvailabilityStatus !== null) {
+          const [existingOffer] = await tx
+            .select({
+              availabilityStatus: supplierOffers.availabilityStatus,
+              availabilityQuantity: supplierOffers.availabilityQuantity,
+            })
+            .from(supplierOffers)
+            .where(
+              and(
+                eq(
+                  supplierOffers.supplierOrganizationId,
+                  params.supplierOrganizationId,
+                ),
+                eq(supplierOffers.productId, productId),
+                eq(supplierOffers.packUnit, row.packUnit),
+                eq(supplierOffers.packQuantity, String(row.packQuantity)),
+              ),
+            )
+            .limit(1);
+          if (existingOffer) {
+            previousAvailabilityStatus = existingOffer.availabilityStatus;
+            previousAvailabilityQuantity = existingOffer.availabilityQuantity;
+          }
+        }
+
         const [upsertedOffer] = await tx
           .insert(supplierOffers)
           .values({
@@ -1090,9 +1117,9 @@ export async function importOffersFromCsv(
             offerId: upsertedOffer.id,
             supplierOrganizationId: params.supplierOrganizationId,
             actorUserId: params.actorUserId ?? null,
-            previousStatus: null,
+            previousStatus: previousAvailabilityStatus,
             status: nextAvailabilityStatus,
-            previousQuantity: null,
+            previousQuantity: previousAvailabilityQuantity,
             quantity: nextAvailabilityQuantity,
             source: "CSV_IMPORT",
             note: null,
