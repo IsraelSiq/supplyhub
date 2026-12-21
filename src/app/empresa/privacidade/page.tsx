@@ -20,6 +20,7 @@ export default async function CompanyPrivacyPage() {
         inventory={LGPD_DATA_INVENTORY}
         canManageOrganization={hasPermission(viewer.role, "company:write")}
         organizationName={viewer.organizationName}
+        currentUserId={viewer.userId}
       />
     );
   } catch (error) {

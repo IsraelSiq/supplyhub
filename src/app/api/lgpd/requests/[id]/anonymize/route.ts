@@ -5,6 +5,10 @@ import {
   readInput,
   respond,
 } from "@/modules/auth-orgs/http";
+import {
+  sessionCookie,
+  sessionCookieOptions,
+} from "@/modules/auth-orgs/session";
 import { requireViewer } from "@/modules/auth-orgs/viewer";
 import {
   anonymizeConfirmSchema,
@@ -24,6 +28,17 @@ export async function POST(
       correlationId,
       ip: getClientIp(request),
     });
-    return json({ request: updated });
+    const sessionRevoked =
+      updated.scope === "ORGANIZATION"
+        ? updated.organizationId === viewer.organizationId
+        : (updated.subjectUserId ?? updated.requesterUserId) === viewer.userId;
+    const response = json({ request: updated, sessionRevoked });
+    if (sessionRevoked) {
+      response.cookies.set(sessionCookie, "", {
+        ...sessionCookieOptions,
+        maxAge: 0,
+      });
+    }
+    return response;
   }, request);
 }

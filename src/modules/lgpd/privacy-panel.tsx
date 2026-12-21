@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type {
   DataInventoryEntry,
@@ -14,6 +15,7 @@ type Props = {
   inventory: readonly DataInventoryEntry[];
   canManageOrganization: boolean;
   organizationName: string;
+  currentUserId: string;
 };
 
 const TYPE_LABELS: Record<LgpdRequestSummary["type"], string> = {
@@ -41,13 +43,16 @@ export function PrivacyPanel({
   inventory,
   canManageOrganization,
   organizationName,
+  currentUserId,
 }: Props) {
+  const router = useRouter();
   const [requests, setRequests] =
     useState<LgpdRequestSummary[]>(initialRequests);
   const [type, setType] = useState<LgpdRequestSummary["type"]>("EXPORT");
   const [scope, setScope] = useState<LgpdRequestSummary["scope"]>("USER");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sessionEnded, setSessionEnded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -103,14 +108,49 @@ export function PrivacyPanel({
       );
       const data = (await response.json()) as {
         request?: LgpdRequestSummary;
+        sessionRevoked?: boolean;
         error?: string;
       };
       if (!response.ok || !data.request) {
         setError(data.error ?? "Não foi possível concluir a anonimização.");
         return;
       }
+      const completed = data.request;
+      const anonymizedUserId =
+        completed.subjectUserId ?? completed.requesterUserId;
+      const shouldEndSession =
+        data.sessionRevoked ??
+        (completed.scope === "ORGANIZATION" ||
+          anonymizedUserId === currentUserId);
+
+      if (shouldEndSession) {
+        setRequests([]);
+        setReason("");
+        setSessionEnded(true);
+        setNotice(
+          "Anonimização concluída e sessão encerrada. Redirecionando para o login...",
+        );
+        router.replace("/login");
+        router.refresh();
+        return;
+      }
+
       setRequests((prev) =>
-        prev.map((item) => (item.id === requestId ? data.request! : item)),
+        prev.map((item) => {
+          if (item.id === requestId) return completed;
+          if (
+            item.scope === "USER" &&
+            (item.subjectUserId ?? item.requesterUserId) === anonymizedUserId
+          ) {
+            return {
+              ...item,
+              exportAvailable: false,
+              exportDownloadUrl: null,
+              exportExpiresAt: completed.completedAt ?? item.exportExpiresAt,
+            };
+          }
+          return item;
+        }),
       );
       setNotice(
         "Anonimização concluída. Pedidos e snapshots fiscais foram preservados conforme retenção legal.",
@@ -120,6 +160,35 @@ export function PrivacyPanel({
     } finally {
       setBusy(false);
     }
+  }
+
+  if (sessionEnded) {
+    return (
+      <main className="mx-auto max-w-4xl space-y-6 px-4 py-8">
+        <section className="space-y-4 rounded-xl border p-6">
+          <h1 className="text-2xl font-semibold">
+            Anonimização concluída e sessão encerrada
+          </h1>
+          <p role="status" className="text-sm text-emerald-700">
+            {notice ??
+              "Anonimização concluída e sessão encerrada. Redirecionando para o login..."}
+          </p>
+          <p className="text-muted-foreground text-sm">
+            Seus acessos e links de exportação anteriores foram invalidados.
+            Pedidos e snapshots fiscais obrigatórios seguem preservados conforme
+            retenção legal.
+          </p>
+          <div>
+            <Link
+              href="/login"
+              className="bg-primary text-primary-foreground inline-block rounded-lg px-4 py-2 text-sm font-medium"
+            >
+              Ir para o login
+            </Link>
+          </div>
+        </section>
+      </main>
+    );
   }
 
   return (
