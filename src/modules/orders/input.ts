@@ -35,7 +35,7 @@ const nonNegativeQuantity = z
   .finite()
   .min(0)
   .max(99_999_999_999)
-  .refine((value) => Math.round(value * 1000) === value * 1000, {
+  .refine((value) => Math.abs(value * 1000 - Math.round(value * 1000)) < 1e-6, {
     message: "A quantidade aceita no máximo 3 casas decimais.",
   });
 
