@@ -155,9 +155,14 @@ const HEADER_ALIASES: Record<string, string> = {
   qtd_disponivel: "availability_quantity",
 };
 
+export {
+  CATALOG_IMPORT_TARGET_FIELDS,
+  type CatalogImportTargetField,
+} from "./import-fields";
+
 const AVAILABILITY_STATUS_SET = new Set<string>(OFFER_AVAILABILITY_STATUSES);
 
-function normalizeHeaderKey(raw: string): string {
+export function normalizeCatalogImportHeader(raw: string): string {
   const trimmed = raw.replace(/^\uFEFF/, "").trim();
   const attrMatch = /^(?:attr[._])([a-zA-Z][a-zA-Z0-9_]*)$/.exec(trimmed);
   if (attrMatch) {
@@ -169,6 +174,10 @@ function normalizeHeaderKey(raw: string): string {
     .toLowerCase()
     .replace(/[\s-]+/g, "_");
   return HEADER_ALIASES[clean] ?? clean;
+}
+
+function normalizeHeaderKey(raw: string): string {
+  return normalizeCatalogImportHeader(raw);
 }
 
 export function detectCsvDelimiter(csvText: string): "," | ";" {
@@ -378,28 +387,25 @@ type CsvOfferLookup = Pick<
   | "packQuantity"
 >;
 
-export function validateCatalogCsv(csvText: string): {
-  delimiter: "," | ";";
-  parsedRows: Array<
-    { rowNumber: number; report: CsvImportRowReport } & (
-      { data: CsvParsedOfferRow } | { data: null; lookup: CsvOfferLookup }
-    )
-  >;
-} {
-  const { delimiter, rows } = parseCsvMatrix(csvText);
-  if (rows.length < 2) {
-    throw new CatalogError(
-      "EMPTY_CSV",
-      "O CSV precisa conter um cabeçalho e ao menos uma linha de dados.",
-      400,
-    );
-  }
+export type CatalogMatrixInputRow = {
+  rowNumber: number;
+  cells: string[];
+  extraErrors?: string[];
+};
 
-  const headers = rows[0].cells.map(normalizeHeaderKey);
+export type CatalogMatrixValidatedRow = {
+  rowNumber: number;
+  report: CsvImportRowReport;
+} & ({ data: CsvParsedOfferRow } | { data: null; lookup: CsvOfferLookup });
+
+export function validateCatalogMatrix(
+  rawHeaders: string[],
+  dataRows: CatalogMatrixInputRow[],
+): CatalogMatrixValidatedRow[] {
+  const headers = rawHeaders.map(normalizeHeaderKey);
   const tiersIndex = headers.lastIndexOf("tiers");
-  const dataRows = rows.slice(1);
 
-  const parsedRows = dataRows.map(({ rowNumber, cells }) => {
+  return dataRows.map(({ rowNumber, cells, extraErrors }) => {
     const record: Record<string, string> = {};
     headers.forEach((header, idx) => {
       if (header) {
@@ -407,7 +413,7 @@ export function validateCatalogCsv(csvText: string): {
       }
     });
 
-    const errors: string[] = [];
+    const errors: string[] = [...(extraErrors ?? [])];
     if (cells.length > headers.length) {
       errors.push(
         `Linha possui mais colunas (${cells.length}) do que o cabeçalho (${headers.length}). Verifique vírgulas/ponto-e-vírgula ou aspas.`,
@@ -713,8 +719,25 @@ export function validateCatalogCsv(csvText: string): {
       },
     };
   });
+}
 
-  return { delimiter, parsedRows };
+export function validateCatalogCsv(csvText: string): {
+  delimiter: "," | ";";
+  parsedRows: CatalogMatrixValidatedRow[];
+} {
+  const { delimiter, rows } = parseCsvMatrix(csvText);
+  if (rows.length < 2) {
+    throw new CatalogError(
+      "EMPTY_CSV",
+      "O CSV precisa conter um cabeçalho e ao menos uma linha de dados.",
+      400,
+    );
+  }
+
+  return {
+    delimiter,
+    parsedRows: validateCatalogMatrix(rows[0].cells, rows.slice(1)),
+  };
 }
 
 export async function importOffersFromCsv(

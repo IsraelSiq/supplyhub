@@ -20,7 +20,7 @@ export const privateStorageObjects = pgTable(
       .references(() => organizations.id, { onDelete: "restrict" }),
     entityType: varchar("entity_type", { length: 60 }).notNull(),
     entityId: uuid("entity_id").notNull(),
-    mime: varchar("mime", { length: 40 }).$type<StorageMime>().notNull(),
+    mime: varchar("mime", { length: 120 }).$type<StorageMime>().notNull(),
     sizeBytes: integer("size_bytes").notNull(),
     sha256: varchar("sha256", { length: 64 }).notNull(),
     retainUntil: timestamp("retain_until", { withTimezone: true }).notNull(),
