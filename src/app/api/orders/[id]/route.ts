@@ -6,8 +6,10 @@ import {
   requireSession,
   respond,
 } from "@/modules/auth-orgs/http";
+import { orderStatusTransitionInput } from "@/modules/orders/input";
 import { readOrders, updateOrderStatus } from "@/modules/orders/service";
-import { requestId, sideInput, statusInput } from "@/modules/rfq/http";
+import { limitRoute } from "@/modules/platform/rate-limit";
+import { requestId, sideInput } from "@/modules/rfq/http";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -25,18 +27,25 @@ export function GET(request: Request, { params }: Context) {
     return json(order);
   }, request);
 }
-export function PATCH(request: Request, { params }: Context) {
-  return respond(async (correlationId) => {
-    assertSameOrigin(request);
-    const identity = await requireSession({ request, correlationId });
-    const { status } = await readInput(request, statusInput);
-    return json(
-      await updateOrderStatus(
-        identity,
-        requestId((await params).id),
-        status,
-        correlationId,
-      ),
-    );
-  }, request);
-}
+
+export const PATCH = limitRoute(
+  "PATCH /api/orders/[id]",
+  (request: Request, { params }: Context) =>
+    respond(async (correlationId) => {
+      assertSameOrigin(request);
+      const identity = await requireSession({ request, correlationId });
+      const { status, side, reason, idempotencyKey } = await readInput(
+        request,
+        orderStatusTransitionInput,
+      );
+      return json(
+        await updateOrderStatus(
+          identity,
+          requestId((await params).id),
+          status,
+          correlationId,
+          { side, reason, idempotencyKey },
+        ),
+      );
+    }, request),
+);
