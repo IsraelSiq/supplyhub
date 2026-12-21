@@ -7,6 +7,10 @@ ALTER TABLE "audit_logs" ADD COLUMN "correlation_id" varchar(64) DEFAULT 'legacy
 ALTER TABLE "audit_logs" ADD COLUMN "outcome" "audit_outcome" DEFAULT 'SUCCESS' NOT NULL;--> statement-breakpoint
 ALTER TABLE "audit_logs" ADD COLUMN "source" "audit_source" DEFAULT 'API' NOT NULL;--> statement-breakpoint
 ALTER TABLE "audit_logs" ADD COLUMN "retain_until" timestamp with time zone DEFAULT now() + interval '365 days' NOT NULL;--> statement-breakpoint
+UPDATE "audit_logs" SET "outcome" = 'DENIED', "source" = 'MAGIC_LINK' WHERE "action" = 'magic_token.rejected';--> statement-breakpoint
+UPDATE "audit_logs" SET "source" = 'MAGIC_LINK' WHERE "action" = 'magic_token.verified';--> statement-breakpoint
+UPDATE "audit_logs" SET "source" = 'SYSTEM' WHERE "action" IN ('magic_token.issued', 'magic_token.revoked');--> statement-breakpoint
+UPDATE "audit_logs" SET "source" = 'ADMIN' WHERE "action" LIKE 'organization.%';--> statement-breakpoint
 CREATE INDEX "audit_logs_correlation_idx" ON "audit_logs" USING btree ("correlation_id");--> statement-breakpoint
 CREATE INDEX "audit_logs_retain_until_idx" ON "audit_logs" USING btree ("retain_until");--> statement-breakpoint
 REVOKE ALL ON TABLE "audit_logs" FROM PUBLIC;--> statement-breakpoint
