@@ -76,4 +76,23 @@ GRANT SELECT ON public.ai_suggestions, public.ai_suggestion_events
 CREATE POLICY ai_suggestions_read ON public.ai_suggestions FOR SELECT TO supplyhub_tenant
   USING (supplyhub_auth.is_member(organization_id));--> statement-breakpoint
 CREATE POLICY ai_suggestion_events_read ON public.ai_suggestion_events FOR SELECT TO supplyhub_tenant
-  USING (supplyhub_auth.is_member(organization_id));
+  USING (supplyhub_auth.is_member(organization_id));--> statement-breakpoint
+CREATE FUNCTION supplyhub_auth.guard_ai_suggestion_events_immutability()
+RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    RAISE EXCEPTION 'Eventos de governança de IA são imutáveis.';
+  END IF;
+  IF TG_OP = 'DELETE' THEN
+    IF current_setting('supplyhub.audit_retention_purge', true) IS DISTINCT FROM 'on' THEN
+      RAISE EXCEPTION 'Eventos de governança de IA não podem ser excluídos sem expurgo autorizado.';
+    END IF;
+    RETURN OLD;
+  END IF;
+  RETURN NEW;
+END
+$$;--> statement-breakpoint
+REVOKE ALL ON FUNCTION supplyhub_auth.guard_ai_suggestion_events_immutability() FROM PUBLIC;--> statement-breakpoint
+CREATE TRIGGER ai_suggestion_events_immutability_guard
+BEFORE UPDATE OR DELETE ON public.ai_suggestion_events
+FOR EACH ROW EXECUTE FUNCTION supplyhub_auth.guard_ai_suggestion_events_immutability();

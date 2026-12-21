@@ -10,7 +10,12 @@ import {
   POST as postSuggestion,
 } from "@/app/api/ai/suggestions/route";
 import { getDb } from "@/db";
-import { aiSuggestions, auditLogs, users } from "@/db/schema";
+import {
+  aiSuggestionEvents,
+  aiSuggestions,
+  auditLogs,
+  users,
+} from "@/db/schema";
 import { resetRateLimitsForTests } from "@/modules/platform/rate-limit-store";
 import {
   addMember,
@@ -143,6 +148,29 @@ describe.skipIf(!managementUrl)(
         .orderBy(desc(auditLogs.createdAt))
         .limit(1);
       expect(audit?.outcome).toBe("DENIED");
+
+      // Free-text stock/quantity/pronta-entrega claim must also be blocked with 422
+      const freeTextStockRes = await postSuggestion(
+        request("POST", "/api/ai/suggestions", {
+          mode: "ingest",
+          targetDomain: "CATALOG_DESCRIPTION",
+          targetEntityType: "canonical_product",
+          origin: "AI_GENERATED",
+          provider: "local-mock",
+          modelName: "mock-v1",
+          modelVersion: "1.0.0",
+          confidenceScore: 0.91,
+          suggestedPayload: {
+            suggestedDescription:
+              "Quantidade: 20 disponíveis para pronta entrega.",
+          },
+          rawInput: { title: "Seringa" },
+        }),
+      );
+      expect(freeTextStockRes.status).toBe(422);
+      await expect(freeTextStockRes.json()).resolves.toMatchObject({
+        code: "AI_PROTECTED_FACT_FORBIDDEN",
+      });
     });
 
     it("flags low-confidence suggestions (including 0.4996) without fake success and blocks approval", async () => {
@@ -395,6 +423,28 @@ describe.skipIf(!managementUrl)(
         overwriteReason: "Atualização revisada pelo comprador responsável.",
         confirmationSummary: "Aprovado para compor rascunho de cotação.",
       });
+
+      // ai_suggestion_events is append-only (UPDATE and DELETE blocked by DB trigger)
+      const updateEventError = await getDb()
+        .update(aiSuggestionEvents)
+        .set({ reason: "tampered" })
+        .where(eq(aiSuggestionEvents.id, appliedEvent.id))
+        .then(
+          () => null,
+          (error: Error & { cause?: { message?: string } }) =>
+            `${error.message} ${error.cause?.message ?? ""}`,
+        );
+      expect(updateEventError).toMatch(/imutáveis/i);
+
+      const deleteEventError = await getDb()
+        .delete(aiSuggestionEvents)
+        .where(eq(aiSuggestionEvents.id, appliedEvent.id))
+        .then(
+          () => null,
+          (error: Error & { cause?: { message?: string } }) =>
+            `${error.message} ${error.cause?.message ?? ""}`,
+        );
+      expect(deleteEventError).toMatch(/expurgo autorizado/i);
 
       // List endpoint isolates by tenant
       const listA = await listSuggestions(

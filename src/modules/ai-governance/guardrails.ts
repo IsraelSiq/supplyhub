@@ -99,7 +99,7 @@ const INLINE_PROTECTED_VALUE_PATTERNS: readonly {
   {
     category: "STOCK",
     pattern:
-      /(?:\b(?:estoque|saldo(?:\s+de\s+estoque)?)\s*[:=]?\s*\d+|\bdispon[ií]ve(?:l|is)\s*[:=]?\s*\d+(?!\d)(?!\s*(?:h\b|hs\b|horas?\b|dias?\b|semanas?\b|mes(?:es)?\b|anos?\b|minutos?\b|min\b|segundos?\b|[xX×/]\s*\d+\b))|\b\d+\s+(?:\w+\s+)?(?:em\s+estoque)\b)/i,
+      /(?:\b(?:estoque|saldo(?:\s+de\s+estoque)?)\s*[:=]?\s*\d+|\bem\s+estoque\b|\bpront[ao]\s+(?:entrega|envio)\b|\b(?:quantidade|qtde?)(?:\s+(?:dispon[ií]ve(?:l|is)|em\s+estoque))?\s*[:=]\s*\d+|\b(?:quantidade|qtde?)\s+(?:dispon[ií]ve(?:l|is)|em\s+estoque)\s*[:=]?\s*\d+|\bdispon[ií]ve(?:l|is)\s*[:=]?\s*\d+(?!\d)(?!\s*(?:h\b|hs\b|horas?\b|dias?\b|semanas?\b|mes(?:es)?\b|anos?\b|minutos?\b|min\b|segundos?\b|[xX×/]\s*\d+\b))|\b\d+(?!\d)(?!\s*(?:h\b|hs\b|horas?\b|dias?\b|semanas?\b|mes(?:es)?\b|anos?\b|minutos?\b|min\b|segundos?\b|[xX×/]\s*\d+\b))\s+(?:[A-Za-zÀ-ÿ0-9.]{1,20}\s+)?dispon[ií]ve(?:l|is)\b)/i,
   },
 ];
 

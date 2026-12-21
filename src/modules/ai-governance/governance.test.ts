@@ -164,13 +164,30 @@ describe("Protected factual guardrails", () => {
         expect.objectContaining({ category: "STOCK", fieldPath: "note" }),
       ]),
     );
+    for (const stockClaim of [
+      "Quantidade: 20 disponíveis para pronta entrega.",
+      "20 seringas disponíveis",
+      "Produto a pronta entrega para envio imediato.",
+      "Qtd: 15",
+    ]) {
+      expect(
+        detectProtectedFactViolations({ suggestedDescription: stockClaim }),
+      ).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            category: "STOCK",
+            fieldPath: "suggestedDescription",
+          }),
+        ]),
+      );
+    }
   });
 
   it("allows non-factual descriptive suggestions including service hours", () => {
     expect(() =>
       assertNoInventedFacts({
         suggestedDescription:
-          "Seringa descartável indicada para uso clínico geral. Atendimento disponível 24 horas por dia, suporte disponível 24x7 e 24/7.",
+          "Seringa descartável indicada para uso clínico geral. Disponível em 3 tamanhos. Atendimento disponível 24 horas por dia, suporte disponível 24x7 e 24/7.",
         suggestedAliases: ["seringa 10ml", "seringa descartavel"],
         categorySlug: "descartaveis-clinicos",
       }),
