@@ -72,11 +72,7 @@ export async function registerCompany(
   }
 }
 
-async function registerLoginAttempt(
-  key: string,
-  clientIp: string,
-  correlationId?: string,
-) {
+async function registerLoginAttempt(key: string) {
   const db = getDb();
   await db.execute(sql`
     DELETE FROM ${authLoginAttempts} AS attempt
@@ -102,15 +98,6 @@ async function registerLoginAttempt(
     })
     .returning({ attempts: authLoginAttempts.attempts });
   if (!attempt) {
-    await recordAuditEvent(db, {
-      action: "auth.login",
-      entityType: "auth_session",
-      outcome: "DENIED",
-      source: "AUTH",
-      correlationId,
-      ip: clientIp,
-      metadata: { reason: "rate_limited" },
-    });
     throw new AuthError(429, "Muitas tentativas. Aguarde alguns minutos.");
   }
 }
@@ -122,7 +109,7 @@ export async function login(
   correlationId?: string,
 ) {
   const limiterKey = JSON.stringify([email, clientIp]);
-  await registerLoginAttempt(limiterKey, clientIp, correlationId);
+  await registerLoginAttempt(limiterKey);
   const db = getDb();
   const [identity] = await db
     .select({ passwordHash: authCredentials.passwordHash, userId: users.id })
