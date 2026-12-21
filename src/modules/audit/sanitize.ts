@@ -48,8 +48,8 @@ const SECRET_VALUE_PATTERNS = [
 ];
 
 const INLINE_REDACTION_PATTERNS: readonly RegExp[] = [
-  /\bBearer\s+\S+/gi,
-  /\b[Bb][Aa][Ss][Ii][Cc]\s+(?![A-Za-z][a-z]+(?:\s|$|[;,.)\]"']))(?:[A-Za-z0-9+/]{4})+(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?(?![A-Za-z0-9+/=])/g,
+  /\b[Bb][Ee][Aa][Rr][Ee][Rr]\s+(?![A-Za-zÀ-ÿ][a-zà-ÿ]+(?:\s|$|[;,.)\]"']))[A-Za-z0-9._~+/=-]+/g,
+  /\b[Bb][Aa][Ss][Ii][Cc]\s+(?![A-Za-zÀ-ÿ][a-zà-ÿ]+(?:\s|$|[;,.)\]"']))(?:[A-Za-z0-9+/]{4})+(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?(?![A-Za-z0-9+/=])/g,
   /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,
   /scrypt-[A-Za-z0-9+/=_-]+/g,
   /data:[a-z0-9/+.-]+;base64,[A-Za-z0-9+/=]+(?:\r?\n(?![A-Za-z][a-z]+(?:\s|$))[A-Za-z0-9+/=]+)*/gi,

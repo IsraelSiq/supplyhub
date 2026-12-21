@@ -139,6 +139,7 @@ describe("audit metadata sanitization", () => {
 
     const prose = sanitizeAuditMetadata({
       basicProse: "Basic checkout failed during onboarding",
+      bearerProse: "Falha na autenticação Bearer durante a integração",
       basicCred: "Header Basic dXNlcjpzZWNyZXQ= rejeitado",
       basicShort: "Header Basic YTpi e Bearer abc12 rejeitados",
       basicUnpadded: "Header Basic dXNlcjpwYXNz rejeitado",
@@ -148,6 +149,9 @@ describe("audit metadata sanitization", () => {
         "Anexo data:image/png;base64,iVBORw0KGgo=\nAAAA1234==\nrecebido na revisão",
     });
     expect(prose.basicProse).toBe("Basic checkout failed during onboarding");
+    expect(prose.bearerProse).toBe(
+      "Falha na autenticação Bearer durante a integração",
+    );
     expect(prose.basicCred).toBe("Header [REDACTED] rejeitado");
     expect(prose.basicShort).toBe("Header [REDACTED] e [REDACTED] rejeitados");
     expect(prose.basicUnpadded).toBe("Header [REDACTED] rejeitado");
