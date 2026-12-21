@@ -47,6 +47,21 @@ const SECRET_VALUE_PATTERNS = [
   /\b[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]\b/,
 ];
 
+const INLINE_REDACTION_PATTERNS: readonly RegExp[] = [
+  /(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi,
+  /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,
+  /scrypt-[A-Za-z0-9+/=_-]+/g,
+  /data:[a-z0-9/+.-]+;base64,[A-Za-z0-9+/=\s]+/gi,
+  /\b[a-z0-9_-]*(?:password|passwd|senha|secret|segredo|token|api[_-]?key|authorization|cookie|credential|private[_-]?key)[a-z0-9_-]*\b\s*[:=]\s*(?:"[^"]*"|'[^']*'|\S+)/gi,
+  /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,
+  /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/g,
+  /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g,
+  /(?:\+\d{1,3}[\s.-]?)?\(\d{2}\)\s?\d{4,5}[\s.-]?\d{4}\b/g,
+  /\+\d{1,3}[\s.-]?\d{2}[\s.-]?\d{4,5}[\s.-]?\d{4}\b/g,
+  /\b[a-f0-9]{64}\b/gi,
+  /\b[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]\b/g,
+];
+
 function isSensitiveKey(key: string): boolean {
   const normalized = key.toLowerCase().replace(/[^a-z0-9_]/g, "");
   return SENSITIVE_KEY_FRAGMENTS.some((fragment) =>
@@ -59,11 +74,15 @@ function sanitizeString(value: string): string {
   if (SECRET_VALUE_PATTERNS.some((pattern) => pattern.test(trimmed))) {
     return "[REDACTED]";
   }
-  const codePoints = Array.from(trimmed);
+  let redacted = trimmed;
+  for (const pattern of INLINE_REDACTION_PATTERNS) {
+    redacted = redacted.replace(pattern, "[REDACTED]");
+  }
+  const codePoints = Array.from(redacted);
   if (codePoints.length > MAX_STRING_LENGTH) {
     return `${codePoints.slice(0, MAX_STRING_LENGTH).join("")}…`;
   }
-  return trimmed;
+  return redacted;
 }
 
 function sanitizeValue(value: unknown, depth: number): unknown {

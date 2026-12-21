@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { searchCatalog, toCatalogErrorResponse } from "@/modules/catalog";
+import { respondCatalog, searchCatalog } from "@/modules/catalog";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  try {
+  return respondCatalog(async () => {
     const db = getDb();
     const { searchParams } = new URL(request.url);
 
@@ -54,7 +54,5 @@ export async function GET(request: Request) {
     });
 
     return NextResponse.json(result);
-  } catch (error) {
-    return toCatalogErrorResponse(error);
-  }
+  }, request);
 }

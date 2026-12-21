@@ -6,14 +6,14 @@ import {
   createCategory,
   listCategories,
   listSegments,
-  toCatalogErrorResponse,
+  respondCatalog,
 } from "@/modules/catalog";
 import { requireCatalogAdmin } from "@/modules/catalog/access";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  try {
+  return respondCatalog(async () => {
     const db = getDb();
     const { searchParams } = new URL(request.url);
     const segmentId = searchParams.get("segmentId") ?? undefined;
@@ -29,19 +29,15 @@ export async function GET(request: Request) {
       categories,
       tree: buildCategoryTree(categories),
     });
-  } catch (error) {
-    return toCatalogErrorResponse(error);
-  }
+  }, request);
 }
 
 export async function POST(request: Request) {
-  try {
+  return respondCatalog(async (correlationId) => {
     assertSameOrigin(request);
-    await requireCatalogAdmin();
+    await requireCatalogAdmin({ request, correlationId });
     const body = await request.json();
     const category = await createCategory(getDb(), body);
     return NextResponse.json({ category }, { status: 201 });
-  } catch (error) {
-    return toCatalogErrorResponse(error);
-  }
+  }, request);
 }

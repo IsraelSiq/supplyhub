@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as loginRoute } from "@/app/api/auth/login/route";
 import { PATCH as moderateRoute } from "@/app/api/admin/organizations/[id]/route";
+import { PATCH as updateOfferRoute } from "@/app/api/offers/[id]/route";
 import { POST as createOfferRoute } from "@/app/api/offers/route";
 import { GET as listRfqsRoute } from "@/app/api/rfqs/route";
 import { getDb } from "@/db";
@@ -277,14 +278,35 @@ describe.skipIf(!databaseUrl)(
         authedRequest(
           `/api/admin/organizations/${supplier.organizationId}`,
           "PATCH",
-          { status: "SUSPENDED", reason: "Documentação expirada" },
+          {
+            status: "SUSPENDED",
+            reason:
+              "Documentação expirada; contato qa.fornecedor@exemplo.test senha=SenhaSecreta99!",
+          },
           "corr-suspend-supplier",
         ),
         { params: Promise.resolve({ id: supplier.organizationId }) },
       );
       expect(suspendRes.status).toBe(200);
 
-      // Fornecedor com sessão ativa tenta criar oferta -> bloqueado imediatamente com 403
+      // Motivo livre em audit_logs.metadata.reason não pode vazar e-mail nem senha
+      const [suspendAudit] = await getDb()
+        .select()
+        .from(auditLogs)
+        .where(
+          and(
+            eq(auditLogs.organizationId, supplier.organizationId),
+            eq(auditLogs.action, "organization.suspended"),
+            eq(auditLogs.correlationId, "corr-suspend-supplier"),
+          ),
+        );
+      expect(suspendAudit).toBeDefined();
+      const serializedReason = JSON.stringify(suspendAudit.metadata);
+      expect(serializedReason).not.toContain("qa.fornecedor@exemplo.test");
+      expect(serializedReason).not.toContain("SenhaSecreta99");
+      expect(serializedReason).toContain("[REDACTED]");
+
+      // Fornecedor com sessão ativa tenta criar oferta -> bloqueado imediatamente com 403 e x-correlation-id
       cookie.value = supplier.token;
       const blockedOffer = await createOfferRoute(
         authedRequest(
@@ -295,12 +317,52 @@ describe.skipIf(!databaseUrl)(
         ),
       );
       expect(blockedOffer.status).toBe(403);
+      expect(blockedOffer.headers.get(CORRELATION_ID_HEADER)).toBe(
+        "corr-supplier-blocked",
+      );
       expect(await blockedOffer.json()).toEqual({
         error: {
           code: "ORGANIZATION_SUSPENDED",
           message: SUSPENDED_ORGANIZATION_MESSAGE,
         },
       });
+
+      // PATCH /api/offers/:id sem x-correlation-id de entrada gera header e grava o mesmo correlation_id no audit_logs
+      const blockedPatchOffer = await updateOfferRoute(
+        authedRequest(
+          "/api/offers/00000000-0000-4000-8000-000000000001",
+          "PATCH",
+          { title: "Cimento CP III" },
+        ),
+        {
+          params: Promise.resolve({
+            id: "00000000-0000-4000-8000-000000000001",
+          }),
+        },
+      );
+      expect(blockedPatchOffer.status).toBe(403);
+      const patchCorrelationId = blockedPatchOffer.headers.get(
+        CORRELATION_ID_HEADER,
+      );
+      expect(patchCorrelationId).toBeTruthy();
+      expect(await blockedPatchOffer.json()).toEqual({
+        error: {
+          code: "ORGANIZATION_SUSPENDED",
+          message: SUSPENDED_ORGANIZATION_MESSAGE,
+        },
+      });
+      const [patchBlockedAudit] = await getDb()
+        .select()
+        .from(auditLogs)
+        .where(
+          and(
+            eq(auditLogs.organizationId, supplier.organizationId),
+            eq(auditLogs.action, "auth.session.blocked"),
+            eq(auditLogs.correlationId, patchCorrelationId!),
+          ),
+        );
+      expect(patchBlockedAudit).toBeDefined();
+      expect(patchBlockedAudit.outcome).toBe("DENIED");
 
       // Reativação permite novo login sem novo cadastro
       cookie.value = admin.token;

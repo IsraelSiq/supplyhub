@@ -6,7 +6,7 @@ import {
   createOffer,
   listOffers,
   listSuppliers,
-  toCatalogErrorResponse,
+  respondCatalog,
 } from "@/modules/catalog";
 import {
   optionalCatalogViewer,
@@ -17,7 +17,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  try {
+  return respondCatalog(async () => {
     const db = getDb();
     const viewer = await optionalCatalogViewer();
     const { searchParams } = new URL(request.url);
@@ -55,15 +55,16 @@ export async function GET(request: Request) {
       { offers, suppliers },
       viewer ? { headers: { "Cache-Control": "no-store" } } : undefined,
     );
-  } catch (error) {
-    return toCatalogErrorResponse(error);
-  }
+  }, request);
 }
 
 export async function POST(request: Request) {
-  try {
+  return respondCatalog(async (correlationId) => {
     assertSameOrigin(request);
-    const viewer = await requireSupplierCatalogAccess({ request });
+    const viewer = await requireSupplierCatalogAccess({
+      request,
+      correlationId,
+    });
     const body = await request.json();
     const supplierOrganizationId = resolveSupplierOrganizationId(
       viewer,
@@ -73,7 +74,5 @@ export async function POST(request: Request) {
       createOffer(tx, { ...body, supplierOrganizationId }),
     );
     return NextResponse.json({ offer }, { status: 201 });
-  } catch (error) {
-    return toCatalogErrorResponse(error);
-  }
+  }, request);
 }

@@ -100,8 +100,11 @@ export async function requireViewer(context?: {
   return viewer;
 }
 
-export async function requirePlatformAdmin(): Promise<Viewer> {
-  const viewer = await requireViewer();
+export async function requirePlatformAdmin(context?: {
+  request?: Request;
+  correlationId?: string;
+}): Promise<Viewer> {
+  const viewer = await requireViewer(context);
   if (!viewer.isPlatformAdmin) {
     throw new AuthError(403, "Acesso restrito à administração da plataforma.");
   }

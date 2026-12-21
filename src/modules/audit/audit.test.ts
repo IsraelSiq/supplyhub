@@ -110,6 +110,34 @@ describe("audit metadata sanitization", () => {
     expect(serialized).not.toContain("rawtoken");
   });
 
+  it("redige e-mails, senhas, tokens e PII embutidos em strings livres sem corromper texto seguro", () => {
+    const sanitized = sanitizeAuditMetadata({
+      reason:
+        'Suspensão solicitada por qa@fornecedor.test com senha=MinhaSenha123! e password: "segredo local", token=abc_987, CPF 123.456.789-01, CNPJ 12.345.678/0001-90 e tel (11) 98765-4321',
+      note: "Autorização Bearer meu-token-secreto e contato +55 11 91234-5678",
+      safeRef: "Protocolo 2026-0041 (123e4567-e89b-12d3-a456-426614174000)",
+    });
+
+    const reason = sanitized.reason as string;
+    expect(reason).not.toContain("qa@fornecedor.test");
+    expect(reason).not.toContain("MinhaSenha123");
+    expect(reason).not.toContain("segredo local");
+    expect(reason).not.toContain("abc_987");
+    expect(reason).not.toContain("123.456.789-01");
+    expect(reason).not.toContain("12.345.678/0001-90");
+    expect(reason).not.toContain("98765-4321");
+    expect(reason).toContain("[REDACTED]");
+
+    const note = sanitized.note as string;
+    expect(note).not.toContain("meu-token-secreto");
+    expect(note).not.toContain("91234-5678");
+    expect(note).toContain("[REDACTED]");
+
+    expect(sanitized.safeRef).toBe(
+      "Protocolo 2026-0041 (123e4567-e89b-12d3-a456-426614174000)",
+    );
+  });
+
   it("trunca strings longas sem partir emojis (pares substitutos) e limita profundidade", () => {
     const emojiBoundary = `${"a".repeat(255)}🚨extra`;
     const sanitized = sanitizeAuditMetadata({

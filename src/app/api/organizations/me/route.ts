@@ -9,14 +9,16 @@ import {
 import { companyInput } from "@/modules/auth-orgs/validation";
 
 export function GET() {
-  return respond(async () => json(await getCompany(await requireSession())));
+  return respond(async (correlationId) =>
+    json(await getCompany(await requireSession({ correlationId }))),
+  );
 }
 
 export function PUT(request: Request) {
-  return respond(async () => {
+  return respond(async (correlationId) => {
     assertSameOrigin(request);
-    const identity = await requireSession();
+    const identity = await requireSession({ request, correlationId });
     await updateCompany(identity, await readInput(request, companyInput));
     return json({ ok: true });
-  });
+  }, request);
 }
