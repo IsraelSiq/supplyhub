@@ -427,7 +427,7 @@ export async function updateOrderStatus(
 
     if (
       side === "buyer" &&
-      order.status === "PARTIALLY_RECEIVED" &&
+      (order.status === "PARTIALLY_RECEIVED" || order.status === "SHIPPED") &&
       status === "DELIVERED"
     ) {
       const [orderItems, receipts, openDivergences] = await Promise.all([
@@ -479,9 +479,11 @@ export async function updateOrderStatus(
         receipts,
         receiptItems,
       );
-      const hasRemaining = summary.some(
-        (row) => Math.round(Number(row.remainingQuantity) * 1000) > 0,
-      );
+      const hasRemaining =
+        order.status === "PARTIALLY_RECEIVED" &&
+        summary.some(
+          (row) => Math.round(Number(row.remainingQuantity) * 1000) > 0,
+        );
       if (
         (hasRemaining || openDivergences.length > 0) &&
         (!reason || reason.length < 3)
