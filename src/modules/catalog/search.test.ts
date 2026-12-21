@@ -744,8 +744,12 @@ describe("price filter helpers", () => {
   it("parses Brazilian and decimal currency strings into integer cents", () => {
     expect(parsePriceReaisToCents("25")).toBe(2500);
     expect(parsePriceReaisToCents("25,50")).toBe(2550);
+    expect(parsePriceReaisToCents("1.000")).toBe(100000);
+    expect(parsePriceReaisToCents("R$ 10.000")).toBe(1000000);
+    expect(parsePriceReaisToCents("1.250.000")).toBe(125000000);
     expect(parsePriceReaisToCents("R$ 1.250,75")).toBe(125075);
     expect(parsePriceReaisToCents("19.99")).toBe(1999);
+    expect(parsePriceReaisToCents("1.2345")).toBeUndefined();
     expect(parsePriceReaisToCents("")).toBeUndefined();
     expect(parsePriceReaisToCents("-10")).toBeUndefined();
     expect(parsePriceReaisToCents("abc")).toBeUndefined();

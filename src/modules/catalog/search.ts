@@ -72,10 +72,17 @@ export function parsePriceReaisToCents(raw: string): number | undefined {
     .replace(/^R\$\s*/i, "")
     .replace(/\s+/g, "");
   if (!cleaned) return undefined;
-  const normalized =
-    cleaned.includes(",") && cleaned.includes(".")
-      ? cleaned.replace(/\./g, "").replace(",", ".")
-      : cleaned.replace(",", ".");
+  let normalized: string;
+  if (cleaned.includes(",") && cleaned.includes(".")) {
+    if (!/^\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/.test(cleaned)) {
+      return undefined;
+    }
+    normalized = cleaned.replace(/\./g, "").replace(",", ".");
+  } else if (/^\d{1,3}(?:\.\d{3})+$/.test(cleaned)) {
+    normalized = cleaned.replace(/\./g, "");
+  } else {
+    normalized = cleaned.replace(",", ".");
+  }
   if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) return undefined;
   const value = Number(normalized);
   if (!Number.isFinite(value) || value < 0) return undefined;
