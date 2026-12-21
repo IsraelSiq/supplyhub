@@ -1115,7 +1115,10 @@ export async function importOffersFromCsv(
               updatedAt: sql`now()`,
             },
           })
-          .returning({ id: supplierOffers.id });
+          .returning({
+            id: supplierOffers.id,
+            isActive: supplierOffers.isActive,
+          });
 
         if (nextAvailabilityStatus !== null) {
           await tx.insert(supplierOfferAvailabilityHistory).values({
@@ -1147,7 +1150,7 @@ export async function importOffersFromCsv(
           );
         }
 
-        if ((row.isActive ?? true) && row.priceMode === "PUBLIC_PRICE") {
+        if (upsertedOffer.isActive && row.priceMode === "PUBLIC_PRICE") {
           await recordPublicOfferPriceSnapshots(tx, {
             offerId: upsertedOffer.id,
             productId,
