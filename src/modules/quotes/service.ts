@@ -264,14 +264,22 @@ export async function submitQuote(
         .filter((item) => item.availability !== "UNAVAILABLE")
         .map((item) => {
           const rfqItem = rfqItemById.get(item.rfqItemId)!;
+          const priced = priceLine(rfqItem, {
+            ...item,
+            id: item.rfqItemId,
+            packQuantity: String(item.packQuantity),
+            unitPriceCents: item.unitPriceCents!,
+          });
           return {
             quoteItemId: itemIds.get(item.rfqItemId)!,
             productId: rfqItem.productId,
             baseUnit: rfqItem.unit,
             packUnit: item.packUnit!,
             packQuantity: item.packQuantity!,
-            quantity: Number(rfqItem.quantity),
-            unitPriceCents: item.unitPriceCents!,
+            quantity: priced ? priced.packs : Number(rfqItem.quantity),
+            unitPriceCents: priced
+              ? priced.packPriceCents
+              : item.unitPriceCents!,
           };
         }),
     });
