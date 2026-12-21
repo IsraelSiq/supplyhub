@@ -1,10 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import {
-  parsePriceReaisToCents,
-  searchCatalog,
-  toCatalogErrorResponse,
-} from "@/modules/catalog";
+import { parsePriceReaisToCents, searchCatalog } from "@/modules/catalog";
+import { respondCatalog } from "@/modules/catalog/http";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +25,7 @@ function parseBoolParam(raw: string | null): boolean | undefined {
 }
 
 export async function GET(request: Request) {
-  try {
+  return respondCatalog(async () => {
     const db = getDb();
     const { searchParams } = new URL(request.url);
 
@@ -89,7 +86,5 @@ export async function GET(request: Request) {
     });
 
     return NextResponse.json(result);
-  } catch (error) {
-    return toCatalogErrorResponse(error);
-  }
+  }, request);
 }

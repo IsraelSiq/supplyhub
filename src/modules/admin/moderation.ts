@@ -2,14 +2,14 @@ import { and, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db";
 import {
-  auditLogs,
-  authSessions,
   memberships,
   organizationDocuments,
   organizations,
   supplierOffers,
 } from "@/db/schema";
+import { recordAuditEvent } from "@/modules/audit";
 import { AuthError } from "@/modules/auth-orgs/errors";
+import { revokeOrganizationSessions } from "@/modules/auth-orgs/session";
 import type { Viewer } from "@/modules/auth-orgs/viewer";
 
 export type OrganizationStatus = (typeof organizations.$inferSelect)["status"];
@@ -181,12 +181,25 @@ export async function moderateOrganization(
   rawOrganizationId: string,
   input: ModerationInput,
   ip?: string,
+  correlationId?: string,
 ) {
   if (!z.string().uuid().safeParse(rawOrganizationId).success) {
     throw new AuthError(404, "Empresa não encontrada.");
   }
   const organizationId = rawOrganizationId.toLowerCase();
   if (input.status === "SUSPENDED" && organizationId === actor.organizationId) {
+    await recordAuditEvent(db, {
+      organizationId,
+      actorUserId: actor.userId,
+      action: "organization.suspended",
+      entityType: "organization",
+      entityId: organizationId,
+      outcome: "DENIED",
+      source: "ADMIN",
+      correlationId,
+      ip,
+      metadata: { reason: "self_suspension_forbidden" },
+    });
     throw new AuthError(
       409,
       "Você não pode suspender a empresa da sua própria sessão.",
@@ -211,34 +224,37 @@ export async function moderateOrganization(
 
     // Also on reactivation: a login racing the suspension may have stored a session after the revocation.
     if (input.status === "SUSPENDED" || current.status === "SUSPENDED") {
-      await tx
-        .delete(authSessions)
-        .where(
-          inArray(
-            authSessions.membershipId,
-            tx
-              .select({ id: memberships.id })
-              .from(memberships)
-              .where(eq(memberships.organizationId, organizationId)),
-          ),
-        );
+      await revokeOrganizationSessions(
+        tx,
+        organizationId,
+        input.status === "SUSPENDED"
+          ? "ORGANIZATION_SUSPENDED"
+          : "ORGANIZATION_REACTIVATED",
+      );
     }
 
-    await tx.insert(auditLogs).values({
+    const action =
+      input.status === "SUSPENDED"
+        ? "organization.suspended"
+        : current.status === "SUSPENDED"
+          ? "organization.reactivated"
+          : "organization.approved";
+
+    await recordAuditEvent(tx, {
       organizationId,
       actorUserId: actor.userId,
-      action:
-        input.status === "SUSPENDED"
-          ? "organization.suspended"
-          : "organization.approved",
+      action,
       entityType: "organization",
       entityId: organizationId,
+      outcome: "SUCCESS",
+      source: "ADMIN",
+      correlationId,
+      ip,
       metadata: {
         from: current.status,
         to: input.status,
         ...(input.reason ? { reason: input.reason } : {}),
       },
-      ip: ip && ip !== "unknown" ? ip : null,
     });
 
     return { id: current.id, status: input.status, changed: true };

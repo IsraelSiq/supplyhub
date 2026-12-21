@@ -12,26 +12,31 @@ import { requestId, sideInput, statusInput } from "@/modules/rfq/http";
 type Context = { params: Promise<{ id: string }> };
 
 export function GET(request: Request, { params }: Context) {
-  return respond(async () => {
+  return respond(async (correlationId) => {
     const side = sideInput.safeParse(
       new URL(request.url).searchParams.get("side") ?? undefined,
     );
     if (!side.success) throw new AuthError(400, "Perfil de pedidos inválido.");
     const [order] = await readOrders(
-      await requireSession(),
+      await requireSession({ request, correlationId }),
       side.data,
       requestId((await params).id),
     );
     return json(order);
-  });
+  }, request);
 }
 export function PATCH(request: Request, { params }: Context) {
-  return respond(async () => {
+  return respond(async (correlationId) => {
     assertSameOrigin(request);
-    const identity = await requireSession();
+    const identity = await requireSession({ request, correlationId });
     const { status } = await readInput(request, statusInput);
     return json(
-      await updateOrderStatus(identity, requestId((await params).id), status),
+      await updateOrderStatus(
+        identity,
+        requestId((await params).id),
+        status,
+        correlationId,
+      ),
     );
-  });
+  }, request);
 }

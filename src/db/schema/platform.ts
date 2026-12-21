@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   index,
   inet,
@@ -11,7 +12,12 @@ import {
 } from "drizzle-orm/pg-core";
 import { organizations, users } from "./auth-orgs";
 import { id } from "./columns";
-import { notificationChannel, outboxStatus } from "./enums";
+import {
+  auditOutcome,
+  auditSource,
+  notificationChannel,
+  outboxStatus,
+} from "./enums";
 
 export const outboxEvents = pgTable(
   "outbox_events",
@@ -40,6 +46,7 @@ export const auditLogs = pgTable(
   "audit_logs",
   {
     id: id(),
+    schemaVersion: integer("schema_version").notNull().default(1),
     organizationId: uuid("organization_id").references(() => organizations.id, {
       onDelete: "set null",
     }),
@@ -49,11 +56,19 @@ export const auditLogs = pgTable(
     action: varchar("action", { length: 120 }).notNull(),
     entityType: varchar("entity_type", { length: 60 }).notNull(),
     entityId: uuid("entity_id"),
+    correlationId: varchar("correlation_id", { length: 64 })
+      .notNull()
+      .default("legacy"),
+    outcome: auditOutcome("outcome").notNull().default("SUCCESS"),
+    source: auditSource("source").notNull().default("API"),
     metadata: jsonb("metadata")
       .$type<Record<string, unknown>>()
       .notNull()
       .default({}),
     ip: inet("ip"),
+    retainUntil: timestamp("retain_until", { withTimezone: true })
+      .notNull()
+      .default(sql`now() + interval '365 days'`),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -61,5 +76,7 @@ export const auditLogs = pgTable(
   (t) => [
     index("audit_logs_org_created_idx").on(t.organizationId, t.createdAt),
     index("audit_logs_entity_idx").on(t.entityType, t.entityId),
+    index("audit_logs_correlation_idx").on(t.correlationId),
+    index("audit_logs_retain_until_idx").on(t.retainUntil),
   ],
 );

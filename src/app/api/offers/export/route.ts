@@ -5,8 +5,8 @@ import {
   exportSupplierCatalogCsv,
   listOffers,
   PRICE_MODES,
-  toCatalogErrorResponse,
 } from "@/modules/catalog";
+import { respondCatalog } from "@/modules/catalog/http";
 import {
   requireSupplierCatalogReadAccess,
   resolveSupplierOrganizationId,
@@ -20,8 +20,11 @@ const exportQuerySchema = z.object({
 });
 
 export async function GET(request: Request) {
-  try {
-    const viewer = await requireSupplierCatalogReadAccess();
+  return respondCatalog(async (correlationId) => {
+    const viewer = await requireSupplierCatalogReadAccess({
+      request,
+      correlationId,
+    });
     const { searchParams } = new URL(request.url);
     const supplierOrganizationId = resolveSupplierOrganizationId(
       viewer,
@@ -52,7 +55,5 @@ export async function GET(request: Request) {
         "Cache-Control": "no-store",
       },
     });
-  } catch (error) {
-    return toCatalogErrorResponse(error);
-  }
+  }, request);
 }

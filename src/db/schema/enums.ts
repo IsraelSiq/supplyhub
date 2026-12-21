@@ -113,3 +113,18 @@ export const outboxStatus = pgEnum("outbox_status", [
   "SENT",
   "FAILED",
 ]);
+
+export const auditOutcome = pgEnum("audit_outcome", [
+  "SUCCESS",
+  "FAILURE",
+  "DENIED",
+]);
+
+export const auditSource = pgEnum("audit_source", [
+  "API",
+  "ADMIN",
+  "AUTH",
+  "SYSTEM",
+  "MAGIC_LINK",
+  "WORKER",
+]);

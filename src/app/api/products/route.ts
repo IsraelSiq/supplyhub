@@ -1,12 +1,8 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { assertSameOrigin } from "@/modules/auth-orgs/http";
-import {
-  CatalogError,
-  createProduct,
-  listProducts,
-  toCatalogErrorResponse,
-} from "@/modules/catalog";
+import { CatalogError, createProduct, listProducts } from "@/modules/catalog";
+import { respondCatalog } from "@/modules/catalog/http";
 import {
   canManageSupplierCatalog,
   requireCatalogViewer,
@@ -15,7 +11,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  try {
+  return respondCatalog(async () => {
     const db = getDb();
     const { searchParams } = new URL(request.url);
     const categoryId = searchParams.get("categoryId") ?? undefined;
@@ -28,15 +24,13 @@ export async function GET(request: Request) {
       gtinEan,
     });
     return NextResponse.json({ products });
-  } catch (error) {
-    return toCatalogErrorResponse(error);
-  }
+  }, request);
 }
 
 export async function POST(request: Request) {
-  try {
+  return respondCatalog(async (correlationId) => {
     assertSameOrigin(request);
-    const viewer = await requireCatalogViewer();
+    const viewer = await requireCatalogViewer({ request, correlationId });
     if (!viewer.isPlatformAdmin && !canManageSupplierCatalog(viewer)) {
       throw new CatalogError(
         "FORBIDDEN",
@@ -47,7 +41,5 @@ export async function POST(request: Request) {
     const body = await request.json();
     const product = await createProduct(getDb(), body);
     return NextResponse.json({ product }, { status: 201 });
-  } catch (error) {
-    return toCatalogErrorResponse(error);
-  }
+  }, request);
 }

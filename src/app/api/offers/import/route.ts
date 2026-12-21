@@ -6,8 +6,8 @@ import {
   CatalogError,
   csvImportBodySchema,
   importOffersFromCsv,
-  toCatalogErrorResponse,
 } from "@/modules/catalog";
+import { respondCatalog } from "@/modules/catalog/http";
 import {
   requireSupplierCatalogAccess,
   resolveSupplierOrganizationId,
@@ -15,21 +15,28 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  return new NextResponse(CSV_TEMPLATE, {
-    status: 200,
-    headers: {
-      "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition":
-        'attachment; filename="catalogo-supplyhub-modelo.csv"',
-    },
-  });
+export async function GET(request: Request) {
+  return respondCatalog(
+    async () =>
+      new NextResponse(CSV_TEMPLATE, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition":
+            'attachment; filename="catalogo-supplyhub-modelo.csv"',
+        },
+      }),
+    request,
+  );
 }
 
 export async function POST(request: Request) {
-  try {
+  return respondCatalog(async (correlationId) => {
     assertSameOrigin(request);
-    const viewer = await requireSupplierCatalogAccess();
+    const viewer = await requireSupplierCatalogAccess({
+      request,
+      correlationId,
+    });
     const contentType = request.headers.get("content-type") ?? "";
     let supplierOrganizationId = "";
     let csv = "";
@@ -78,7 +85,5 @@ export async function POST(request: Request) {
       importOffersFromCsv(tx, validated),
     );
     return NextResponse.json({ report });
-  } catch (error) {
-    return toCatalogErrorResponse(error);
-  }
+  }, request);
 }

@@ -1,7 +1,11 @@
+export const SUSPENDED_ORGANIZATION_MESSAGE =
+  "Sua empresa está suspensa. O acesso às ações da plataforma foi bloqueado até a reativação pela administração.";
+
 export class AuthError extends Error {
   constructor(
     public readonly status: number,
     message: string,
+    public readonly code?: string,
   ) {
     super(message);
   }

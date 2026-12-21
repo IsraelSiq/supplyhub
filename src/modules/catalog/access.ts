@@ -25,8 +25,11 @@ export {
   requireViewer as requireCatalogViewer,
 };
 
-export async function requireSupplierCatalogReadAccess(): Promise<Viewer> {
-  const viewer = await requireViewer();
+export async function requireSupplierCatalogReadAccess(context?: {
+  request?: Request;
+  correlationId?: string;
+}): Promise<Viewer> {
+  const viewer = await requireViewer(context);
   if (!viewer.isSupplier) {
     throw new CatalogError(
       "FORBIDDEN",
@@ -37,8 +40,11 @@ export async function requireSupplierCatalogReadAccess(): Promise<Viewer> {
   return viewer;
 }
 
-export async function requireSupplierCatalogAccess(): Promise<Viewer> {
-  const viewer = await requireViewer();
+export async function requireSupplierCatalogAccess(context?: {
+  request?: Request;
+  correlationId?: string;
+}): Promise<Viewer> {
+  const viewer = await requireViewer(context);
   if (!viewer.isSupplier) {
     throw new CatalogError(
       "FORBIDDEN",

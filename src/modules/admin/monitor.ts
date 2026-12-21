@@ -96,8 +96,12 @@ export async function getOperationalSnapshot(db: Database) {
     db
       .select({
         id: auditLogs.id,
+        schemaVersion: auditLogs.schemaVersion,
         action: auditLogs.action,
         entityType: auditLogs.entityType,
+        correlationId: auditLogs.correlationId,
+        outcome: auditLogs.outcome,
+        source: auditLogs.source,
         metadata: auditLogs.metadata,
         createdAt: auditLogs.createdAt,
         actorName: users.name,

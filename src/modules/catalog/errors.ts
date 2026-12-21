@@ -29,7 +29,9 @@ export function toCatalogErrorResponse(error: unknown): NextResponse {
     return NextResponse.json(
       {
         error: {
-          code: error.status === 401 ? "UNAUTHENTICATED" : "FORBIDDEN",
+          code:
+            error.code ??
+            (error.status === 401 ? "UNAUTHENTICATED" : "FORBIDDEN"),
           message: error.message,
         },
       },

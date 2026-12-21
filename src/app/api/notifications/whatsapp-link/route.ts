@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { resolveCorrelationId, withCorrelationHeader } from "@/modules/audit";
 import {
   buildWhatsAppLink,
   eventWhatsAppMessage,
@@ -13,24 +14,31 @@ const bodySchema = z.object({
 const headers = { "Cache-Control": "no-store" };
 
 export async function POST(request: Request) {
+  const correlationId = resolveCorrelationId(request);
   const body = bodySchema.safeParse(await request.json().catch(() => null));
   if (!body.success) {
-    return NextResponse.json(
-      { error: "invalid_body" },
-      { status: 400, headers },
+    return withCorrelationHeader(
+      NextResponse.json({ error: "invalid_body" }, { status: 400, headers }),
+      correlationId,
     );
   }
   const { event, phone } = body.data;
   const message = eventWhatsAppMessage(event);
   try {
-    return NextResponse.json(
-      { url: buildWhatsAppLink(phone ?? null, message), message },
-      { headers },
+    return withCorrelationHeader(
+      NextResponse.json(
+        { url: buildWhatsAppLink(phone ?? null, message), message },
+        { headers },
+      ),
+      correlationId,
     );
   } catch {
-    return NextResponse.json(
-      { error: "invalid_link_parameters" },
-      { status: 400, headers },
+    return withCorrelationHeader(
+      NextResponse.json(
+        { error: "invalid_link_parameters" },
+        { status: 400, headers },
+      ),
+      correlationId,
     );
   }
 }

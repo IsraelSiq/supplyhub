@@ -11,24 +11,33 @@ import { requestId } from "@/modules/rfq/http";
 
 type Context = { params: Promise<{ inviteId: string }> };
 
-async function access({ params }: Context) {
+async function access(
+  { params }: Context,
+  request: Request,
+  correlationId: string,
+) {
   return {
-    identity: await requireSession(),
+    identity: await requireSession({ request, correlationId }),
     inviteId: requestId((await params).inviteId),
   };
 }
-export function GET(_: Request, context: Context) {
-  return respond(async () => json(await readInvitation(await access(context))));
+export function GET(request: Request, context: Context) {
+  return respond(
+    async (correlationId) =>
+      json(await readInvitation(await access(context, request, correlationId))),
+    request,
+  );
 }
 export function POST(request: Request, context: Context) {
-  return respond(async () => {
+  return respond(async (correlationId) => {
     assertSameOrigin(request);
     return json(
       await submitQuote(
-        await access(context),
+        await access(context, request, correlationId),
         await readInput(request, quoteInput),
+        correlationId,
       ),
       201,
     );
-  });
+  }, request);
 }

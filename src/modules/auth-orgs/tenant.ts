@@ -1,7 +1,7 @@
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { memberships, organizations } from "@/db/schema";
-import { AuthError } from "./errors";
+import { AuthError, SUSPENDED_ORGANIZATION_MESSAGE } from "./errors";
 import {
   hasPermission,
   type CompanyPermission,
@@ -25,7 +25,7 @@ export async function withTenant<T>(
     `);
 
     const [member] = await tx
-      .select({ role: memberships.role })
+      .select({ role: memberships.role, status: organizations.status })
       .from(memberships)
       .innerJoin(
         organizations,
@@ -35,10 +35,16 @@ export async function withTenant<T>(
         and(
           eq(memberships.organizationId, organizationId),
           eq(memberships.userId, userId),
-          ne(organizations.status, "SUSPENDED"),
         ),
       );
     if (!member) throw new AuthError(401, "Sessão inválida.");
+    if (member.status === "SUSPENDED") {
+      throw new AuthError(
+        403,
+        SUSPENDED_ORGANIZATION_MESSAGE,
+        "ORGANIZATION_SUSPENDED",
+      );
+    }
     if (!hasPermission(member.role, permission)) {
       throw new AuthError(403, "Você não tem permissão para editar a empresa.");
     }

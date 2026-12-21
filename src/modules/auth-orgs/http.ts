@@ -2,9 +2,16 @@ import { isIP } from "node:net";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import type { ZodType } from "zod";
-import { AuthError } from "./errors";
+import { getDb } from "@/db";
 import {
-  getSession,
+  recordAuditEvent,
+  resolveCorrelationId,
+  runWithCorrelationId,
+  withCorrelationHeader,
+} from "@/modules/audit";
+import { AuthError, SUSPENDED_ORGANIZATION_MESSAGE } from "./errors";
+import {
+  getSessionStatus,
   sessionCookie,
   sessionCookieOptions,
   sessionSeconds,
@@ -14,10 +21,40 @@ export async function sessionFromCookie() {
   return (await cookies()).get(sessionCookie)?.value;
 }
 
-export async function requireSession() {
-  const identity = await getSession(await sessionFromCookie());
-  if (!identity) throw new AuthError(401, "Faça login para continuar.");
-  return identity;
+export async function requireSession(context?: {
+  request?: Request;
+  correlationId?: string;
+}) {
+  const state = await getSessionStatus(await sessionFromCookie());
+  if (state.status === "active") return state.identity;
+  if (state.status === "suspended") {
+    await recordAuditEvent(getDb(), {
+      organizationId: state.identity.organizationId,
+      actorUserId: state.identity.userId,
+      action: "auth.session.blocked",
+      entityType: "organization",
+      entityId: state.identity.organizationId,
+      outcome: "DENIED",
+      source: "AUTH",
+      correlationId:
+        context?.correlationId ??
+        context?.request?.headers.get("x-correlation-id"),
+      ip: context?.request ? getClientIp(context.request) : null,
+      metadata: { reason: "organization_suspended" },
+    });
+    throw new AuthError(
+      403,
+      SUSPENDED_ORGANIZATION_MESSAGE,
+      "ORGANIZATION_SUSPENDED",
+    );
+  }
+  if (state.status === "revoked") {
+    throw new AuthError(
+      401,
+      "Sua sessão foi encerrada. Faça login novamente para continuar.",
+    );
+  }
+  throw new AuthError(401, "Faça login para continuar.");
 }
 
 export function authResponse(token: string, status = 200) {
@@ -125,13 +162,33 @@ export async function readInput<T>(
   return parsed.data;
 }
 
-export async function respond(run: () => Promise<NextResponse>) {
+export async function respond(
+  run: (correlationId: string) => Promise<NextResponse>,
+  request?: Request,
+) {
+  const correlationId = resolveCorrelationId(request);
   try {
-    return await run();
+    const response = await runWithCorrelationId(correlationId, () =>
+      run(correlationId),
+    );
+    return withCorrelationHeader(response, correlationId);
   } catch (error) {
-    if (error instanceof AuthError)
-      return json({ error: error.message }, error.status);
+    if (error instanceof AuthError) {
+      return withCorrelationHeader(
+        json(
+          {
+            error: error.message,
+            ...(error.code ? { code: error.code } : {}),
+          },
+          error.status,
+        ),
+        correlationId,
+      );
+    }
     console.error("Falha inesperada em auth-orgs.");
-    return json({ error: "Não foi possível concluir a operação." }, 500);
+    return withCorrelationHeader(
+      json({ error: "Não foi possível concluir a operação." }, 500),
+      correlationId,
+    );
   }
 }

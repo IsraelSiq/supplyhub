@@ -15,12 +15,16 @@ const magicQuoteInput = z.object({
 });
 
 export function POST(request: Request) {
-  return respond(async () => {
+  return respond(async (correlationId) => {
     assertSameOrigin(request);
     const { token, quote } = await readInput(request, magicQuoteInput);
     return json(
-      await submitQuote({ token, ip: magicIp(request.headers) }, quote),
+      await submitQuote(
+        { token, ip: magicIp(request.headers) },
+        quote,
+        correlationId,
+      ),
       201,
     );
-  });
+  }, request);
 }

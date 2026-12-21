@@ -6,10 +6,10 @@ import {
   deleteOffer,
   getOfferById,
   CatalogError,
-  toCatalogErrorResponse,
   updateOffer,
   updateOfferSchema,
 } from "@/modules/catalog";
+import { respondCatalog } from "@/modules/catalog/http";
 import {
   optionalCatalogViewer,
   requireSupplierCatalogAccess,
@@ -19,10 +19,10 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  try {
+  return respondCatalog(async () => {
     const { id } = await context.params;
     const viewer = await optionalCatalogViewer();
     let offer;
@@ -48,19 +48,20 @@ export async function GET(
       { offer },
       { headers: { "Cache-Control": "no-store" } },
     );
-  } catch (error) {
-    return toCatalogErrorResponse(error);
-  }
+  }, request);
 }
 
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  try {
+  return respondCatalog(async (correlationId) => {
     assertSameOrigin(request);
     const { id } = await context.params;
-    const viewer = await requireSupplierCatalogAccess();
+    const viewer = await requireSupplierCatalogAccess({
+      request,
+      correlationId,
+    });
     const body = await request.json();
     resolveSupplierOrganizationId(viewer, body?.supplierOrganizationId);
     const input = updateOfferSchema.parse(body);
@@ -68,22 +69,21 @@ export async function PATCH(
       updateOffer(tx, id, input),
     );
     return NextResponse.json({ offer });
-  } catch (error) {
-    return toCatalogErrorResponse(error);
-  }
+  }, request);
 }
 
 export async function DELETE(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  try {
+  return respondCatalog(async (correlationId) => {
     assertSameOrigin(request);
     const { id } = await context.params;
-    const viewer = await requireSupplierCatalogAccess();
+    const viewer = await requireSupplierCatalogAccess({
+      request,
+      correlationId,
+    });
     await withTenant(viewer, "company:read", (tx) => deleteOffer(tx, id));
     return NextResponse.json({ deleted: true });
-  } catch (error) {
-    return toCatalogErrorResponse(error);
-  }
+  }, request);
 }

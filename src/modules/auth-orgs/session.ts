@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, lt, ne, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/db";
 import { authSessions, memberships, organizations } from "@/db/schema";
 
@@ -52,16 +52,46 @@ export async function revokeSession(
     await db.delete(authSessions).where(eq(authSessions.tokenHash, hash));
 }
 
-export async function getSession(
-  token: string | undefined,
-): Promise<TenantIdentity | null> {
-  const hash = tokenHash(token);
-  if (!hash) return null;
+export type SessionStatus =
+  | { status: "active"; identity: TenantIdentity }
+  | { status: "suspended"; identity: TenantIdentity }
+  | { status: "revoked" }
+  | { status: "missing" };
 
-  const [identity] = await getDb()
+export async function revokeOrganizationSessions(
+  tx: Transaction,
+  organizationId: string,
+  reason: "ORGANIZATION_SUSPENDED" | "ORGANIZATION_REACTIVATED",
+) {
+  await tx
+    .update(authSessions)
+    .set({ revokedAt: new Date(), revokedReason: reason })
+    .where(
+      and(
+        isNull(authSessions.revokedAt),
+        inArray(
+          authSessions.membershipId,
+          tx
+            .select({ id: memberships.id })
+            .from(memberships)
+            .where(eq(memberships.organizationId, organizationId)),
+        ),
+      ),
+    );
+}
+
+export async function getSessionStatus(
+  token: string | undefined,
+): Promise<SessionStatus> {
+  const hash = tokenHash(token);
+  if (!hash) return { status: "missing" };
+
+  const [row] = await getDb()
     .select({
       organizationId: memberships.organizationId,
       userId: memberships.userId,
+      organizationStatus: organizations.status,
+      revokedAt: authSessions.revokedAt,
     })
     .from(authSessions)
     .innerJoin(memberships, eq(memberships.id, authSessions.membershipId))
@@ -70,8 +100,25 @@ export async function getSession(
       and(
         eq(authSessions.tokenHash, hash),
         gt(authSessions.expiresAt, sql`now()`),
-        ne(organizations.status, "SUSPENDED"),
       ),
     );
-  return identity ?? null;
+  if (!row) return { status: "missing" };
+  if (row.organizationStatus === "SUSPENDED") {
+    return {
+      status: "suspended",
+      identity: { organizationId: row.organizationId, userId: row.userId },
+    };
+  }
+  if (row.revokedAt !== null) return { status: "revoked" };
+  return {
+    status: "active",
+    identity: { organizationId: row.organizationId, userId: row.userId },
+  };
+}
+
+export async function getSession(
+  token: string | undefined,
+): Promise<TenantIdentity | null> {
+  const state = await getSessionStatus(token);
+  return state.status === "active" ? state.identity : null;
 }

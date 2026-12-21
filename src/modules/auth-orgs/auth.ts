@@ -1,4 +1,4 @@
-import { and, asc, eq, lte, lt, ne, or, sql } from "drizzle-orm";
+import { asc, eq, lte, lt, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   authCredentials,
@@ -7,14 +7,25 @@ import {
   organizations,
   users,
 } from "@/db/schema";
-import { AuthError, isUniqueViolation } from "./errors";
+import { recordAuditEvent } from "@/modules/audit";
+import {
+  AuthError,
+  isUniqueViolation,
+  SUSPENDED_ORGANIZATION_MESSAGE,
+} from "./errors";
 import { hashPassword, verifyPassword } from "./password";
 import { createSession } from "./session";
 import { companyFlags, type RegistrationInput } from "./validation";
 
+export type AuthAuditContext = {
+  correlationId?: string;
+  ip?: string;
+};
+
 export async function registerCompany(
   input: RegistrationInput,
   previous?: string,
+  audit?: AuthAuditContext,
 ) {
   const { kind, email, name, password, ...data } = input;
   const passwordHash = await hashPassword(password);
@@ -39,6 +50,18 @@ export async function registerCompany(
           role: "OWNER",
         })
         .returning({ id: memberships.id });
+      await recordAuditEvent(tx, {
+        organizationId: organization.id,
+        actorUserId: user.id,
+        action: "auth.registered",
+        entityType: "organization",
+        entityId: organization.id,
+        outcome: "SUCCESS",
+        source: "AUTH",
+        correlationId: audit?.correlationId,
+        ip: audit?.ip,
+        metadata: { kind },
+      });
       return createSession(tx, membership.id, previous);
     });
   } catch (error) {
@@ -74,14 +97,16 @@ async function registerLoginAttempt(key: string) {
       setWhere: or(expired, lt(authLoginAttempts.attempts, 10)),
     })
     .returning({ attempts: authLoginAttempts.attempts });
-  if (!attempt)
+  if (!attempt) {
     throw new AuthError(429, "Muitas tentativas. Aguarde alguns minutos.");
+  }
 }
 
 export async function login(
   { email, password }: { email: string; password: string },
   clientIp: string,
   previous?: string,
+  correlationId?: string,
 ) {
   const limiterKey = JSON.stringify([email, clientIp]);
   await registerLoginAttempt(limiterKey);
@@ -92,29 +117,88 @@ export async function login(
     .innerJoin(authCredentials, eq(authCredentials.userId, users.id))
     .where(eq(users.email, email));
   if (!(await verifyPassword(password, identity?.passwordHash)) || !identity) {
+    await recordAuditEvent(db, {
+      actorUserId: identity?.userId ?? null,
+      action: "auth.login",
+      entityType: "auth_session",
+      entityId: identity?.userId ?? null,
+      outcome: "FAILURE",
+      source: "AUTH",
+      correlationId,
+      ip: clientIp,
+      metadata: { reason: "invalid_credentials" },
+    });
     throw new AuthError(401, "E-mail ou senha inválidos.");
   }
 
-  return db.transaction(async (tx) => {
-    const [membership] = await tx
-      .select({ id: memberships.id })
+  const result = await db.transaction(async (tx) => {
+    const userMemberships = await tx
+      .select({
+        id: memberships.id,
+        organizationId: memberships.organizationId,
+        organizationStatus: organizations.status,
+      })
       .from(memberships)
       .innerJoin(
         organizations,
         eq(organizations.id, memberships.organizationId),
       )
-      .where(
-        and(
-          eq(memberships.userId, identity.userId),
-          ne(organizations.status, "SUSPENDED"),
-        ),
-      )
-      .orderBy(asc(memberships.createdAt), asc(memberships.id))
-      .limit(1);
-    if (!membership) throw new AuthError(401, "E-mail ou senha inválidos.");
+      .where(eq(memberships.userId, identity.userId))
+      .orderBy(asc(memberships.createdAt), asc(memberships.id));
+
+    const activeMembership = userMemberships.find(
+      (row) => row.organizationStatus !== "SUSPENDED",
+    );
+    if (!activeMembership) {
+      const suspendedMembership = userMemberships.find(
+        (row) => row.organizationStatus === "SUSPENDED",
+      );
+      if (suspendedMembership) {
+        return {
+          status: "suspended" as const,
+          organizationId: suspendedMembership.organizationId,
+        };
+      }
+      throw new AuthError(401, "E-mail ou senha inválidos.");
+    }
     await tx
       .delete(authLoginAttempts)
       .where(eq(authLoginAttempts.email, limiterKey));
-    return createSession(tx, membership.id, previous);
+    await recordAuditEvent(tx, {
+      organizationId: activeMembership.organizationId,
+      actorUserId: identity.userId,
+      action: "auth.login",
+      entityType: "auth_session",
+      entityId: activeMembership.id,
+      outcome: "SUCCESS",
+      source: "AUTH",
+      correlationId,
+      ip: clientIp,
+    });
+    return {
+      status: "ok" as const,
+      token: await createSession(tx, activeMembership.id, previous),
+    };
   });
+
+  if (result.status === "suspended") {
+    await recordAuditEvent(db, {
+      organizationId: result.organizationId,
+      actorUserId: identity.userId,
+      action: "auth.login",
+      entityType: "organization",
+      entityId: result.organizationId,
+      outcome: "DENIED",
+      source: "AUTH",
+      correlationId,
+      ip: clientIp,
+      metadata: { reason: "organization_suspended" },
+    });
+    throw new AuthError(
+      403,
+      SUSPENDED_ORGANIZATION_MESSAGE,
+      "ORGANIZATION_SUSPENDED",
+    );
+  }
+  return result.token;
 }

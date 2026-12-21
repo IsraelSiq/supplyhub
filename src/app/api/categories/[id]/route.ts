@@ -4,53 +4,47 @@ import { assertSameOrigin } from "@/modules/auth-orgs/http";
 import {
   deleteCategory,
   getCategoryById,
-  toCatalogErrorResponse,
   updateCategory,
 } from "@/modules/catalog";
+import { respondCatalog } from "@/modules/catalog/http";
 import { requireCatalogAdmin } from "@/modules/catalog/access";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  try {
+  return respondCatalog(async () => {
     const { id } = await context.params;
     const category = await getCategoryById(getDb(), id);
     return NextResponse.json({ category });
-  } catch (error) {
-    return toCatalogErrorResponse(error);
-  }
+  }, request);
 }
 
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  try {
+  return respondCatalog(async (correlationId) => {
     assertSameOrigin(request);
-    await requireCatalogAdmin();
+    await requireCatalogAdmin({ request, correlationId });
     const { id } = await context.params;
     const body = await request.json();
     const category = await updateCategory(getDb(), id, body);
     return NextResponse.json({ category });
-  } catch (error) {
-    return toCatalogErrorResponse(error);
-  }
+  }, request);
 }
 
 export async function DELETE(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  try {
+  return respondCatalog(async (correlationId) => {
     assertSameOrigin(request);
-    await requireCatalogAdmin();
+    await requireCatalogAdmin({ request, correlationId });
     const { id } = await context.params;
     await deleteCategory(getDb(), id);
     return NextResponse.json({ deleted: true });
-  } catch (error) {
-    return toCatalogErrorResponse(error);
-  }
+  }, request);
 }
