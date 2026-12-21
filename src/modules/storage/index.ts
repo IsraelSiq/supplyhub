@@ -82,8 +82,9 @@ export function createPrivateStorage(
   return createScopedPrivateStorage(
     async (entity, operation) => {
       const viewer = await currentViewer();
-      if (!viewer || !(await authorizeEntity(viewer, entity, operation)))
+      if (!viewer || !(await authorizeEntity(viewer, entity, operation))) {
         return null;
+      }
       return viewer.organizationId;
     },
     scan,
@@ -114,7 +115,7 @@ export function createScopedPrivateStorage(
   return createStorageService({
     driver: configuredDriver(),
     metadata: options?.metadata ?? storageMetadata,
-    maxBytes: Math.min(options?.maxBytes ?? maxBytes, maxBytes),
+    maxBytes: Math.min(maxBytes, options?.maxBytes ?? maxBytes),
     scan,
     allowedMimes: options?.allowedMimes ?? defaultAllowedMimes,
     authorize,

@@ -1,3 +1,4 @@
+import { DOCUMENT_TYPE_LABELS } from "@/modules/compliance/restriction";
 import type {
   NotificationEvent,
   OrderConfirmed,
@@ -96,6 +97,8 @@ export function eventWhatsAppMessage(event: NotificationEvent): string {
       return orderConfirmedWhatsAppMessage(event.payload);
     case "RFQ_NEGOTIATION_UPDATED":
       return `Há uma atualização na negociação de cotação: ${event.payload.link}`;
+    case "SUPPLIER_DOCUMENT_EXPIRING":
+      return `${DOCUMENT_TYPE_LABELS[event.payload.documentType]} vence em ${event.payload.validUntil}.`;
     case "REQUISITION_APPROVED":
       return requisitionApprovedWhatsAppMessage(event.payload);
     case "REQUISITION_REJECTED":

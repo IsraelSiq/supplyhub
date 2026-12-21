@@ -74,7 +74,18 @@ CREATE POLICY rfq_negotiation_attachments_read ON rfq_negotiation_attachments FO
 USING (supplyhub_auth.can_read_rfq_negotiation(invite_id));
 --> statement-breakpoint
 ALTER POLICY private_storage_objects_read ON private_storage_objects USING (
-  (entity_type NOT IN ('lgpd_export', 'rfq_negotiation') AND supplyhub_auth.is_member(organization_id))
+  (
+    entity_type NOT IN ('lgpd_export', 'rfq_negotiation')
+    AND supplyhub_auth.is_member(organization_id)
+    AND (
+      entity_type <> 'supplier_compliance_document'
+      OR (supplyhub_auth.is_member(organization_id, true) AND EXISTS (
+        SELECT 1 FROM public.organizations AS org
+        WHERE org.id = private_storage_objects.organization_id
+          AND org.is_supplier AND org.anonymized_at IS NULL
+      ))
+    )
+  )
   OR (entity_type = 'rfq_negotiation' AND EXISTS (
     SELECT FROM public.rfq_negotiation_attachments AS a WHERE a.object_id = private_storage_objects.id
   ))

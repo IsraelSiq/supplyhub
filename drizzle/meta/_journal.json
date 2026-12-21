@@ -82,7 +82,14 @@
     {
       "idx": 16,
       "version": "7",
-      "when": 1797867371498,
+      "when": 1797867393520,
+      "tag": "0012_supplier_compliance_docs",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797868539723,
       "tag": "0014_rfq_negotiation_attachments",
       "breakpoints": true
     }

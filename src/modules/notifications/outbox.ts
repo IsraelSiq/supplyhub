@@ -81,6 +81,7 @@ const defaultNotificationTypes = [
   "ORDER_CONFIRMED",
   "REQUISITION_APPROVED",
   "REQUISITION_REJECTED",
+  "SUPPLIER_DOCUMENT_EXPIRING",
 ];
 
 export function createDrizzleOutboxStore(
@@ -255,6 +256,9 @@ export type DispatchResult = {
 type DispatcherOptions = {
   email: EmailAdapter;
   makeInviteLink: (inviteId: string) => Promise<string>;
+  resolveSupplierDocumentReminderRecipient?: (
+    id: string,
+  ) => Promise<string | undefined>;
   workerId?: string;
   maxAttempts?: number;
   baseDelayMs?: number;
@@ -289,6 +293,7 @@ export class OutboxDispatcher {
         ORDER_CONFIRMED: handler,
         REQUISITION_APPROVED: handler,
         REQUISITION_REJECTED: handler,
+        SUPPLIER_DOCUMENT_EXPIRING: handler,
       },
       {
         workerId: options.workerId,
@@ -349,6 +354,16 @@ export class OutboxDispatcher {
       recipientEmail: row.payload.recipientEmail,
     });
     if (input.channel === "IN_APP") return;
+    let recipientEmail = input.recipientEmail;
+    if (input.type === "SUPPLIER_DOCUMENT_EXPIRING") {
+      if (input.channel !== "EMAIL") return;
+      const resolveRecipient =
+        this.options.resolveSupplierDocumentReminderRecipient;
+      if (!resolveRecipient)
+        throw new Error("Verificação do documento não configurada.");
+      recipientEmail = await resolveRecipient(input.aggregateId);
+      if (!recipientEmail) return;
+    }
 
     let event: NotificationEvent;
     if (input.type === "RFQ_INVITE_SENT") {
@@ -364,11 +379,11 @@ export class OutboxDispatcher {
     }
     if (input.channel === "WHATSAPP_LINK")
       return buildEventWhatsAppLink(event, input.phone);
-    if (!input.recipientEmail) throw new Error("Destinatário não informado.");
+    if (!recipientEmail) throw new Error("Destinatário não informado.");
     assertNotAborted();
     await this.options.email.send({
       ...renderNotificationEmail(event),
-      to: input.recipientEmail,
+      to: recipientEmail,
       idempotencyKey: `supplyhub-outbox/${row.id}`,
     });
   }
