@@ -1,0 +1,227 @@
+import "server-only";
+
+import { eq, or } from "drizzle-orm";
+import {
+  authCredentials,
+  authLoginAttempts,
+  organizationAddresses,
+  organizations,
+  purchaseOrders,
+  supplierCoverageAreas,
+  users,
+} from "@/db/schema";
+import { AuthError } from "@/modules/auth-orgs/errors";
+import {
+  revokeOrganizationSessions,
+  revokeUserSessions,
+  type Transaction,
+} from "@/modules/auth-orgs/session";
+import { computeFiscalRetainUntil, getLgpdFiscalRetentionDays } from "./policy";
+
+export type UserAnonymizationResult = {
+  scope: "USER";
+  userId: string;
+  anonymizedAt: Date;
+  preservedOrderCount: number;
+  fiscalRetainUntil: Date | null;
+  resolutionNote: string;
+};
+
+export type OrganizationAnonymizationResult = {
+  scope: "ORGANIZATION";
+  organizationId: string;
+  anonymizedAt: Date;
+  preservedOrderCount: number;
+  fiscalRetainUntil: Date | null;
+  fiscalIdentityPreserved: boolean;
+  resolutionNote: string;
+};
+
+function findFiscalRetention(
+  orders: Array<{ createdAt: Date }>,
+  now: Date,
+): {
+  preservedOrderCount: number;
+  fiscalRetainUntil: Date | null;
+  hasActiveFiscalRetention: boolean;
+} {
+  if (orders.length === 0) {
+    return {
+      preservedOrderCount: 0,
+      fiscalRetainUntil: null,
+      hasActiveFiscalRetention: false,
+    };
+  }
+  const latestCreatedAt = orders.reduce(
+    (latest, order) => (order.createdAt > latest ? order.createdAt : latest),
+    orders[0].createdAt,
+  );
+  const fiscalRetainUntil = computeFiscalRetainUntil(
+    latestCreatedAt,
+    getLgpdFiscalRetentionDays(),
+  );
+  return {
+    preservedOrderCount: orders.length,
+    fiscalRetainUntil,
+    hasActiveFiscalRetention: fiscalRetainUntil.getTime() > now.getTime(),
+  };
+}
+
+export async function anonymizeUserInTx(
+  tx: Transaction,
+  userId: string,
+  organizationId: string,
+  now: Date = new Date(),
+): Promise<UserAnonymizationResult> {
+  const [user] = await tx
+    .select({
+      id: users.id,
+      email: users.email,
+      platformRole: users.platformRole,
+      anonymizedAt: users.anonymizedAt,
+    })
+    .from(users)
+    .where(eq(users.id, userId));
+
+  if (!user) {
+    throw new AuthError(404, "Titular não encontrado.");
+  }
+  if (user.platformRole === "PLATFORM_ADMIN") {
+    throw new AuthError(
+      409,
+      "Contas de administração da plataforma não podem ser autoanonimizadas por esta rota.",
+    );
+  }
+  if (user.anonymizedAt) {
+    throw new AuthError(409, "Os dados deste titular já foram anonimizados.");
+  }
+
+  const orgOrders = await tx
+    .select({ createdAt: purchaseOrders.createdAt })
+    .from(purchaseOrders)
+    .where(
+      or(
+        eq(purchaseOrders.buyerOrganizationId, organizationId),
+        eq(purchaseOrders.supplierOrganizationId, organizationId),
+      ),
+    );
+  const fiscal = findFiscalRetention(orgOrders, now);
+
+  const anonymizedEmail = `anonimizado+${user.id}@anon.supplyhub.invalid`;
+
+  await tx
+    .update(users)
+    .set({
+      name: "Titular anonimizado",
+      email: anonymizedEmail,
+      phone: null,
+      anonymizedAt: now,
+      updatedAt: now,
+    })
+    .where(eq(users.id, user.id));
+
+  await tx.delete(authCredentials).where(eq(authCredentials.userId, user.id));
+  await tx
+    .delete(authLoginAttempts)
+    .where(eq(authLoginAttempts.email, user.email.toLowerCase()));
+  await revokeUserSessions(tx, user.id, "LGPD_ANONYMIZED");
+
+  const resolutionNote =
+    fiscal.preservedOrderCount > 0 && fiscal.fiscalRetainUntil
+      ? `Dados pessoais do titular anonimizados e sessões revogadas. ${fiscal.preservedOrderCount} pedido(s) e snapshots fiscais da organização foram preservados de forma imutável até ${fiscal.fiscalRetainUntil.toISOString().slice(0, 10)}.`
+      : "Dados pessoais do titular anonimizados, credenciais removidas e sessões revogadas.";
+
+  return {
+    scope: "USER",
+    userId: user.id,
+    anonymizedAt: now,
+    preservedOrderCount: fiscal.preservedOrderCount,
+    fiscalRetainUntil: fiscal.fiscalRetainUntil,
+    resolutionNote,
+  };
+}
+
+export async function anonymizeOrganizationInTx(
+  tx: Transaction,
+  organizationId: string,
+  now: Date = new Date(),
+): Promise<OrganizationAnonymizationResult> {
+  const [org] = await tx
+    .select({
+      id: organizations.id,
+      legalName: organizations.legalName,
+      anonymizedAt: organizations.anonymizedAt,
+    })
+    .from(organizations)
+    .where(eq(organizations.id, organizationId));
+
+  if (!org) {
+    throw new AuthError(404, "Organização não encontrada.");
+  }
+  if (org.anonymizedAt) {
+    throw new AuthError(
+      409,
+      "Os dados desta organização já foram anonimizados.",
+    );
+  }
+
+  const orders = await tx
+    .select({ createdAt: purchaseOrders.createdAt })
+    .from(purchaseOrders)
+    .where(
+      or(
+        eq(purchaseOrders.buyerOrganizationId, organizationId),
+        eq(purchaseOrders.supplierOrganizationId, organizationId),
+      ),
+    );
+  const fiscal = findFiscalRetention(orders, now);
+
+  const shortId = org.id.slice(0, 8);
+
+  // Preserve legalName and CNPJ when purchase orders are within fiscal retention;
+  // always clear mutable contact PII and suspend/revoke sessions.
+  await tx
+    .update(organizations)
+    .set({
+      ...(fiscal.hasActiveFiscalRetention
+        ? {}
+        : { legalName: `Organização anonimizada ${shortId}` }),
+      tradeName: "Organização anonimizada",
+      email: null,
+      phone: null,
+      whatsapp: null,
+      cep: null,
+      city: null,
+      addressLine: null,
+      status: "SUSPENDED",
+      anonymizedAt: now,
+      updatedAt: now,
+    })
+    .where(eq(organizations.id, org.id));
+
+  if (!fiscal.hasActiveFiscalRetention) {
+    await tx
+      .delete(organizationAddresses)
+      .where(eq(organizationAddresses.organizationId, org.id));
+    await tx
+      .delete(supplierCoverageAreas)
+      .where(eq(supplierCoverageAreas.organizationId, org.id));
+  }
+
+  await revokeOrganizationSessions(tx, org.id, "LGPD_ANONYMIZED");
+
+  const resolutionNote =
+    fiscal.hasActiveFiscalRetention && fiscal.fiscalRetainUntil
+      ? `Contatos e perfil comercial anonimizados, organização suspensa e sessões revogadas. Razão social, CNPJ e ${fiscal.preservedOrderCount} pedido(s)/snapshots fiscais foram preservados imutáveis por obrigação legal até ${fiscal.fiscalRetainUntil.toISOString().slice(0, 10)}.`
+      : "Dados comerciais da organização anonimizados, endereços/cobertura removidos, organização suspensa e sessões revogadas.";
+
+  return {
+    scope: "ORGANIZATION",
+    organizationId: org.id,
+    anonymizedAt: now,
+    preservedOrderCount: fiscal.preservedOrderCount,
+    fiscalRetainUntil: fiscal.fiscalRetainUntil,
+    fiscalIdentityPreserved: fiscal.hasActiveFiscalRetention,
+    resolutionNote,
+  };
+}

@@ -35,6 +35,8 @@ describe("database schema", () => {
       "purchase_order_items",
       "outbox_events",
       "audit_logs",
+      "lgpd_requests",
+      "private_storage_objects",
     ]) {
       expect(byName.has(name), name).toBe(true);
     }

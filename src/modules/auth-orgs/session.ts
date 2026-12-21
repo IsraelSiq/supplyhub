@@ -61,7 +61,8 @@ export type SessionStatus =
 export async function revokeOrganizationSessions(
   tx: Transaction,
   organizationId: string,
-  reason: "ORGANIZATION_SUSPENDED" | "ORGANIZATION_REACTIVATED",
+  reason:
+    "ORGANIZATION_SUSPENDED" | "ORGANIZATION_REACTIVATED" | "LGPD_ANONYMIZED",
 ) {
   await tx
     .update(authSessions)
@@ -75,6 +76,28 @@ export async function revokeOrganizationSessions(
             .select({ id: memberships.id })
             .from(memberships)
             .where(eq(memberships.organizationId, organizationId)),
+        ),
+      ),
+    );
+}
+
+export async function revokeUserSessions(
+  tx: Transaction,
+  userId: string,
+  reason: "LGPD_ANONYMIZED",
+) {
+  await tx
+    .update(authSessions)
+    .set({ revokedAt: new Date(), revokedReason: reason })
+    .where(
+      and(
+        isNull(authSessions.revokedAt),
+        inArray(
+          authSessions.membershipId,
+          tx
+            .select({ id: memberships.id })
+            .from(memberships)
+            .where(eq(memberships.userId, userId)),
         ),
       ),
     );

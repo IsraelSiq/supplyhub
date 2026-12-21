@@ -7,15 +7,17 @@ import { storageMetadata } from "./metadata";
 import { createS3Driver } from "./s3";
 import {
   createStorageService,
+  defaultAllowedMimes,
   defaultMaxBytes,
   type Entity,
   type Scanner,
   type StorageDriver,
+  type StorageMime,
   type StorageOperation,
 } from "./service";
 
 export { StorageError } from "./service";
-export type { Entity, Scanner, StorageOperation } from "./service";
+export type { Entity, Scanner, StorageMime, StorageOperation } from "./service";
 
 function required(name: string) {
   const value = process.env[name];
@@ -65,6 +67,7 @@ export function createPrivateStorage(
     operation: StorageOperation,
   ) => Promise<boolean>,
   scan?: Scanner,
+  options?: { allowedMimes?: readonly StorageMime[] },
 ) {
   const maxBytes = Number(process.env.STORAGE_MAX_BYTES ?? defaultMaxBytes);
   if (
@@ -79,6 +82,7 @@ export function createPrivateStorage(
     metadata: storageMetadata,
     maxBytes,
     scan,
+    allowedMimes: options?.allowedMimes ?? defaultAllowedMimes,
     async authorize(entity, operation) {
       const viewer = await currentViewer();
       if (!viewer || !(await authorizeEntity(viewer, entity, operation))) {

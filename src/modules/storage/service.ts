@@ -7,9 +7,16 @@ const formats = {
   "image/png": "png",
   "image/jpeg": "jpg",
   "image/webp": "webp",
+  "application/json": "json",
 } as const;
 
 export type StorageMime = keyof typeof formats;
+export const defaultAllowedMimes: readonly StorageMime[] = [
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+];
 export type ScanStatus = "PENDING" | "CLEAN" | "REJECTED";
 export type Entity = { type: string; id: string };
 export type StorageOperation = "upload" | "download" | "delete";
@@ -54,27 +61,48 @@ function notFound() {
   return new StorageError(404, "Arquivo indisponível.");
 }
 
-function detectMime(bytes: Uint8Array): StorageMime {
+function detectMime(
+  bytes: Uint8Array,
+  allowedMimes: readonly StorageMime[],
+): StorageMime {
   const header = Buffer.from(bytes.subarray(0, 16));
+  let detected: StorageMime | null = null;
   if (header.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
-    return "application/pdf";
-  }
-  if (header.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) {
-    return "image/png";
-  }
-  if (header.subarray(0, 3).equals(Buffer.from("ffd8ff", "hex"))) {
-    return "image/jpeg";
-  }
-  if (
+    detected = "application/pdf";
+  } else if (
+    header.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))
+  ) {
+    detected = "image/png";
+  } else if (header.subarray(0, 3).equals(Buffer.from("ffd8ff", "hex"))) {
+    detected = "image/jpeg";
+  } else if (
     header.subarray(0, 4).equals(Buffer.from("RIFF")) &&
     header.subarray(8, 12).equals(Buffer.from("WEBP")) &&
     ["VP8 ", "VP8L", "VP8X"].some((tag) =>
       header.subarray(12, 16).equals(Buffer.from(tag)),
     )
   ) {
-    return "image/webp";
+    detected = "image/webp";
+  } else if (
+    allowedMimes.includes("application/json") &&
+    bytes.byteLength > 0
+  ) {
+    try {
+      const text = new TextDecoder("utf-8", { fatal: true })
+        .decode(bytes)
+        .trim();
+      if (text.startsWith("{") || text.startsWith("[")) {
+        JSON.parse(text);
+        detected = "application/json";
+      }
+    } catch {
+      detected = null;
+    }
   }
-  throw new StorageError(415, "Formato de arquivo não permitido.");
+  if (!detected || !allowedMimes.includes(detected)) {
+    throw new StorageError(415, "Formato de arquivo não permitido.");
+  }
+  return detected;
 }
 
 const uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -88,6 +116,7 @@ export function createStorageService({
   metadata,
   authorize,
   scan = async () => "PENDING",
+  allowedMimes = defaultAllowedMimes,
   maxBytes = defaultMaxBytes,
   now = Date.now,
 }: {
@@ -98,6 +127,7 @@ export function createStorageService({
     operation: StorageOperation,
   ) => Promise<string | null>;
   scan?: Scanner;
+  allowedMimes?: readonly StorageMime[];
   maxBytes?: number;
   now?: () => number;
 }) {
@@ -145,7 +175,7 @@ export function createStorageService({
       if (file.size > maxBytes)
         throw new StorageError(413, "Arquivo muito grande.");
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const mime = detectMime(bytes);
+      const mime = detectMime(bytes, allowedMimes);
       const extension = file.name.split(".").at(-1)?.toLowerCase();
       if (
         !file.name.includes(".") ||

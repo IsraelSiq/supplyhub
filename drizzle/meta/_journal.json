@@ -50,6 +50,13 @@
       "when": 1797827603485,
       "tag": "0006_audit_versioning_and_session_revocation",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797830032582,
+      "tag": "0008_lgpd_lifecycle",
+      "breakpoints": true
     }
   ]
 }

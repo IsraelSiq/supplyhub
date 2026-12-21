@@ -1,0 +1,413 @@
+import "server-only";
+
+import { and, desc, eq, or } from "drizzle-orm";
+import { getDb, type Database } from "@/db";
+import {
+  auditLogs,
+  lgpdRequests,
+  memberships,
+  organizationAddresses,
+  organizationDocuments,
+  organizations,
+  purchaseOrders,
+  quotes,
+  rfqs,
+  supplierCoverageAreas,
+  supplierOffers,
+  users,
+} from "@/db/schema";
+import { hasPermission } from "@/modules/auth-orgs/rbac";
+import type { Viewer } from "@/modules/auth-orgs/viewer";
+import { createPrivateStorage } from "@/modules/storage";
+import { getLgpdRetentionPolicy } from "./policy";
+
+export const LGPD_EXPORT_SCHEMA_VERSION = 1;
+export const LGPD_EXPORT_ENTITY_TYPE = "lgpd_export";
+
+export function canAccessLgpdRequest(
+  viewer: Pick<
+    Viewer,
+    "userId" | "organizationId" | "role" | "isPlatformAdmin"
+  >,
+  request: {
+    organizationId: string;
+    requesterUserId: string;
+    scope: "USER" | "ORGANIZATION";
+  },
+): boolean {
+  if (request.organizationId !== viewer.organizationId) {
+    return false;
+  }
+  const isManager = hasPermission(viewer.role, "company:write");
+  if (request.scope === "ORGANIZATION") {
+    return isManager;
+  }
+  return request.requesterUserId === viewer.userId || isManager;
+}
+
+export function createLgpdExportStorage() {
+  return createPrivateStorage(
+    async (viewer, entity) => {
+      if (entity.type !== LGPD_EXPORT_ENTITY_TYPE) return false;
+      const [row] = await getDb()
+        .select({
+          organizationId: lgpdRequests.organizationId,
+          requesterUserId: lgpdRequests.requesterUserId,
+          scope: lgpdRequests.scope,
+        })
+        .from(lgpdRequests)
+        .where(
+          and(
+            eq(lgpdRequests.id, entity.id),
+            eq(lgpdRequests.organizationId, viewer.organizationId),
+          ),
+        );
+      if (!row) return false;
+      return canAccessLgpdRequest(viewer, row);
+    },
+    async (bytes, mime) => {
+      if (mime !== "application/json") return "REJECTED";
+      try {
+        const parsed = JSON.parse(
+          new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+        ) as Record<string, unknown>;
+        return parsed && parsed.schemaVersion === LGPD_EXPORT_SCHEMA_VERSION
+          ? "CLEAN"
+          : "REJECTED";
+      } catch {
+        return "REJECTED";
+      }
+    },
+    { allowedMimes: ["application/json"] },
+  );
+}
+
+export async function buildUserExportPayload(
+  db: Database,
+  viewer: Pick<Viewer, "userId" | "organizationId">,
+  requestId: string,
+  generatedAt: Date = new Date(),
+) {
+  const [user] = await db
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      phone: users.phone,
+      anonymizedAt: users.anonymizedAt,
+      createdAt: users.createdAt,
+      updatedAt: users.updatedAt,
+    })
+    .from(users)
+    .where(eq(users.id, viewer.userId));
+
+  const [membership] = await db
+    .select({
+      organizationId: memberships.organizationId,
+      role: memberships.role,
+      createdAt: memberships.createdAt,
+    })
+    .from(memberships)
+    .where(
+      and(
+        eq(memberships.organizationId, viewer.organizationId),
+        eq(memberships.userId, viewer.userId),
+      ),
+    );
+
+  const userRfqs = await db
+    .select({
+      id: rfqs.id,
+      title: rfqs.title,
+      mode: rfqs.mode,
+      status: rfqs.status,
+      deliveryCep: rfqs.deliveryCep,
+      deliveryState: rfqs.deliveryState,
+      deliveryCity: rfqs.deliveryCity,
+      createdAt: rfqs.createdAt,
+    })
+    .from(rfqs)
+    .where(
+      and(
+        eq(rfqs.buyerOrganizationId, viewer.organizationId),
+        eq(rfqs.createdByUserId, viewer.userId),
+      ),
+    )
+    .orderBy(desc(rfqs.createdAt));
+
+  const ownRequests = await db
+    .select({
+      id: lgpdRequests.id,
+      type: lgpdRequests.type,
+      scope: lgpdRequests.scope,
+      status: lgpdRequests.status,
+      dueAt: lgpdRequests.dueAt,
+      completedAt: lgpdRequests.completedAt,
+      createdAt: lgpdRequests.createdAt,
+    })
+    .from(lgpdRequests)
+    .where(
+      and(
+        eq(lgpdRequests.organizationId, viewer.organizationId),
+        eq(lgpdRequests.requesterUserId, viewer.userId),
+      ),
+    )
+    .orderBy(desc(lgpdRequests.createdAt));
+
+  const ownAuditTrail = await db
+    .select({
+      id: auditLogs.id,
+      action: auditLogs.action,
+      entityType: auditLogs.entityType,
+      entityId: auditLogs.entityId,
+      outcome: auditLogs.outcome,
+      source: auditLogs.source,
+      correlationId: auditLogs.correlationId,
+      retainUntil: auditLogs.retainUntil,
+      createdAt: auditLogs.createdAt,
+    })
+    .from(auditLogs)
+    .where(
+      and(
+        eq(auditLogs.organizationId, viewer.organizationId),
+        eq(auditLogs.actorUserId, viewer.userId),
+      ),
+    )
+    .orderBy(desc(auditLogs.createdAt))
+    .limit(500);
+
+  return {
+    schemaVersion: LGPD_EXPORT_SCHEMA_VERSION,
+    requestId,
+    scope: "USER" as const,
+    generatedAt: generatedAt.toISOString(),
+    retentionPolicy: getLgpdRetentionPolicy(),
+    subject: {
+      user: user ?? null,
+      membership: membership ?? null,
+    },
+    records: {
+      rfqsCreated: userRfqs,
+      lgpdRequests: ownRequests,
+      auditTrail: ownAuditTrail,
+    },
+  };
+}
+
+export async function buildOrganizationExportPayload(
+  db: Database,
+  viewer: Pick<Viewer, "organizationId">,
+  requestId: string,
+  generatedAt: Date = new Date(),
+) {
+  const orgId = viewer.organizationId;
+
+  const [organization] = await db
+    .select({
+      id: organizations.id,
+      legalName: organizations.legalName,
+      tradeName: organizations.tradeName,
+      cnpj: organizations.cnpj,
+      isBuyer: organizations.isBuyer,
+      isSupplier: organizations.isSupplier,
+      status: organizations.status,
+      email: organizations.email,
+      phone: organizations.phone,
+      whatsapp: organizations.whatsapp,
+      cep: organizations.cep,
+      state: organizations.state,
+      city: organizations.city,
+      addressLine: organizations.addressLine,
+      anonymizedAt: organizations.anonymizedAt,
+      createdAt: organizations.createdAt,
+      updatedAt: organizations.updatedAt,
+    })
+    .from(organizations)
+    .where(eq(organizations.id, orgId));
+
+  const [
+    addresses,
+    coverageAreas,
+    documents,
+    members,
+    offers,
+    orgRfqs,
+    orgQuotes,
+    orgOrders,
+    orgRequests,
+    orgAuditTrail,
+  ] = await Promise.all([
+    db
+      .select({
+        id: organizationAddresses.id,
+        label: organizationAddresses.label,
+        cep: organizationAddresses.cep,
+        state: organizationAddresses.state,
+        city: organizationAddresses.city,
+        addressLine: organizationAddresses.addressLine,
+        createdAt: organizationAddresses.createdAt,
+      })
+      .from(organizationAddresses)
+      .where(eq(organizationAddresses.organizationId, orgId)),
+    db
+      .select({
+        id: supplierCoverageAreas.id,
+        type: supplierCoverageAreas.type,
+        state: supplierCoverageAreas.state,
+        city: supplierCoverageAreas.city,
+        cepStart: supplierCoverageAreas.cepStart,
+        cepEnd: supplierCoverageAreas.cepEnd,
+      })
+      .from(supplierCoverageAreas)
+      .where(eq(supplierCoverageAreas.organizationId, orgId)),
+    db
+      .select({
+        id: organizationDocuments.id,
+        type: organizationDocuments.type,
+        status: organizationDocuments.status,
+        validUntil: organizationDocuments.validUntil,
+        verifiedAt: organizationDocuments.verifiedAt,
+        createdAt: organizationDocuments.createdAt,
+      })
+      .from(organizationDocuments)
+      .where(eq(organizationDocuments.organizationId, orgId)),
+    db
+      .select({
+        userId: users.id,
+        name: users.name,
+        email: users.email,
+        phone: users.phone,
+        role: memberships.role,
+        anonymizedAt: users.anonymizedAt,
+        joinedAt: memberships.createdAt,
+      })
+      .from(memberships)
+      .innerJoin(users, eq(users.id, memberships.userId))
+      .where(eq(memberships.organizationId, orgId)),
+    db
+      .select({
+        id: supplierOffers.id,
+        productId: supplierOffers.productId,
+        sku: supplierOffers.sku,
+        priceMode: supplierOffers.priceMode,
+        referencePriceCents: supplierOffers.referencePriceCents,
+        packUnit: supplierOffers.packUnit,
+        packQuantity: supplierOffers.packQuantity,
+        minOrderQuantity: supplierOffers.minOrderQuantity,
+        isActive: supplierOffers.isActive,
+        createdAt: supplierOffers.createdAt,
+      })
+      .from(supplierOffers)
+      .where(eq(supplierOffers.supplierOrganizationId, orgId)),
+    db
+      .select({
+        id: rfqs.id,
+        title: rfqs.title,
+        mode: rfqs.mode,
+        status: rfqs.status,
+        deliveryCep: rfqs.deliveryCep,
+        deliveryState: rfqs.deliveryState,
+        deliveryCity: rfqs.deliveryCity,
+        createdAt: rfqs.createdAt,
+      })
+      .from(rfqs)
+      .where(eq(rfqs.buyerOrganizationId, orgId))
+      .orderBy(desc(rfqs.createdAt)),
+    db
+      .select({
+        id: quotes.id,
+        rfqId: quotes.rfqId,
+        status: quotes.status,
+        freightType: quotes.freightType,
+        freightCents: quotes.freightCents,
+        deliveryDays: quotes.deliveryDays,
+        submittedAt: quotes.submittedAt,
+        createdAt: quotes.createdAt,
+      })
+      .from(quotes)
+      .where(eq(quotes.supplierOrganizationId, orgId))
+      .orderBy(desc(quotes.createdAt)),
+    db
+      .select({
+        id: purchaseOrders.id,
+        rfqId: purchaseOrders.rfqId,
+        quoteId: purchaseOrders.quoteId,
+        buyerOrganizationId: purchaseOrders.buyerOrganizationId,
+        supplierOrganizationId: purchaseOrders.supplierOrganizationId,
+        status: purchaseOrders.status,
+        termsSnapshot: purchaseOrders.termsSnapshot,
+        subtotalCents: purchaseOrders.subtotalCents,
+        freightCents: purchaseOrders.freightCents,
+        totalCents: purchaseOrders.totalCents,
+        hasInvoiceFile: purchaseOrders.invoiceFileKey,
+        hasBoletoFile: purchaseOrders.boletoFileKey,
+        createdAt: purchaseOrders.createdAt,
+      })
+      .from(purchaseOrders)
+      .where(
+        or(
+          eq(purchaseOrders.buyerOrganizationId, orgId),
+          eq(purchaseOrders.supplierOrganizationId, orgId),
+        ),
+      )
+      .orderBy(desc(purchaseOrders.createdAt)),
+    db
+      .select({
+        id: lgpdRequests.id,
+        type: lgpdRequests.type,
+        scope: lgpdRequests.scope,
+        status: lgpdRequests.status,
+        dueAt: lgpdRequests.dueAt,
+        completedAt: lgpdRequests.completedAt,
+        createdAt: lgpdRequests.createdAt,
+      })
+      .from(lgpdRequests)
+      .where(eq(lgpdRequests.organizationId, orgId))
+      .orderBy(desc(lgpdRequests.createdAt)),
+    db
+      .select({
+        id: auditLogs.id,
+        action: auditLogs.action,
+        entityType: auditLogs.entityType,
+        entityId: auditLogs.entityId,
+        outcome: auditLogs.outcome,
+        source: auditLogs.source,
+        correlationId: auditLogs.correlationId,
+        retainUntil: auditLogs.retainUntil,
+        createdAt: auditLogs.createdAt,
+      })
+      .from(auditLogs)
+      .where(eq(auditLogs.organizationId, orgId))
+      .orderBy(desc(auditLogs.createdAt))
+      .limit(500),
+  ]);
+
+  return {
+    schemaVersion: LGPD_EXPORT_SCHEMA_VERSION,
+    requestId,
+    scope: "ORGANIZATION" as const,
+    generatedAt: generatedAt.toISOString(),
+    retentionPolicy: getLgpdRetentionPolicy(),
+    subject: {
+      organization: organization ?? null,
+    },
+    records: {
+      addresses,
+      coverageAreas,
+      documents,
+      members,
+      supplierOffers: offers,
+      rfqs: orgRfqs,
+      quotes: orgQuotes,
+      purchaseOrders: orgOrders.map(
+        ({ hasInvoiceFile, hasBoletoFile, ...order }) => ({
+          ...order,
+          hasInvoiceFile: Boolean(hasInvoiceFile),
+          hasBoletoFile: Boolean(hasBoletoFile),
+        }),
+      ),
+      lgpdRequests: orgRequests,
+      auditTrail: orgAuditTrail,
+    },
+  };
+}
