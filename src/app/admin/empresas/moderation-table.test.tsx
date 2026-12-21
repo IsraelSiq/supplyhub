@@ -37,9 +37,16 @@ function row(overrides: Partial<ModerationRow> = {}): ModerationRow {
   };
 }
 
+function clickReview() {
+  const open = vi.spyOn(window, "open").mockImplementation(() => null);
+  fireEvent.click(screen.getByRole("button", { name: "Revisar conteúdo" }));
+  return open;
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.clearAllMocks();
 });
 
@@ -58,9 +65,11 @@ describe("ModerationTable", () => {
     render(
       <ModerationTable rows={[row()]} currentOrganizationId="admin-org" />,
     );
-    const reviewLink = screen.getByRole("link", { name: "Revisar conteúdo" });
-    reviewLink.addEventListener("click", (event) => event.preventDefault());
-    fireEvent.click(reviewLink);
+    const open = clickReview();
+    expect(open).toHaveBeenCalledWith(
+      "/vitrine/vetsul-distribuidora?preview=1",
+      "_blank",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Aprovar" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
@@ -87,9 +96,7 @@ describe("ModerationTable", () => {
     const approve = screen.getByRole("button", { name: "Aprovar" });
     expect(approve).toBeDisabled();
 
-    const reviewLink = screen.getByRole("link", { name: "Revisar conteúdo" });
-    reviewLink.addEventListener("click", (event) => event.preventDefault());
-    fireEvent.click(reviewLink);
+    clickReview();
     expect(screen.getByRole("button", { name: "Aprovar" })).toBeEnabled();
 
     rerender(

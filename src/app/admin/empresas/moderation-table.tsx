@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -68,6 +67,12 @@ export function ModerationTable({
       delete next[row.id];
       return next;
     });
+  }
+
+  function openProfilePreview(row: ModerationRow) {
+    if (!row.publicProfileSlug) return;
+    markProfileReviewed(row);
+    window.open(`/vitrine/${row.publicProfileSlug}?preview=1`, "_blank");
   }
 
   async function moderate(row: ModerationRow, status: "ACTIVE" | "SUSPENDED") {
@@ -273,15 +278,15 @@ export function ModerationTable({
                               : "Em análise"}
                         </Badge>
                         {row.publicProfileSlug && (
-                          <Link
-                            href={`/vitrine/${row.publicProfileSlug}?preview=1`}
-                            target="_blank"
-                            rel="noreferrer noopener"
-                            onClick={() => markProfileReviewed(row)}
-                            className="block text-xs font-medium text-primary hover:underline"
+                          <Button
+                            type="button"
+                            variant="link"
+                            size="xs"
+                            onClick={() => openProfilePreview(row)}
+                            className="h-auto px-0 text-xs"
                           >
                             Revisar conteúdo
-                          </Link>
+                          </Button>
                         )}
                         {!profileReviewed ? (
                           <p className="text-xs text-muted-foreground">
