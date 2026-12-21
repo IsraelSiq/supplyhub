@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
 import { getDb, type Database } from "@/db";
 import {
   auditLogs,
@@ -9,8 +9,11 @@ import {
   organizationAddresses,
   organizationDocuments,
   organizations,
+  purchaseOrderItems,
   purchaseOrders,
+  quoteItems,
   quotes,
+  rfqItems,
   rfqs,
   supplierCoverageAreas,
   supplierOffers,
@@ -135,6 +138,31 @@ export async function buildUserExportPayload(
     )
     .orderBy(desc(rfqs.createdAt));
 
+  const userRfqIds = userRfqs.map((r) => r.id);
+  const userRfqItems =
+    userRfqIds.length > 0
+      ? await db
+          .select({
+            id: rfqItems.id,
+            rfqId: rfqItems.rfqId,
+            productId: rfqItems.productId,
+            description: rfqItems.description,
+            quantity: rfqItems.quantity,
+            unit: rfqItems.unit,
+            notes: rfqItems.notes,
+            position: rfqItems.position,
+          })
+          .from(rfqItems)
+          .where(inArray(rfqItems.rfqId, userRfqIds))
+          .orderBy(asc(rfqItems.position))
+      : [];
+  const userRfqItemsByRfq = new Map<string, typeof userRfqItems>();
+  for (const item of userRfqItems) {
+    const list = userRfqItemsByRfq.get(item.rfqId) ?? [];
+    list.push(item);
+    userRfqItemsByRfq.set(item.rfqId, list);
+  }
+
   const ownRequests = await db
     .select({
       id: lgpdRequests.id,
@@ -187,7 +215,10 @@ export async function buildUserExportPayload(
       membership: membership ?? null,
     },
     records: {
-      rfqsCreated: userRfqs,
+      rfqsCreated: userRfqs.map((rfq) => ({
+        ...rfq,
+        items: userRfqItemsByRfq.get(rfq.id) ?? [],
+      })),
       lgpdRequests: ownRequests,
       auditTrail: ownAuditTrail,
     },
@@ -382,6 +413,83 @@ export async function buildOrganizationExportPayload(
       .limit(500),
   ]);
 
+  const rfqIds = orgRfqs.map((r) => r.id);
+  const quoteIds = orgQuotes.map((q) => q.id);
+  const orderIds = orgOrders.map((o) => o.id);
+
+  const [orgRfqItems, orgQuoteItems, orgOrderItems] = await Promise.all([
+    rfqIds.length > 0
+      ? db
+          .select({
+            id: rfqItems.id,
+            rfqId: rfqItems.rfqId,
+            productId: rfqItems.productId,
+            description: rfqItems.description,
+            quantity: rfqItems.quantity,
+            unit: rfqItems.unit,
+            notes: rfqItems.notes,
+            position: rfqItems.position,
+          })
+          .from(rfqItems)
+          .where(inArray(rfqItems.rfqId, rfqIds))
+          .orderBy(asc(rfqItems.position))
+      : Promise.resolve([]),
+    quoteIds.length > 0
+      ? db
+          .select({
+            id: quoteItems.id,
+            quoteId: quoteItems.quoteId,
+            rfqItemId: quoteItems.rfqItemId,
+            availability: quoteItems.availability,
+            equivalentDescription: quoteItems.equivalentDescription,
+            equivalentBrand: quoteItems.equivalentBrand,
+            packUnit: quoteItems.packUnit,
+            packQuantity: quoteItems.packQuantity,
+            unitPriceCents: quoteItems.unitPriceCents,
+            normalizedUnitPriceCents: quoteItems.normalizedUnitPriceCents,
+            notes: quoteItems.notes,
+          })
+          .from(quoteItems)
+          .where(inArray(quoteItems.quoteId, quoteIds))
+      : Promise.resolve([]),
+    orderIds.length > 0
+      ? db
+          .select({
+            id: purchaseOrderItems.id,
+            purchaseOrderId: purchaseOrderItems.purchaseOrderId,
+            rfqItemId: purchaseOrderItems.rfqItemId,
+            quoteItemId: purchaseOrderItems.quoteItemId,
+            descriptionSnapshot: purchaseOrderItems.descriptionSnapshot,
+            quantity: purchaseOrderItems.quantity,
+            packUnit: purchaseOrderItems.packUnit,
+            packQuantity: purchaseOrderItems.packQuantity,
+            unitPriceCents: purchaseOrderItems.unitPriceCents,
+            totalCents: purchaseOrderItems.totalCents,
+          })
+          .from(purchaseOrderItems)
+          .where(inArray(purchaseOrderItems.purchaseOrderId, orderIds))
+      : Promise.resolve([]),
+  ]);
+
+  const rfqItemsByRfq = new Map<string, typeof orgRfqItems>();
+  for (const item of orgRfqItems) {
+    const list = rfqItemsByRfq.get(item.rfqId) ?? [];
+    list.push(item);
+    rfqItemsByRfq.set(item.rfqId, list);
+  }
+  const quoteItemsByQuote = new Map<string, typeof orgQuoteItems>();
+  for (const item of orgQuoteItems) {
+    const list = quoteItemsByQuote.get(item.quoteId) ?? [];
+    list.push(item);
+    quoteItemsByQuote.set(item.quoteId, list);
+  }
+  const orderItemsByOrder = new Map<string, typeof orgOrderItems>();
+  for (const item of orgOrderItems) {
+    const list = orderItemsByOrder.get(item.purchaseOrderId) ?? [];
+    list.push(item);
+    orderItemsByOrder.set(item.purchaseOrderId, list);
+  }
+
   return {
     schemaVersion: LGPD_EXPORT_SCHEMA_VERSION,
     requestId,
@@ -397,13 +505,20 @@ export async function buildOrganizationExportPayload(
       documents,
       members,
       supplierOffers: offers,
-      rfqs: orgRfqs,
-      quotes: orgQuotes,
+      rfqs: orgRfqs.map((rfq) => ({
+        ...rfq,
+        items: rfqItemsByRfq.get(rfq.id) ?? [],
+      })),
+      quotes: orgQuotes.map((quote) => ({
+        ...quote,
+        items: quoteItemsByQuote.get(quote.id) ?? [],
+      })),
       purchaseOrders: orgOrders.map(
         ({ hasInvoiceFile, hasBoletoFile, ...order }) => ({
           ...order,
           hasInvoiceFile: Boolean(hasInvoiceFile),
           hasBoletoFile: Boolean(hasBoletoFile),
+          items: orderItemsByOrder.get(order.id) ?? [],
         }),
       ),
       lgpdRequests: orgRequests,
