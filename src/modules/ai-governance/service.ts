@@ -43,6 +43,7 @@ export type AiSuggestionView = {
   rationale: string | null;
   appliedSnapshot: Record<string, unknown> | null;
   provenance: {
+    verified: boolean;
     origin: AiSuggestionRow["origin"];
     provider: string;
     modelName: string;
@@ -114,6 +115,7 @@ export function formatSuggestionView(row: AiSuggestionRow): AiSuggestionView {
     rationale: row.rationale,
     appliedSnapshot: row.appliedSnapshot,
     provenance: {
+      verified: !row.provider.startsWith("client-declared:"),
       origin: row.origin,
       provider: row.provider,
       modelName: row.modelName,
@@ -197,9 +199,33 @@ export async function createAiSuggestion(
 
   let providerResult: AiProviderResult;
   if (input.mode === "ingest") {
+    if (!hasPermission(tenant.role, "company:write")) {
+      await recordAuditEvent(getDb(), {
+        organizationId: tenant.organizationId,
+        actorUserId: tenant.userId,
+        action: "ai.suggestion.ingest",
+        entityType: "ai_suggestion",
+        outcome: "DENIED",
+        source: "API",
+        correlationId,
+        metadata: {
+          reason: "insufficient_role_for_client_ingest",
+          role: tenant.role,
+          targetDomain: input.targetDomain,
+        },
+        createdAt: now,
+      });
+      throw new AuthError(
+        403,
+        "Apenas responsáveis autorizados (OWNER ou ADMIN) podem importar sugestões declaradas manualmente.",
+      );
+    }
+    const declaredProvider = input.provider.startsWith("client-declared:")
+      ? input.provider
+      : `client-declared:${input.provider}`.slice(0, 80);
     providerResult = {
       status: "OK",
-      provider: input.provider,
+      provider: declaredProvider,
       modelName: input.modelName,
       modelVersion: input.modelVersion,
       origin: input.origin,
