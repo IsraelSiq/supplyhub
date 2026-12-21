@@ -236,6 +236,49 @@ export const priceSnapshotVisibility = pgEnum("price_snapshot_visibility", [
   "PUBLIC",
   "TENANT_PRIVATE",
 ]);
+export const aiSuggestionOrigin = pgEnum("ai_suggestion_origin", [
+  "AI_GENERATED",
+  "RULE_BASED",
+  "HYBRID",
+]);
+
+export const aiSuggestionDomain = pgEnum("ai_suggestion_domain", [
+  "CATALOG_DESCRIPTION",
+  "CATALOG_ALIAS",
+  "CATEGORY_CLASSIFICATION",
+  "RFQ_DRAFT",
+  "REQUISITION_DRAFT",
+  "SUPPLIER_PROFILE_COPY",
+  "COMMERCIAL_ACTION",
+]);
+
+export const aiConfidenceBand = pgEnum("ai_confidence_band", [
+  "HIGH",
+  "MEDIUM",
+  "LOW",
+  "NONE",
+]);
+
+export const aiReviewStatus = pgEnum("ai_review_status", [
+  "PENDING_REVIEW",
+  "LOW_CONFIDENCE",
+  "PROVIDER_UNAVAILABLE",
+  "APPROVED",
+  "REJECTED",
+  "APPLIED",
+  "EXPIRED",
+]);
+
+export const aiSuggestionEventType = pgEnum("ai_suggestion_event_type", [
+  "GENERATED",
+  "PROVIDER_FAILED",
+  "FLAGGED_LOW_CONFIDENCE",
+  "APPROVED",
+  "REJECTED",
+  "APPLIED",
+  "APPLY_DENIED",
+  "EXPIRED",
+]);
 
 export const ingestionSourceType = pgEnum("ingestion_source_type", [
   "CSV",

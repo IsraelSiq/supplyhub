@@ -48,6 +48,8 @@ describe("database schema", () => {
       "audit_logs",
       "lgpd_requests",
       "private_storage_objects",
+      "ai_suggestions",
+      "ai_suggestion_events",
       "catalog_import_mappings",
       "ingestion_jobs",
       "ingestion_job_items",
