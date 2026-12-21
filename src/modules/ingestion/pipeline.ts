@@ -752,17 +752,12 @@ export async function enqueueCatalogIngestionJob(
   const correlationId =
     params.correlationId ?? getCurrentCorrelationId() ?? resolveCorrelationId();
 
-  // Validate file integrity and limits before persisting or queuing.
-  const extracted = extractMatrixFromFile({
-    sourceType: params.sourceType,
-    bytes: params.bytes,
-    sheetName: params.sheetName,
-  });
-
   const sourceSha256 = computeSourceSha256(params.bytes);
 
-  // Resolve optional saved mapping inside tenant transaction and check idempotency.
-  const precheck = await withTenant(
+  // Resolve supplier ownership and optional saved mapping BEFORE extracting
+  // the workbook so a mappingId without an explicit sheetName selects the
+  // saved sheet rather than defaulting to the first sheet.
+  const mappingResolution = await withTenant(
     {
       organizationId: params.supplierOrganizationId,
       userId: params.actorUserId,
@@ -783,8 +778,7 @@ export async function enqueueCatalogIngestionJob(
       }
 
       let resolvedColumnMap = params.columnMap ?? {};
-      let resolvedSheetName =
-        params.sheetName?.trim() || extracted.selectedSheet || null;
+      let effectiveSheetName = params.sheetName?.trim() || null;
       if (params.mappingId) {
         const saved = await getImportMapping(
           tx,
@@ -801,56 +795,72 @@ export async function enqueueCatalogIngestionJob(
         if (Object.keys(resolvedColumnMap).length === 0) {
           resolvedColumnMap = saved.columnMap;
         }
-        if (!resolvedSheetName && saved.sheetName) {
-          resolvedSheetName = saved.sheetName;
+        if (!effectiveSheetName && saved.sheetName) {
+          effectiveSheetName = saved.sheetName;
         }
       }
 
-      const baseKey =
-        params.idempotencyKey?.trim() ||
-        computeIngestionIdempotencyKey({
-          sourceType: params.sourceType,
-          sourceSha256,
-          sheetName: resolvedSheetName,
-          columnMap: resolvedColumnMap,
-        });
-
-      const finalKey = params.allowDuplicate
-        ? `${baseKey}:dup:${randomUUID().slice(0, 8)}`.slice(0, 256)
-        : baseKey.slice(0, 256);
-
-      if (!params.allowDuplicate) {
-        const [existing] = await tx
-          .select()
-          .from(ingestionJobs)
-          .where(
-            and(
-              eq(
-                ingestionJobs.supplierOrganizationId,
-                params.supplierOrganizationId,
-              ),
-              eq(ingestionJobs.idempotencyKey, finalKey),
-            ),
-          )
-          .limit(1);
-        if (existing) {
-          return {
-            existing,
-            resolvedColumnMap,
-            resolvedSheetName,
-            finalKey,
-          };
-        }
-      }
-
-      return {
-        existing: null,
-        resolvedColumnMap,
-        resolvedSheetName,
-        finalKey,
-      };
+      return { resolvedColumnMap, effectiveSheetName };
     },
   );
+
+  // Validate file integrity and limits before persisting or queuing.
+  const extracted = extractMatrixFromFile({
+    sourceType: params.sourceType,
+    bytes: params.bytes,
+    sheetName: mappingResolution.effectiveSheetName,
+  });
+
+  const resolvedColumnMap = mappingResolution.resolvedColumnMap;
+  const resolvedSheetName =
+    mappingResolution.effectiveSheetName || extracted.selectedSheet || null;
+
+  const baseKey =
+    params.idempotencyKey?.trim() ||
+    computeIngestionIdempotencyKey({
+      sourceType: params.sourceType,
+      sourceSha256,
+      sheetName: resolvedSheetName,
+      columnMap: resolvedColumnMap,
+    });
+
+  const finalKey = params.allowDuplicate
+    ? `${baseKey}:dup:${randomUUID().slice(0, 8)}`.slice(0, 256)
+    : baseKey.slice(0, 256);
+
+  // Check idempotency inside tenant transaction.
+  const existing = params.allowDuplicate
+    ? null
+    : await withTenant(
+        {
+          organizationId: params.supplierOrganizationId,
+          userId: params.actorUserId,
+        },
+        "company:read",
+        async (tx) => {
+          const [row] = await tx
+            .select()
+            .from(ingestionJobs)
+            .where(
+              and(
+                eq(
+                  ingestionJobs.supplierOrganizationId,
+                  params.supplierOrganizationId,
+                ),
+                eq(ingestionJobs.idempotencyKey, finalKey),
+              ),
+            )
+            .limit(1);
+          return row ?? null;
+        },
+      );
+
+  const precheck = {
+    existing,
+    resolvedColumnMap,
+    resolvedSheetName,
+    finalKey,
+  };
 
   const outbox = createDrizzleOutboxStore(db);
   const ensureOutboxEvent = async (jobRecord: IngestionJobRecord) => {

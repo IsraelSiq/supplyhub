@@ -560,5 +560,131 @@ describe.skipIf(!managementUrl)(
         "SECRET-SKU-OK-1",
       ]);
     }, 60_000);
+
+    it("resolves saved mapping sheetName during enqueue when sheetName is omitted", async () => {
+      as(supplierA.token);
+      const saveMapRes = await saveMappingRoute(
+        request("POST", "/api/offers/import/mappings", {
+          supplierOrganizationId: supplierA.organizationId,
+          name: "Mapeamento Aba Itens",
+          sourceType: "XLSX",
+          sheetName: "Itens",
+          columnMap: {
+            Codigo: "sku",
+            Descricao: "product_name",
+            Fabricante: "brand",
+            Categoria: "category_slug",
+            Preco: "reference_price",
+            Disponibilidade: "availability_status",
+            Atributos: "attributes",
+          },
+        }),
+      );
+      expect(saveMapRes.status).toBe(201);
+      const savedMapping = (await saveMapRes.json()) as {
+        mapping: { id: string; sheetName: string };
+      };
+      expect(savedMapping.mapping.sheetName).toBe("Itens");
+
+      const multiSheetWorkbook = buildXlsxBuffer([
+        {
+          name: "Capa",
+          rows: [["Resumo da planilha"], ["Sem cabeçalhos de catálogo"]],
+        },
+        {
+          name: "Itens",
+          rows: [
+            [
+              "Codigo",
+              "Descricao",
+              "Fabricante",
+              "Categoria",
+              "Preco",
+              "Disponibilidade",
+              "Atributos",
+            ],
+            [
+              "SKU-SAVED-SHEET-1",
+              "Vitamina Vet 50ml",
+              "VetLab",
+              "medicamentos-vet",
+              "42,90",
+              "AVAILABLE",
+              '{"principio_ativo":"Complexo B","volume_ml":50}',
+            ],
+          ],
+        },
+      ]);
+
+      // Preview with mappingId and no sheetName selects "Itens"
+      const previewForm = new FormData();
+      previewForm.append(
+        "file",
+        new File([new Uint8Array(multiSheetWorkbook)], "multi-sheet.xlsx", {
+          type: XLSX_MIME,
+        }),
+      );
+      previewForm.append("supplierOrganizationId", supplierA.organizationId);
+      previewForm.append("mappingId", savedMapping.mapping.id);
+
+      const previewRes = await previewXlsxRoute(
+        multipartRequest("/api/offers/import/xlsx/preview", previewForm),
+      );
+      expect(previewRes.status).toBe(200);
+      const previewBody = (await previewRes.json()) as {
+        preview: {
+          selectedSheet: string | null;
+          summary: { validRows: number };
+        };
+      };
+      expect(previewBody.preview.selectedSheet).toBe("Itens");
+      expect(previewBody.preview.summary.validRows).toBe(1);
+
+      // Enqueue with mappingId and NO sheetName must also resolve "Itens"
+      const enqueueForm = new FormData();
+      enqueueForm.append(
+        "file",
+        new File([new Uint8Array(multiSheetWorkbook)], "multi-sheet.xlsx", {
+          type: XLSX_MIME,
+        }),
+      );
+      enqueueForm.append("supplierOrganizationId", supplierA.organizationId);
+      enqueueForm.append("mappingId", savedMapping.mapping.id);
+
+      const enqueueRes = await enqueueJobRoute(
+        multipartRequest("/api/offers/import/jobs", enqueueForm),
+      );
+      expect(enqueueRes.status).toBe(202);
+      const enqueueBody = (await enqueueRes.json()) as {
+        job: { id: string; sheetName: string | null; totalRows: number };
+      };
+      expect(enqueueBody.job.sheetName).toBe("Itens");
+      expect(enqueueBody.job.totalRows).toBe(1);
+
+      const workerResult = await processCatalogIngestionBatch(getDb());
+      expect(workerResult.results).toHaveLength(1);
+      expect(workerResult.results[0].status).toBe("SENT");
+
+      const detailRes = await getJobDetailRoute(
+        request(
+          "GET",
+          `/api/offers/import/jobs/${enqueueBody.job.id}?supplierOrganizationId=${supplierA.organizationId}`,
+        ),
+        params(enqueueBody.job.id),
+      );
+      expect(detailRes.status).toBe(200);
+      const detailBody = (await detailRes.json()) as {
+        job: {
+          status: string;
+          sheetName: string | null;
+          publishedRows: number;
+          errorRows: number;
+        };
+      };
+      expect(detailBody.job.status).toBe("COMPLETED");
+      expect(detailBody.job.sheetName).toBe("Itens");
+      expect(detailBody.job.publishedRows).toBe(1);
+      expect(detailBody.job.errorRows).toBe(0);
+    }, 60_000);
   },
 );
