@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, desc, eq, gt, lte, or, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, lte, ne, or, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
 import { aiSuggestionEvents, aiSuggestions } from "@/db/schema";
 import { recordAuditEvent } from "@/modules/audit";
@@ -486,7 +486,10 @@ export async function listAiSuggestions(
       conditions.push(
         or(
           eq(aiSuggestions.reviewStatus, "EXPIRED"),
-          lte(aiSuggestions.retainUntil, now),
+          and(
+            ne(aiSuggestions.reviewStatus, "APPLIED"),
+            lte(aiSuggestions.retainUntil, now),
+          ),
         )!,
       );
     } else if (filter.reviewStatus) {
@@ -973,7 +976,10 @@ export async function listAdminAiSuggestions(
     conditions.push(
       or(
         eq(aiSuggestions.reviewStatus, "EXPIRED"),
-        lte(aiSuggestions.retainUntil, now),
+        and(
+          ne(aiSuggestions.reviewStatus, "APPLIED"),
+          lte(aiSuggestions.retainUntil, now),
+        ),
       )!,
     );
   } else if (filter.reviewStatus) {
