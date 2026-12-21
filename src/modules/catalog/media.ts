@@ -110,12 +110,15 @@ function buildContentUrl(row: {
   storageObjectId: string | null;
   externalUrl: string | null;
   reviewStatus: ProductMediaReviewStatus;
+  retainUntil?: Date | null;
 }): string | null {
   if (row.reviewStatus === "REMOVED") return null;
   if (row.sourceType === "UPLOAD") {
-    return row.storageObjectId
-      ? `/api/products/${row.productId}/media/${row.id}/file`
-      : null;
+    if (!row.storageObjectId) return null;
+    if (row.retainUntil && row.retainUntil.getTime() <= Date.now()) {
+      return null;
+    }
+    return `/api/products/${row.productId}/media/${row.id}/file`;
   }
   return row.externalUrl;
 }
@@ -138,6 +141,7 @@ function mapMediaRow(row: {
   reviewStatus: ProductMediaReviewStatus;
   reviewNote: string | null;
   sizeBytes: number | null;
+  retainUntil?: Date | null;
   createdByUserId: string;
   reviewedByUserId: string | null;
   reviewedByName?: string | null;
@@ -287,6 +291,7 @@ export async function listProductMediaForViewer(
       reviewStatus: productMedia.reviewStatus,
       reviewNote: productMedia.reviewNote,
       sizeBytes: privateStorageObjects.sizeBytes,
+      retainUntil: privateStorageObjects.retainUntil,
       createdByUserId: productMedia.createdByUserId,
       reviewedByUserId: productMedia.reviewedByUserId,
       reviewedAt: productMedia.reviewedAt,
@@ -348,6 +353,7 @@ export async function listProductMediaForAdmin(
       reviewStatus: productMedia.reviewStatus,
       reviewNote: productMedia.reviewNote,
       sizeBytes: privateStorageObjects.sizeBytes,
+      retainUntil: privateStorageObjects.retainUntil,
       createdByUserId: productMedia.createdByUserId,
       reviewedByUserId: productMedia.reviewedByUserId,
       reviewedByName: users.name,
@@ -449,6 +455,7 @@ export async function uploadProductMedia(
     return mapMediaRow({
       ...created,
       sizeBytes: stored.sizeBytes,
+      retainUntil: stored.retainUntil,
     });
   } catch (error) {
     try {
@@ -628,7 +635,10 @@ export async function updateProductMedia(
 
   const [storageObj] = updated.storageObjectId
     ? await db
-        .select({ sizeBytes: privateStorageObjects.sizeBytes })
+        .select({
+          sizeBytes: privateStorageObjects.sizeBytes,
+          retainUntil: privateStorageObjects.retainUntil,
+        })
         .from(privateStorageObjects)
         .where(eq(privateStorageObjects.id, updated.storageObjectId))
         .limit(1)
@@ -655,6 +665,7 @@ export async function updateProductMedia(
   return mapMediaRow({
     ...updated,
     sizeBytes: storageObj?.sizeBytes ?? null,
+    retainUntil: storageObj?.retainUntil ?? null,
   });
 }
 
@@ -881,7 +892,10 @@ export async function moderateProductMedia(
 
   const [storageObj] = updated.storageObjectId
     ? await db
-        .select({ sizeBytes: privateStorageObjects.sizeBytes })
+        .select({
+          sizeBytes: privateStorageObjects.sizeBytes,
+          retainUntil: privateStorageObjects.retainUntil,
+        })
         .from(privateStorageObjects)
         .where(eq(privateStorageObjects.id, updated.storageObjectId))
         .limit(1)
@@ -890,6 +904,7 @@ export async function moderateProductMedia(
   return mapMediaRow({
     ...updated,
     sizeBytes: storageObj?.sizeBytes ?? null,
+    retainUntil: storageObj?.retainUntil ?? null,
   });
 }
 
