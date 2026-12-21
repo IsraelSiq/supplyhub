@@ -1181,6 +1181,7 @@ export async function executeCatalogIngestionJob(
       job.sourceType === "XLSX" ? "XLSX_IMPORT" : "CSV_IMPORT";
     const batchCreatedByEan = new Map<string, IndexedProduct>();
     const batchCreatedByCatNameBrand = new Map<string, IndexedProduct>();
+    const batchPublishedOfferKeys = new Set<string>();
 
     for (const row of evaluatedRows) {
       checkAborted();
@@ -1288,7 +1289,60 @@ export async function executeCatalogIngestionJob(
                   return candidate;
                 })();
               if (batchMatch) {
+                if (
+                  parsed.baseUnitProvided &&
+                  batchMatch.baseUnit !== parsed.baseUnit
+                ) {
+                  throw new IngestionError(
+                    "BASE_UNIT_MISMATCH",
+                    `Unidade base "${parsed.baseUnit}" diverge do produto canônico (${batchMatch.baseUnit}).`,
+                    422,
+                  );
+                }
                 productId = batchMatch.id;
+              }
+            }
+
+            if (productId) {
+              const offerKey = `${productId}::${parsed.packUnit}::${parsed.packQuantity}`;
+              if (batchPublishedOfferKeys.has(offerKey)) {
+                const dupErrors = [
+                  "Oferta duplicada no mesmo lote para o mesmo produto e embalagem.",
+                ];
+                await tx
+                  .insert(ingestionJobItems)
+                  .values({
+                    jobId: job.id,
+                    supplierOrganizationId: job.supplierOrganizationId,
+                    rowNumber: row.rowNumber,
+                    dedupeKey: row.dedupeKey,
+                    status: "DUPLICATE",
+                    action: "none",
+                    sku: row.sku,
+                    productName: row.productName,
+                    categorySlug: row.categorySlug,
+                    canonicalProductId: productId,
+                    rawData: row.rawData,
+                    errors: dupErrors,
+                  })
+                  .onConflictDoUpdate({
+                    target: [
+                      ingestionJobItems.jobId,
+                      ingestionJobItems.rowNumber,
+                    ],
+                    set: {
+                      status: "DUPLICATE",
+                      action: "none",
+                      canonicalProductId: productId,
+                      errors: dupErrors,
+                      updatedAt: new Date(),
+                    },
+                  });
+                return {
+                  createdProduct: null,
+                  duplicate: true,
+                  offerKey: null as string | null,
+                };
               }
             }
 
@@ -1489,10 +1543,22 @@ export async function executeCatalogIngestionJob(
                 },
               });
 
-            return { createdProduct };
+            return {
+              createdProduct,
+              duplicate: false,
+              offerKey: `${productId}::${parsed.packUnit}::${parsed.packQuantity}`,
+            };
           },
         );
 
+        if (publishResult.duplicate) {
+          validRows--;
+          duplicateRows++;
+          continue;
+        }
+        if (publishResult.offerKey) {
+          batchPublishedOfferKeys.add(publishResult.offerKey);
+        }
         if (publishResult.createdProduct) {
           createdProducts++;
           indexProduct(
@@ -1503,11 +1569,13 @@ export async function executeCatalogIngestionJob(
         }
         upsertedOffers++;
         publishedRows++;
-      } catch {
+      } catch (rowErr) {
         errorRows++;
         validRows--;
         const dbError = [
-          "Não foi possível gravar esta linha no banco de dados. Verifique os dados informados.",
+          rowErr instanceof IngestionError
+            ? rowErr.message
+            : "Não foi possível gravar esta linha no banco de dados. Verifique os dados informados.",
         ];
         await withTenant(tenant, "company:read", async (tx) => {
           await tx
