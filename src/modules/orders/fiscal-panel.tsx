@@ -58,6 +58,7 @@ export function FiscalReconciliationPanel({
   const [error, setError] = useState("");
   const [reason, setReason] = useState("");
   const [lineCount, setLineCount] = useState(1);
+  const [attachmentType, setAttachmentType] = useState("NFE");
   const root = `/api/orders/${orderId}/reconciliation`;
   const url = `${root}?side=${side}`;
   const last = report.decisions[0];
@@ -123,6 +124,7 @@ export function FiscalReconciliationPanel({
     void run(async () => {
       await requestJson(url, "POST", {
         attachmentId: data.get("attachmentId"),
+        documentType: attachmentType,
         fields: {
           reference: data.get("reference"),
           total: data.get("invoiceTotal"),
@@ -144,6 +146,7 @@ export function FiscalReconciliationPanel({
       });
       form.reset();
       setLineCount(1);
+      setAttachmentType("NFE");
     });
   }
 
@@ -205,11 +208,26 @@ export function FiscalReconciliationPanel({
               </select>
             </label>
             <label className="block text-sm">
-              Referência da nota
+              Tipo de documento
+              <select
+                value={attachmentType}
+                onChange={(event) => setAttachmentType(event.target.value)}
+                className={control}
+              >
+                <option value="NFE">NF-e</option>
+                <option value="OTHER">Outro documento fiscal</option>
+              </select>
+            </label>
+            <label className="block text-sm">
+              {attachmentType === "NFE"
+                ? "Chave de acesso da NF-e (44 dígitos)"
+                : "Referência do documento"}
               <input
                 name="reference"
                 required
-                maxLength={64}
+                maxLength={attachmentType === "NFE" ? 44 : 64}
+                pattern={attachmentType === "NFE" ? "[0-9]{44}" : undefined}
+                inputMode={attachmentType === "NFE" ? "numeric" : undefined}
                 className={control}
               />
             </label>

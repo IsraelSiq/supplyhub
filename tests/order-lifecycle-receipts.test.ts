@@ -627,6 +627,7 @@ describe.skipIf(!managementUrl)(
         importFiscalRoute(
           request("POST", supplierUrl, {
             attachmentId,
+            documentType: "OTHER",
             fields: {
               reference: "NF-2",
               total: "60.00",
@@ -649,6 +650,34 @@ describe.skipIf(!managementUrl)(
       cookie.value = buyer.token;
       const before = await getReport();
       expect(before.canResolve).toBe(true);
+      await getDb()
+        .update(privateStorageObjects)
+        .set({ scanStatus: "CLEAN" })
+        .where(eq(privateStorageObjects.id, attachmentId));
+      const linkNfe = (reference: string) =>
+        importFiscalRoute(
+          request("POST", url, {
+            attachmentId,
+            documentType: "NFE",
+            fields: {
+              reference,
+              total: "40",
+              items: [
+                {
+                  line: "1",
+                  description: "Luva nitrílica caixa c/ 100",
+                  unit: "CX",
+                  quantity: "4",
+                  unitPrice: "10",
+                  total: "40",
+                },
+              ],
+            },
+          }),
+          ctx,
+        );
+      expect((await linkNfe("123")).status).toBe(400);
+      expect((await linkNfe("1".repeat(44))).status).toBe(409);
       const xmlId = before.documents[0].id;
       const xmlPath = `${url}/documents/${xmlId}`;
       const xmlCtx = {
@@ -686,10 +715,6 @@ describe.skipIf(!managementUrl)(
           )
         ).status,
       ).toBe(404);
-      await getDb()
-        .update(privateStorageObjects)
-        .set({ scanStatus: "CLEAN" })
-        .where(eq(privateStorageObjects.id, attachmentId));
       expect((await link()).status).toBe(201);
       expect((await link()).status).toBe(409);
 
@@ -902,8 +927,9 @@ describe.skipIf(!managementUrl)(
         .where(eq(privateStorageObjects.id, attachmentId));
       const input = {
         attachmentId,
+        documentType: "NFE",
         fields: {
-          reference: "NF-990",
+          reference: "9".repeat(44),
           total: "990",
           items: Array.from({ length: 990 }, (_, index) => ({
             line: String(index + 1),
@@ -933,6 +959,29 @@ describe.skipIf(!managementUrl)(
       expect(
         (await importFiscalRoute(request("POST", path, input), ctx)).status,
       ).toBe(201);
+      const xml = `<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe${input.fields.reference}">
+        <det nItem="1"><prod><xProd>Item</xProd><uCom>UN</uCom>
+        <qCom>1</qCom><vUnCom>990</vUnCom><vProd>990</vProd></prod></det>
+        <total><ICMSTot><vNF>990</vNF></ICMSTot></total></infNFe></NFe>`;
+      const duplicate = await importFiscalRoute(
+        new Request(`http://localhost:3000${path}`, {
+          method: "POST",
+          headers: {
+            Origin: "http://localhost:3000",
+            "Content-Type": "application/xml",
+            "X-Attachment-Name": "nota.xml",
+          },
+          body: xml,
+        }),
+        ctx,
+      );
+      expect(duplicate.status).toBe(409);
+      expect(
+        await getDb()
+          .select()
+          .from(purchaseOrderFiscalDocuments)
+          .where(eq(purchaseOrderFiscalDocuments.purchaseOrderId, orderId)),
+      ).toHaveLength(1);
     });
 
     it("handles partial receipts, idempotency, excess justification, damage divergences, authorized corrections and snapshot immutability", async () => {

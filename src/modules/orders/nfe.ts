@@ -8,6 +8,10 @@ const namespace = "http://www.portalfiscal.inf.br/nfe";
 const decimal = (whole: number, scale: number) =>
   z.string().regex(new RegExp(`^\\d{1,${whole}}(?:\\.\\d{1,${scale}})?$`));
 const reference = z.string().trim().min(1).max(64);
+const accessKey = z
+  .string()
+  .trim()
+  .regex(/^\d{44}$/);
 const money = decimal(13, 2);
 const fields = z.object({
   reference,
@@ -30,10 +34,18 @@ const fields = z.object({
     ),
 });
 
-export const attachedFiscalInput = z.object({
-  attachmentId: z.uuid(),
-  fields,
-});
+export const attachedFiscalInput = z.discriminatedUnion("documentType", [
+  z.object({
+    documentType: z.literal("NFE"),
+    attachmentId: z.uuid(),
+    fields: fields.extend({ reference: accessKey }),
+  }),
+  z.object({
+    documentType: z.literal("OTHER"),
+    attachmentId: z.uuid(),
+    fields,
+  }),
+]);
 
 function invalid(): never {
   throw new AuthError(422, "XML de NF-e inválido ou não suportado.");
