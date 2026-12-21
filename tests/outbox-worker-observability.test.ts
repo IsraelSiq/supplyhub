@@ -198,7 +198,9 @@ describe.skipIf(!managementUrl)(
 
       const failingEmail = {
         send: vi.fn(async () => {
-          throw new ResendDeliveryError("Resend retornou HTTP 503.");
+          throw new ResendDeliveryError(
+            "Resend retornou HTTP 503 para 12345678901 / 12345678000199 / 11987654321 / 1133334444.",
+          );
         }),
       };
       const dispatcher = new OutboxDispatcher(store, {
@@ -222,7 +224,8 @@ describe.skipIf(!managementUrl)(
         inviteId: invite.id,
         emailStatus: "FAILED",
         attempts: 2,
-        lastError: "Resend retornou HTTP 503.",
+        lastError:
+          "Resend retornou HTTP 503 para [REDACTED] / [REDACTED] / [REDACTED] / [REDACTED].",
       });
       const rfqList = await listRfqs(buyerIdentity);
       expect(
@@ -275,6 +278,8 @@ describe.skipIf(!managementUrl)(
           expect.objectContaining({
             id: outboxRows[0].id,
             correlationId: "corr-rfq-fail-001",
+            lastError:
+              "Resend retornou HTTP 503 para [REDACTED] / [REDACTED] / [REDACTED] / [REDACTED].",
           }),
         ]),
       );

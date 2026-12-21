@@ -60,4 +60,19 @@ describe("structured logger", () => {
     expect(cleaned).not.toContain("supersecret");
     expect(cleaned).toContain("[REDACTED]");
   });
+
+  it("redacts unformatted digits-only CPF, CNPJ, and phone numbers in operational errors", () => {
+    const uuid = "123e4567-e89b-12d3-a456-426614174000";
+    const cleaned = sanitizeOperationalError(
+      `Falha HTTP 503 para CPF 12345678901, CNPJ 12345678000199, tel 11987654321, fixo 1133334444 e whats 5511987654321 (ref ${uuid})`,
+    );
+    expect(cleaned).not.toContain("12345678901");
+    expect(cleaned).not.toContain("12345678000199");
+    expect(cleaned).not.toContain("11987654321");
+    expect(cleaned).not.toContain("1133334444");
+    expect(cleaned).not.toContain("5511987654321");
+    expect(cleaned).toContain("HTTP 503");
+    expect(cleaned).toContain(uuid);
+    expect(cleaned).toContain("[REDACTED]");
+  });
 });
