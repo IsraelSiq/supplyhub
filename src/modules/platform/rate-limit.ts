@@ -29,6 +29,32 @@ export const RATE_LIMIT_POLICIES = {
     windowSeconds: 60,
     scope: "session",
   },
+  "POST /api/requisitions": { limit: 20, windowSeconds: 60, scope: "session" },
+  "PATCH /api/requisitions/[id]": {
+    limit: 30,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "POST /api/requisitions/[id]/submit": {
+    limit: 20,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "POST /api/requisitions/[id]/decision": {
+    limit: 20,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "POST /api/requisitions/[id]/convert": {
+    limit: 15,
+    windowSeconds: 60,
+    scope: "session",
+  },
+  "POST /api/requisitions/[id]/cancel": {
+    limit: 20,
+    windowSeconds: 60,
+    scope: "session",
+  },
   "POST /api/rfqs": { limit: 15, windowSeconds: 60, scope: "session" },
   "POST /api/rfqs/match": { limit: 30, windowSeconds: 60, scope: "session" },
   "POST /api/rfqs/[id]/checkout": {

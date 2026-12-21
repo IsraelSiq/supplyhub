@@ -119,7 +119,7 @@ export default async function Page({
           <h1 className="text-3xl font-bold">Nova cotação</h1>
           <p className="text-muted-foreground">
             {draft
-              ? "Itens do pedido copiados. Revise a cesta antes de enviar a recotação."
+              ? "Rascunho carregado. Revise os itens e a entrega antes de enviar a cotação."
               : "Monte a cesta e encontre fornecedores que atendem sua região."}
           </p>
         </header>
@@ -141,9 +141,10 @@ export default async function Page({
             ...delivery,
             items:
               draft?.items.map(
-                ({ productId, description, unit, quantity }) => ({
+                ({ productId, description, notes, unit, quantity }) => ({
                   productId: productId ?? undefined,
                   description,
+                  notes: notes ?? undefined,
                   unit,
                   quantity: Number(quantity),
                 }),

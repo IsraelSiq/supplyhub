@@ -73,5 +73,27 @@ export function renderNotificationEmail(
         "Abrir negociação",
         event.payload.link,
       );
+    case "REQUISITION_APPROVED": {
+      const { requesterName, approverName, requisitionTitle, link } =
+        event.payload;
+      return template(
+        "Requisição de compra aprovada no SupplyHub",
+        `Olá, ${requesterName}!`,
+        `${approverName} aprovou a requisição "${requisitionTitle}". Você já pode convertê-la em cotação.`,
+        "Abrir requisição",
+        link,
+      );
+    }
+    case "REQUISITION_REJECTED": {
+      const { requesterName, approverName, requisitionTitle, reason, link } =
+        event.payload;
+      return template(
+        "Requisição de compra rejeitada no SupplyHub",
+        `Olá, ${requesterName}!`,
+        `${approverName} rejeitou a requisição "${requisitionTitle}". Motivo: ${reason}`,
+        "Revisar requisição",
+        link,
+      );
+    }
   }
 }
