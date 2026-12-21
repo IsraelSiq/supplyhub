@@ -119,6 +119,10 @@ export function SupplierCatalogClient({
   const [availabilityStatus, setAvailabilityStatus] =
     useState<OfferAvailabilityStatus>("UNKNOWN");
   const [availabilityQuantity, setAvailabilityQuantity] = useState("");
+  const [initialAvailabilityStatus, setInitialAvailabilityStatus] =
+    useState<OfferAvailabilityStatus>("UNKNOWN");
+  const [initialAvailabilityQuantity, setInitialAvailabilityQuantity] =
+    useState("");
   const [tiers, setTiers] = useState<TierDraft[]>([]);
   const [offerSaving, setOfferSaving] = useState(false);
   const [offerActionPending, setOfferActionPending] = useState(false);
@@ -222,6 +226,8 @@ export function SupplierCatalogClient({
     setMinOrderQuantity("1");
     setAvailabilityStatus("UNKNOWN");
     setAvailabilityQuantity("");
+    setInitialAvailabilityStatus("UNKNOWN");
+    setInitialAvailabilityQuantity("");
     setTiers([]);
   };
 
@@ -238,12 +244,14 @@ export function SupplierCatalogClient({
     setPackUnit(offer.packUnit);
     setPackQuantity(String(offer.packQuantity));
     setMinOrderQuantity(String(offer.minOrderQuantity));
-    setAvailabilityStatus(offer.availability.status);
-    setAvailabilityQuantity(
+    const initQty =
       offer.availability.quantity !== null
         ? String(offer.availability.quantity)
-        : "",
-    );
+        : "";
+    setAvailabilityStatus(offer.availability.status);
+    setAvailabilityQuantity(initQty);
+    setInitialAvailabilityStatus(offer.availability.status);
+    setInitialAvailabilityQuantity(initQty);
     setTiers(
       offer.tiers.map((t) => ({
         minQuantity: String(t.minQuantity),
@@ -335,6 +343,11 @@ export function SupplierCatalogClient({
         return;
       }
 
+      const availabilityModified =
+        !editingOfferId ||
+        availabilityStatus !== initialAvailabilityStatus ||
+        trimmedAvailabilityQuantity !== initialAvailabilityQuantity;
+
       const payload = {
         supplierOrganizationId: supplierId,
         productId: offerProductId,
@@ -344,11 +357,16 @@ export function SupplierCatalogClient({
         packUnit: packUnit.trim().toUpperCase() || "UN",
         packQuantity: Number(packQuantity.replace(",", ".")),
         minOrderQuantity: parsedMinOrderQuantity,
-        availabilityStatus,
-        availabilityQuantity:
-          availabilityStatus === "AVAILABLE" || availabilityStatus === "LIMITED"
-            ? parsedAvailabilityQuantity
-            : null,
+        ...(availabilityModified
+          ? {
+              availabilityStatus,
+              availabilityQuantity:
+                availabilityStatus === "AVAILABLE" ||
+                availabilityStatus === "LIMITED"
+                  ? parsedAvailabilityQuantity
+                  : null,
+            }
+          : {}),
         tiers: parsedTiers,
       };
 
