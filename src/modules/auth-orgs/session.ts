@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/db";
-import { authSessions, memberships, organizations } from "@/db/schema";
+import { authSessions, memberships, organizations, users } from "@/db/schema";
 
 export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
@@ -113,11 +113,13 @@ export async function getSessionStatus(
     .select({
       organizationId: memberships.organizationId,
       userId: memberships.userId,
+      userAnonymizedAt: users.anonymizedAt,
       organizationStatus: organizations.status,
       revokedAt: authSessions.revokedAt,
     })
     .from(authSessions)
     .innerJoin(memberships, eq(memberships.id, authSessions.membershipId))
+    .innerJoin(users, eq(users.id, memberships.userId))
     .innerJoin(organizations, eq(organizations.id, memberships.organizationId))
     .where(
       and(
@@ -126,6 +128,7 @@ export async function getSessionStatus(
       ),
     );
   if (!row) return { status: "missing" };
+  if (row.userAnonymizedAt !== null) return { status: "revoked" };
   if (row.organizationStatus === "SUSPENDED") {
     return {
       status: "suspended",
