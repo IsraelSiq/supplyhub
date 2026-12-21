@@ -25,7 +25,7 @@ automaticamente. Comparação e fechamento continuam nas telas existentes.
 - Para disponibilizar downloads em produção, instale o ClamAV com assinaturas
   atualizadas (por exemplo, via `freshclam`) no runtime Node e defina
   `RFQ_ATTACHMENT_CLAMAV=1`. Apenas o resultado limpo libera o download.
-  Arquivos classificados como maliciosos são rejeitados; sem scanner
+  Arquivos classificados como maliciosos e PDFs criptografados são rejeitados; sem scanner
   disponível, com erro ou timeout de inspeção, ficam em quarentena. Não há
   liberação automática retroativa; após corrigir o scanner, reenvie o
   arquivo para uma nova inspeção.

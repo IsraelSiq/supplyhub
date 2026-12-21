@@ -25,15 +25,19 @@ import {
 const attachmentType = "rfq_negotiation";
 const retentionMs = 5 * 365 * 24 * 60 * 60 * 1000;
 
-const scanAttachment: Scanner = (bytes) => {
+export const scanAttachment: Scanner = (bytes) => {
   if (process.env.RFQ_ATTACHMENT_CLAMAV !== "1")
     return Promise.resolve("PENDING");
   return new Promise((resolve) => {
-    const scanner = spawn("clamscan", ["--no-summary", "-"], {
-      stdio: ["pipe", "ignore", "ignore"],
-      timeout: 20_000,
-      killSignal: "SIGKILL",
-    });
+    const scanner = spawn(
+      "clamscan",
+      ["--alert-encrypted-doc=yes", "--no-summary", "-"],
+      {
+        stdio: ["pipe", "ignore", "ignore"],
+        timeout: 20_000,
+        killSignal: "SIGKILL",
+      },
+    );
     let inputFailed = false;
     scanner.stdin.on("error", () => {
       inputFailed = true;
