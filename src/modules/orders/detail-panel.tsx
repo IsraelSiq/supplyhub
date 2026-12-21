@@ -80,6 +80,7 @@ export function OrderDetailPanel({
   orderId,
   side,
   status,
+  canResolveDivergence = false,
   events,
   attachments,
   itemsSummary,
@@ -89,6 +90,7 @@ export function OrderDetailPanel({
   orderId: string;
   side: Side;
   status: keyof typeof orderStatus;
+  canResolveDivergence?: boolean;
   events: OrderEventView[];
   attachments: OrderAttachmentView[];
   itemsSummary: OrderItemSummaryView[];
@@ -598,7 +600,7 @@ export function OrderDetailPanel({
                     {div.resolutionNotes &&
                       ` · Resolução: ${div.resolutionNotes}`}
                   </div>
-                  {side === "buyer" && div.status === "OPEN" && (
+                  {canResolveDivergence && div.status === "OPEN" && (
                     <div className="flex flex-wrap items-center gap-2">
                       <input
                         className="min-w-52 flex-1 rounded border px-2 py-1 text-xs"
