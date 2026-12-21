@@ -232,4 +232,33 @@ describe("OutboxDispatcher", () => {
     ).toBe(1);
     await expect(dispatcher.processPending()).resolves.toEqual([]);
   });
+
+  it("does not send email if invite link preparation completes after job timeout", async () => {
+    const { service, store, email } = setup();
+    let resolveLink!: (value: string) => void;
+    const makeInviteLink = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveLink = resolve;
+        }),
+    );
+    const dispatcher = new OutboxDispatcher(store, {
+      email,
+      makeInviteLink,
+      maxAttempts: 1,
+      baseDelayMs: 100,
+      maxDelayMs: 400,
+      leaseMs: 1000,
+      jobTimeoutMs: 25,
+    });
+
+    await service.enqueue(inviteEmail);
+    const results = await dispatcher.processPending();
+    expect(results).toMatchObject([{ status: "FAILED" }]);
+
+    resolveLink(eventExamples[0].payload.link);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(email.send).not.toHaveBeenCalled();
+  });
 });

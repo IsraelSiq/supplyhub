@@ -266,7 +266,8 @@ export class OutboxDispatcher {
     store: OutboxStore,
     private readonly options: DispatcherOptions,
   ) {
-    const handler = (row: OutboxRow) => this.dispatch(row);
+    const handler = (row: OutboxRow, context: { signal: AbortSignal }) =>
+      this.dispatch(row, context.signal);
     this.worker = new OutboxWorker<string | undefined>(
       store,
       {
@@ -313,7 +314,16 @@ export class OutboxDispatcher {
     return results;
   }
 
-  private async dispatch(row: OutboxRow): Promise<string | undefined> {
+  private async dispatch(
+    row: OutboxRow,
+    signal: AbortSignal,
+  ): Promise<string | undefined> {
+    const assertNotAborted = () => {
+      if (signal.aborted) {
+        throw new OutboxJobTimeoutError(this.options.jobTimeoutMs ?? 30_000);
+      }
+    };
+    assertNotAborted();
     const input = outboxEventInputSchema.parse({
       type: row.type,
       payload: row.payload.event,
@@ -329,6 +339,7 @@ export class OutboxDispatcher {
     if (input.type === "RFQ_INVITE_SENT") {
       const { inviteId, ...payload } = input.payload;
       const link = await this.options.makeInviteLink(inviteId);
+      assertNotAborted();
       event = notificationEventSchema.parse({
         type: input.type,
         payload: { ...payload, link },
@@ -339,6 +350,7 @@ export class OutboxDispatcher {
     if (input.channel === "WHATSAPP_LINK")
       return buildEventWhatsAppLink(event, input.phone);
     if (!input.recipientEmail) throw new Error("Destinatário não informado.");
+    assertNotAborted();
     await this.options.email.send({
       ...renderNotificationEmail(event),
       to: input.recipientEmail,
