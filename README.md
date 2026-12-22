@@ -55,7 +55,7 @@ Requisitos: Node.js 22.22+ (exigido por Vitest e jsdom) e Docker.
 cp .env.example .env
 npm install
 npm run db:up        # Postgres 16 via docker compose
-npm run db:migrate   # aplica as migrations de drizzle/ até 0020
+npm run db:migrate   # aplica as migrations de drizzle/ até 0021
 npm run db:seed      # catálogo, contas e cotação de demonstração
 npm run dev          # http://localhost:3000
 ```
@@ -105,6 +105,11 @@ Em `/fornecedores/catalogo`, baixe o modelo na aba **Importar CSV** e use
 atualizar uma oferta com preço público, omita a coluna `tiers` ou a célula da
 linha para manter as faixas atuais. Para removê-las, inclua a célula vazia
 (mantenha o delimitador se for a última coluna).
+
+Para identificar um produto canônico existente, informe seu UUID em
+`product_id`; nesse caso, `product_name` e `gtin_ean` podem ficar vazios.
+O relatório de validação ou importação exibe preços normalizados abaixo de
+R$ 0,01 com quatro casas decimais (por exemplo, R$ 0,0040).
 
 ### Exportação de catálogo por CSV
 
@@ -205,7 +210,7 @@ Mapeamento original de **77 issues** em `IsraelSiq/supplyhub` (**65 issues execu
 
 ### Fase 2 (Semana 2) — Núcleo operacional B2B (todos os P1 restantes)
 
-**Status:** código concluído na `main` (11 PRs e um follow-up, validados pelo QA), com migrations `0010` a `0020`. Este status não implica validação em produção real.
+**Status:** as três ondas de código e os ajustes da auditoria final foram integrados à `main`, com migrations `0010` a `0021`. Este status não implica validação em produção real.
 
 #### Onda 1 — Catálogo, fornecedores, negociação e requisições
 
@@ -226,6 +231,10 @@ Mapeamento original de **77 issues** em `IsraelSiq/supplyhub` (**65 issues execu
 #### Onda 3 — Conciliação fiscal documental
 
 - [PR #114](https://github.com/IsraelSiq/supplyhub/pull/114) (`#52`; `0020`): confronto do snapshot do pedido, recebimento e documento fiscal, com XML de NF-e restrito à rota de conciliação e resolução auditada. Não consulta a SEFAZ nem compara ICMS isoladamente.
+
+#### Ajustes da auditoria final
+
+- [PR #116](https://github.com/IsraelSiq/supplyhub/pull/116) (`0021_fase2_audit_hardening`): reforça as políticas de RLS de jobs de ingestão, solicitações LGPD, perfis de fornecedores e snapshots de preços. Os ajustes também restringem ofertas públicas a fornecedores ativos e corrigem a seleção de abas XLSX e a importação de catálogo. Veja os [detalhes da auditoria](docs/fase-2.md#ajustes-da-auditoria-final).
 
 **Validação em produção real pendente:** S3, Resend, ClamAV, HTTPS e dispositivos físicos. Veja o [guia técnico da Fase 2](docs/fase-2.md#validação-em-produção).
 

@@ -73,6 +73,17 @@ suspende a empresa. Prazos provisórios precisam de validação jurídica/DPO.
   O limite retorna `429` com `Retry-After` e cabeçalhos `X-RateLimit-*`; se o limite
   não puder ser consultado, a operação protegida falha com `503`.
 
+## Ajustes finais do catálogo
+
+O [PR #102](https://github.com/IsraelSiq/supplyhub/pull/102) alinhou a validação de
+ofertas na API e na importação CSV ao limite de inteiros do PostgreSQL:
+2.147.483.647 para preços em centavos, pedido mínimo e quantidades das faixas.
+Esse limite não se aplica à quantidade da embalagem, que aceita decimais.
+A busca textual preserva a combinação de termos de produto e categoria e mantém
+a expressão de produto compatível com o índice GIN
+`canonical_products_search_tsv_idx`. O cadastro por `POST /api/products` é
+permitido a fornecedores autorizados e à administração da plataforma.
+
 ## Worker de notificações e fila de falhas
 
 Agende `POST /api/notifications/process` com
