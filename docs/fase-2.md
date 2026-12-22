@@ -1,24 +1,25 @@
 # Fase 2 pós-MVP — Guia técnico
 
-As três ondas de código da [Fase 2 do roadmap semanal](../README.md#fase-2-semana-2--núcleo-operacional-b2b-todos-os-p1-restantes) foram integradas à `main` nos PRs #103 a #114, validados pelo QA. Esta fase amplia a [fundação da Fase 1](fase-1.md); sua numeração é independente da do [blueprint original](blueprint.md).
+As três ondas de código da [Fase 2 do roadmap semanal](../README.md#fase-2-semana-2--núcleo-operacional-b2b-todos-os-p1-restantes) foram integradas à `main` nos PRs #103 a #114, validados pelo QA. O [PR #116](https://github.com/IsraelSiq/supplyhub/pull/116) acrescentou os ajustes da auditoria final. Esta fase amplia a [fundação da Fase 1](fase-1.md); sua numeração é independente da do [blueprint original](blueprint.md).
 
 ## Migrations
 
-Antes de iniciar a versão, aplique `npm run db:migrate` no PostgreSQL 16. Em um banco novo, aplique a sequência completa desde `0000`; em um banco existente, o Drizzle aplica as migrations pendentes. A Fase 2 acrescentou:
+Antes de iniciar a versão, aplique `npm run db:migrate` no PostgreSQL 16. Em um banco novo, o Drizzle aplica a sequência completa desde `0000`; em um banco existente, aplica as migrations pendentes. A tabela agrupa as entregas por onda; a ordem de aplicação é a do [journal do Drizzle](../drizzle/meta/_journal.json), não a numeração dos arquivos.
 
-| Onda | Migration                                                                                     | Entrega                                                       |
-| ---- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| 1    | [`0010_catalog_validation_availability`](../drizzle/0010_catalog_validation_availability.sql) | Validação de atributos e disponibilidade de ofertas (#106).   |
-| 1    | [`0011_product_media`](../drizzle/0011_product_media.sql)                                     | Mídia de produto e moderação (#107).                          |
-| 1    | [`0012_supplier_compliance_docs`](../drizzle/0012_supplier_compliance_docs.sql)               | Documentação de fornecedores, versões e revisão (#103).       |
-| 1    | [`0013_supplier_public_profile`](../drizzle/0013_supplier_public_profile.sql)                 | Perfil público e vitrine de fornecedores (#109).              |
-| 1    | [`0014_rfq_negotiation_attachments`](../drizzle/0014_rfq_negotiation_attachments.sql)         | Negociação de RFQ, versões e anexos (#104).                   |
-| 1    | [`0015_purchase_requisitions`](../drizzle/0015_purchase_requisitions.sql)                     | Requisições internas e aprovações (#105, com follow-up #108). |
-| 2    | [`0016_order_lifecycle_receipts`](../drizzle/0016_order_lifecycle_receipts.sql)               | Ciclo de pedidos, anexos, recebimentos e divergências (#112). |
-| 2    | [`0017_async_ingestion_xlsx`](../drizzle/0017_async_ingestion_xlsx.sql)                       | Jobs de ingestão e mapeamentos de planilha (#113).            |
-| 2    | [`0018_price_history`](../drizzle/0018_price_history.sql)                                     | Snapshots de preços e políticas de acesso (#111).             |
-| 2    | [`0019_ai_governance`](../drizzle/0019_ai_governance.sql)                                     | Sugestões de IA com revisão e eventos imutáveis (#110).       |
-| 3    | [`0020_order_fiscal_reconciliation`](../drizzle/0020_order_fiscal_reconciliation.sql)         | Documentos e decisões de conciliação fiscal (#114).           |
+| Onda | Migration                                                                                     | Entrega                                                                                                         |
+| ---- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 1    | [`0010_catalog_validation_availability`](../drizzle/0010_catalog_validation_availability.sql) | Validação de atributos e disponibilidade de ofertas (#106).                                                     |
+| 1    | [`0011_product_media`](../drizzle/0011_product_media.sql)                                     | Mídia de produto e moderação (#107).                                                                            |
+| 1    | [`0012_supplier_compliance_docs`](../drizzle/0012_supplier_compliance_docs.sql)               | Documentação de fornecedores, versões e revisão (#103).                                                         |
+| 1    | [`0013_supplier_public_profile`](../drizzle/0013_supplier_public_profile.sql)                 | Perfil público e vitrine de fornecedores (#109).                                                                |
+| 1    | [`0014_rfq_negotiation_attachments`](../drizzle/0014_rfq_negotiation_attachments.sql)         | Negociação de RFQ, versões e anexos (#104).                                                                     |
+| 1    | [`0015_purchase_requisitions`](../drizzle/0015_purchase_requisitions.sql)                     | Requisições internas e aprovações (#105, com follow-up #108).                                                   |
+| 2    | [`0016_order_lifecycle_receipts`](../drizzle/0016_order_lifecycle_receipts.sql)               | Ciclo de pedidos, anexos, recebimentos e divergências (#112).                                                   |
+| 2    | [`0017_async_ingestion_xlsx`](../drizzle/0017_async_ingestion_xlsx.sql)                       | Jobs de ingestão e mapeamentos de planilha (#113).                                                              |
+| 2    | [`0018_price_history`](../drizzle/0018_price_history.sql)                                     | Snapshots de preços e políticas de acesso (#111).                                                               |
+| 2    | [`0019_ai_governance`](../drizzle/0019_ai_governance.sql)                                     | Sugestões de IA com revisão e eventos imutáveis (#110).                                                         |
+| 3    | [`0020_order_fiscal_reconciliation`](../drizzle/0020_order_fiscal_reconciliation.sql)         | Documentos e decisões de conciliação fiscal (#114).                                                             |
+| —    | [`0021_fase2_audit_hardening`](../drizzle/0021_fase2_audit_hardening.sql)                     | Políticas de RLS para jobs de ingestão, solicitações LGPD, perfis de fornecedores e snapshots de preços (#116). |
 
 ## Onda 1 — Catálogo, fornecedores, negociação e requisições
 
@@ -32,7 +33,8 @@ Antes de iniciar a versão, aplique `npm run db:migrate` no PostgreSQL 16. Em um
 ## Onda 2 — Pedidos, ingestão, preços e governança de IA
 
 - **Pedidos:** o comprador e o fornecedor acompanham o ciclo de confirmação, faturamento, envio e entrega, conforme suas permissões. Transições posteriores não alteram o snapshot comercial. O fluxo inclui anexos privados, recebimentos parciais ou totais e registro/resolução de divergências.
-- **Ingestão de catálogo:** o fluxo lista as abas do XLSX e processa uma aba por vez (a primeira se nenhuma for selecionada). Permite salvar mapeamentos, simular antes de enfileirar, acompanhar o job e reprocessar erros elegíveis. Os limites do XLSX incluem 5 MiB de arquivo, 20 MiB descompactados, 20 abas, 5.000 linhas e 100 colunas na aba selecionada, e 4.000 caracteres por célula. O pipeline deduplica jobs e linhas, rejeita fórmulas suspeitas e guarda arquivos-fonte CSV/XLSX no storage privado com prazo de acesso de 30 dias.
+  Somente `OWNER` e `ADMIN` da compradora podem resolver divergências. Ao marcar um pedido enviado ou parcialmente recebido como entregue, a compradora deve justificar a conclusão se houver divergências abertas ou saldo a receber após um recebimento parcial.
+- **Ingestão de catálogo:** o fluxo lista as abas do XLSX e processa uma aba por vez (a primeira se nenhuma for selecionada). Permite salvar mapeamentos, simular antes de enfileirar, acompanhar o job e reprocessar erros elegíveis. Ao editar o mapeamento no painel, atualize a prévia antes de confirmar. Os limites do XLSX incluem 5 MiB de arquivo, 20 MiB descompactados, 20 abas, 5.000 linhas e 100 colunas na aba selecionada, e 4.000 caracteres por célula. O pipeline deduplica jobs e linhas, rejeita fórmulas suspeitas e guarda arquivos-fonte CSV/XLSX no storage privado com prazo de acesso de 30 dias. Linhas rejeitadas por fórmula exigem correção explícita para reprocessamento.
 - **Histórico de preços:** o detalhe do produto distingue preços públicos e próprios em unidade normalizada. Propostas, RFQs ou pedidos privados de outros tenants não alimentam a visão do usuário. A exportação LGPD da organização inclui seus snapshots; na anonimização, os preços públicos do fornecedor são removidos e os snapshots de compras do próprio tenant são preservados quando há retenção fiscal ativa. Veja [prazos LGPD](lgpd.md#2-prazos-provisórios-configuráveis-por-ambiente).
 - **Governança de IA:** a interface de provedores não depende de um modelo específico; o adaptador padrão retorna indisponibilidade, não uma sugestão simulada. Sugestões precisam de aprovação humana antes da aplicação. O guardrail rejeita com `422` alegações operacionais de estoque em texto livre. `ai_suggestion_events` mantém a trilha imutável de geração, revisão e aplicação.
 
@@ -45,7 +47,23 @@ As decisões são auditadas e não alteram os documentos de origem, o pedido nem
 
 - `POST /api/orders/:id/reconciliation` recebe o XML de NF-e (`application/xml` ou `text/xml`), com teto de **1 MiB** ou o limite do storage se for menor. O parser rejeita DTDs e XML malformado. XML não é aceito no upload genérico de anexos.
 - A mesma rota aceita JSON para vincular um anexo fiscal já existente com campos informados manualmente. O download do XML continua restrito ao domínio, com autorização e storage privado.
+- O XML e o registro manual aceitam até 990 linhas. No registro manual de NF-e, a chave de 44 dígitos pode conter espaços, removidos antes da validação. A mesma referência não pode ser cadastrada duas vezes no pedido, mesmo que uma entrada seja XML e a outra seja um anexo.
 - **Limite funcional:** é uma conferência documental. Não consulta a SEFAZ, não valida juridicamente a NF-e e não apura nem compara ICMS isoladamente. A leitura do total `vNF` no XML não equivale a uma comparação de tributos.
+
+## Ajustes da auditoria final
+
+Além da migration `0021_fase2_audit_hardening`, o PR #116 alterou os seguintes fluxos:
+
+- **Ofertas públicas:** `GET /api/offers` e `GET /api/offers/:id` só retornam, no fluxo público, ofertas ativas de organizações fornecedoras com status `ACTIVE`. A lista pública de fornecedores no primeiro endpoint também exclui empresas que não estão ativas. O catálogo próprio e a consulta administrativa mantêm suas permissões.
+- **Prévia XLSX:** se a aba estiver vazia ou tiver apenas cabeçalho, a API retorna `422` (`EMPTY_SHEET`) com `sheetNames` e `selectedSheet`, e o painel permite escolher outra aba. O nome da aba é preservado exatamente como está na planilha, inclusive com espaços no início ou no fim, na prévia, no mapeamento salvo, no enfileiramento e no processamento.
+- **Importação de catálogo:** um `product_id` com UUID de um produto canônico existente dispensa `product_name` e `gtin_ean` na identificação da linha. No relatório de validação ou importação CSV, preços normalizados abaixo de R$ 0,01 são exibidos com quatro casas decimais.
+
+A migration altera quatro políticas de RLS do papel de tenant:
+
+- **Jobs de ingestão (`UPDATE`):** se informados, o job pai (`parent_job_id`) e o mapeamento (`mapping_id`) devem pertencer à mesma organização fornecedora do job atualizado.
+- **Solicitações LGPD (`SELECT`):** `OWNER` e `ADMIN` veem as solicitações da organização; os demais membros só veem suas próprias solicitações de escopo `USER`. O serviço aplica a mesma regra na listagem, inclusive após rebaixamento de papel. Veja [Ciclo LGPD](lgpd.md#4-garantias-de-isolamento-e-auditoria).
+- **Perfis públicos (`INSERT`):** além da exigência de `OWNER` ou `ADMIN`, a organização precisa ser fornecedora (`is_supplier`), o que inclui empresas híbridas.
+- **Snapshots de preços (`INSERT`):** um snapshot público deve referenciar uma oferta do mesmo fornecedor e produto. Para snapshots privados, o vínculo com a organização proprietária e com a proposta ou pedido continua obrigatório; o papel de tenant precisa ser `OWNER`, `ADMIN`, `BUYER_AGENT` ou `SALES_AGENT`, não `VIEWER`.
 
 ## Configuração e operação
 

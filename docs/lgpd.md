@@ -40,6 +40,7 @@ Este documento registra o inventário inicial de dados pessoais e comerciais do 
 ## 4. Garantias de isolamento e auditoria
 
 - **Isolamento multi-tenant:** `lgpd_requests` possui RLS habilitado para `supplyhub_tenant` e todas as consultas e downloads filtram por `organization_id` e escopo/propriedade. Tentativas cross-tenant retornam `404` sem vazar existência do protocolo.
+- **Visibilidade no tenant (`0021_fase2_audit_hardening`):** `OWNER` e `ADMIN` podem listar as solicitações da organização. Os demais membros só podem listar as próprias solicitações de escopo `USER`, mesmo que tenham aberto uma solicitação de escopo `ORGANIZATION` antes de perder o papel de gestor. A regra é aplicada na listagem do serviço e na política de leitura do banco.
 - **Sem dados de outros titulares/tenants na exportação:** exportações de escopo `USER` incluem apenas dados do próprio usuário na organização ativa (sem credenciais, tokens ou outros membros); exportações de escopo `ORGANIZATION` incluem apenas dados da organização solicitante.
 - **Auditoria versionada (`#71`):** abertura, geração de exportação, download, negação de acesso, atualização administrativa e anonimização gravam eventos em `audit_logs` com `schema_version = 1`, `correlation_id` e metadados sanitizados sem PII.
 
